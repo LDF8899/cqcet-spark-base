@@ -1,0 +1,856 @@
+<template>
+    <master :activenum="3">
+        <!-- 修改: 更新loading相关的class名称 -->
+        <div v-if="loading" class="result-loading-overlay">
+            <div class="result-loading-spinner"></div>
+        </div>
+        
+        <!-- 修改: 更新容器class名称 -->
+        <div class="result-page-container">
+            <el-row class="result-header">
+                <h1 class="result-practice-title">{{ practice.name }}</h1>
+            </el-row>
+            <el-row class="content-area">
+                <el-col :span="16" class="question-area">
+                    <div class="topic-list">
+                        <div class="topic-item" v-for="(siteTopic, index) in list" :key="index">
+                            <div class="topic-text">
+                                <span class="topic-number">{{ index + 1 }}、</span>
+                                <span class="topic-type">({{ siteTopic.typeName }})</span>
+                                <span class="topic-content">{{ siteTopic.question }}</span>
+                            </div>
+                            <div class="option-list" v-if="!isProgrammingQuestion(siteTopic)">
+                                    <div v-for="(option, optionIndex) in siteTopic.optionArr" :key="optionIndex"
+                                        class="option-item"
+                                        :class="{
+                                            'student-correct-option': isStudentSelected(option, siteTopic.stuAnswer, siteTopic.type) && isCorrectAnswer(option, siteTopic.answer, siteTopic.type),
+                                            'selected-option': isStudentSelected(option, siteTopic.stuAnswer, siteTopic.type) && !isCorrectAnswer(option, siteTopic.answer, siteTopic.type),
+                                            'correct-option': !isStudentSelected(option, siteTopic.stuAnswer, siteTopic.type) && isCorrectAnswer(option, siteTopic.answer, siteTopic.type)
+                                        }">
+                                        <span class="option-content">{{ option }}</span>
+                                        <!-- 正确答案且学生也选了 -->
+                                        <span v-if="isStudentSelected(option, siteTopic.stuAnswer, siteTopic.type) && isCorrectAnswer(option, siteTopic.answer, siteTopic.type)" 
+                                              class="option-label correct-label">
+                                            <i class="el-icon-success"></i> 你的答案（正确）
+                                        </span>
+                                        <!-- 学生选错了 -->
+                                        <span v-else-if="isStudentSelected(option, siteTopic.stuAnswer, siteTopic.type) && !isCorrectAnswer(option, siteTopic.answer, siteTopic.type)" 
+                                              class="option-label wrong-label">
+                                            <i class="el-icon-error"></i> 你的答案
+                                        </span>
+                                        <!-- 正确答案但学生没选 -->
+                                        <span v-else-if="!isStudentSelected(option, siteTopic.stuAnswer, siteTopic.type) && isCorrectAnswer(option, siteTopic.answer, siteTopic.type)" 
+                                              class="option-label answer-label">
+                                            <i class="el-icon-success"></i> 正确答案
+                                        </span>
+                                  </div>
+                            </div>
+                            <!-- 合并"你的答案"和"参考答案与解析"模块 -->
+                            <div class="answer-section" :class="getAnswerBlockClass(siteTopic.res)"
+                                v-if="siteTopic.stuAnswer || siteTopic.answer || siteTopic.analysis || siteTopic.pgContent">
+                                <!-- 你的答案 -->
+                                <div class="student-answer" v-if="siteTopic.stuAnswer">
+                                    <el-tag :type="getAnswerTagType(siteTopic.res)" effect="dark"
+                                        size="small">你的答案</el-tag>
+                                    <!-- 编程题特殊显示 -->
+                                    <div v-if="isProgrammingQuestion(siteTopic)" class="programming-answer">
+                                        <div class="programming-info">
+                                            <span class="language-tag">编程语言：{{ getProgrammingLanguage(siteTopic) }}</span>
+                                        </div>
+
+                                        <div class="code-block">
+                                            <pre><code :ref="'stuCode-' + index" style="color: #e2e8f0 !important;"></code></pre>
+                                        </div>
+                                    </div>
+                                    <!-- 非编程题正常显示 -->
+                                    <span v-else class="answers-text">{{ siteTopic.stuAnswer }}</span>
+                                </div>
+                                <!-- 参考答案与解析 -->
+                                <div class="correct-answer" v-if="siteTopic.answer">
+                                    <el-tag type="success" effect="dark" size="small">参考答案</el-tag>
+                                    <!-- 编程题特殊显示 -->
+                                    <div v-if="isProgrammingQuestion(siteTopic)" class="programming-answer">
+                                        <div class="programming-info">
+                                            <span class="language-tag">编程语言：{{ getProgrammingLanguage(siteTopic) }}</span>
+                                        </div>
+
+                                        <div class="code-block">
+                                            <pre><code :ref="'code-' + index" style="color: #e2e8f0 !important;"></code></pre>
+                                        </div>
+                                    </div>
+                                    <!-- 非编程题正常显示 -->
+                                    <span v-else class="answers-text">{{ siteTopic.answer }}</span>
+                                </div>
+                                <!-- 题目得分 -->
+                                <div class="question-score" v-if="siteTopic.grade !== undefined">
+                                    <el-tag type="info" effect="dark" size="small">得分</el-tag>
+                                    <span class="score-text">{{ siteTopic.grade }}</span>
+                                </div>
+                                <div class="answer-analysis" v-if="siteTopic.analysis">
+                                    <el-tag type="info" effect="dark" size="small">答案解析</el-tag>
+                                    <div class="analysis-text">{{ siteTopic.analysis }}</div>
+                                </div>
+                                <div class="score-reason" v-if="siteTopic.pgContent">
+                                    <el-tag type="warning" effect="dark" size="small">给分理由</el-tag>
+                                    <div class="reason-text">{{ siteTopic.pgContent }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </el-col>
+                <el-col :span="8" class="info-area">
+                    <div class="user-info">
+                        <h1 class="user-name">姓名：{{ username }}</h1>
+                        <div class="user-score">得分：<span class="score-value">{{ allGrade }}</span></div>
+                    </div>
+                    <div class="analysis-container">
+                        <p class="analysis-text">练习分析：{{ analysis }}</p>
+                    </div>
+                </el-col>
+            </el-row>
+        </div>
+    </master>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": '答题页面'
+        }, {
+            data: {
+                // practiceName: '',
+                userId: '',
+                checked: false,
+                allGrade: '',
+                analysis: '',
+                list: [],
+                id: '',
+                username: '',
+                practice: {},
+                loading: true // 添加loading状态
+            },
+            methods: {
+                // 修改: 优化getList方法
+                getList() {
+                     // 显示loading状态
+                    this.loading = true;
+                    this.list = []; // 清空现有数据
+                    console.log('this.id',this.id);
+                    
+                    return G.get('/v1/practice/answerInfo', { id: this.id })
+                        .then((res) => {
+                            if (!res.data) {
+                                throw new Error('未获取到数据');
+                            }
+                            
+                            // 分步设置数据
+                            return new Promise(resolve => {
+                                this.$nextTick(() => {
+                                    this.practice = res.data.practice || {};
+                                    this.allGrade = res.data.allGrade || '';
+                                    this.analysis = res.data.content || '无';
+                                    // this.practiceName = res.data.practice.name || '';
+                                    setTimeout(() => {
+                                         // 处理题目数据
+                                        if (res.data.list && Array.isArray(res.data.list)) {
+                                            this.processQuestionData(res.data.list);
+                                        }
+                                        resolve();
+                                    }, 100);
+                                });
+                            });
+                        })
+                        .catch(err => {
+                            console.error('获取数据失败:', err);
+                            this.$message.error('获取数据失败，请重试');
+                        })
+                        .finally(() => {
+                            setTimeout(() => {
+                                this.loading = false;
+                            }, 300);
+                        });
+                },
+                
+                // 修改: 优化数据处理方法
+                processQuestionData(dataList) {
+                    // 先排序：单选题、判断题、多选题、填空题、简答题
+                    const typeOrder = { '1': 1, '2': 2, '3': 3, '4': 4, '5': 5 };
+                    dataList.sort((a, b) => {
+                        // 题型优先
+                        const typeA = typeOrder[a.type?.toString()] || 99;
+                        const typeB = typeOrder[b.type?.toString()] || 99;
+                        if (typeA !== typeB) return typeA - typeB;
+                        // 题型相同则按原顺序
+                        return 0;
+                    });
+
+                    const batchSize = 5;
+                    let currentIndex = 0;
+                    const processBatch = () => {
+                        const batch = dataList.slice(currentIndex, currentIndex + batchSize);
+                        this.list = [...this.list, ...batch];
+                        currentIndex += batchSize;
+                        if (currentIndex < dataList.length) {
+                            requestAnimationFrame(processBatch);
+                        } else {
+                            // 所有数据加载完成后，设置代码高亮
+                            this.$nextTick(() => {
+                                this.setCodeHighlighting();
+                            });
+                        }
+                    };
+                    processBatch();
+                },
+                // 判断选项是否是学生的答案
+                isStudentSelected(option, studentAnswer, type) {
+                const optionKey = option.split('、')[0].trim();
+                if (type == 3 || type === '3') {
+                    if (!studentAnswer) return false;
+                    if (Array.isArray(studentAnswer)) {
+                        return studentAnswer.includes(optionKey);
+                    }
+                    return studentAnswer.split(/[;,，]/).map(s => s.trim()).includes(optionKey);
+                }
+                if (!studentAnswer) return false;
+                return option.indexOf('、') > -1 ? option.startsWith(studentAnswer + '、') : option === studentAnswer;
+            },
+            isCorrectAnswer(option, correctAnswer, type) {
+                const optionKey = option.split('、')[0].trim();
+                if (type == 3 || type === '3') {
+                    if (!correctAnswer) return false;
+                    if (Array.isArray(correctAnswer)) {
+                        return correctAnswer.includes(optionKey);
+                    }
+                    return correctAnswer.split(/[;,，]/).map(s => s.trim()).includes(optionKey);
+                }
+                if (!correctAnswer) return false;
+                return option.indexOf('、') > -1 ? option.startsWith(correctAnswer + '、') : option === correctAnswer;
+            },
+                // 根据答案结果返回对应的标签类型
+                getAnswerTagType(result) {
+                    if (result === 1) return 'success';
+                    if (result === 0) return 'danger';
+                    if (result === 2) return 'warning';
+                    return 'info';
+                },
+                 // 根据答案结果返回"你的答案"模块的样式类
+                getAnswerBlockClass(result) {
+                    if (result === 1) return 'correct';
+                    if (result === 0) return 'wrong';
+                    if (result === 2) return 'partial';
+                    return '';
+                },
+
+                // 格式化编程题答案显示
+                formatProgrammingAnswer(answer) {
+                    try {
+                        // 如果答案为空，返回空字符串
+                        if (!answer) {
+                            return '';
+                        }
+                        
+                        // 解码HTML实体
+                        let decodedAnswer = this.decodeHtmlEntities(String(answer));
+                        
+                        // 检查是否看起来像JSON格式（兼容旧数据）
+                        if (decodedAnswer.trim().startsWith('{') && decodedAnswer.trim().endsWith('}')) {
+                            try {
+                                const parsedAnswer = JSON.parse(decodedAnswer);
+                                // 如果是JSON格式，提取code字段
+                                if (parsedAnswer.code) {
+                                    return parsedAnswer.code;
+                                }
+                                // 如果没有code字段，返回整个对象
+                                return JSON.stringify(parsedAnswer, null, 2);
+                            } catch (e) {
+                                // JSON解析失败，作为普通字符串处理
+                            }
+                        }
+                        
+                        // 直接返回解码后的答案（现在answer字段直接存储代码内容）
+                        return decodedAnswer;
+                    } catch (e) {
+                        console.error('格式化编程题答案失败:', e);
+                        // 如果解析失败，直接返回原答案
+                        return String(answer || '');
+                    }
+                },
+
+                // 解码HTML实体
+                decodeHtmlEntities(text) {
+                    if (!text) return '';
+                    
+                    const textarea = document.createElement('textarea');
+                    textarea.innerHTML = text;
+                    return textarea.value;
+                },
+
+                // 检查是否为编程题
+                isProgrammingQuestion(topic) {
+                    return topic.type === 6 || topic.type === '6';
+                },
+
+                // 获取编程语言
+                getProgrammingLanguage(topic) {
+                    // 优先使用options_lev字段
+                    if (topic.options_lev) {
+                        return topic.options_lev;
+                    }
+                    
+                    // 尝试从答案内容自动识别编程语言
+                    if (topic.answer) {
+                        const answer = String(topic.answer).toLowerCase();
+                        
+                        // 根据代码特征识别语言
+                        if (answer.includes('<style>') || answer.includes('background-color') || answer.includes('font-size')) {
+                            return 'CSS';
+                        }
+                        if (answer.includes('<script>') || answer.includes('function') || answer.includes('var ') || answer.includes('let ') || answer.includes('const ')) {
+                            return 'JavaScript';
+                        }
+                        if (answer.includes('def ') || answer.includes('import ') || answer.includes('print(') || answer.includes('if __name__')) {
+                            return 'Python';
+                        }
+                        if (answer.includes('public class') || answer.includes('public static') || answer.includes('system.out')) {
+                            return 'Java';
+                        }
+                        if (answer.includes('#include') || answer.includes('int main') || answer.includes('printf(')) {
+                            return 'C';
+                        }
+                        if (answer.includes('<html') || answer.includes('<div') || answer.includes('<p>')) {
+                            return 'HTML';
+                        }
+                    }
+                    
+                    // 尝试从学生答案中识别（如果参考答案没有）
+                    if (topic.stuAnswer) {
+                        const stuAnswer = String(topic.stuAnswer).toLowerCase();
+                        
+                        if (stuAnswer.includes('<style>') || stuAnswer.includes('background-color') || stuAnswer.includes('font-size')) {
+                            return 'CSS';
+                        }
+                        if (stuAnswer.includes('<script>') || stuAnswer.includes('function') || stuAnswer.includes('var ') || stuAnswer.includes('let ') || stuAnswer.includes('const ')) {
+                            return 'JavaScript';
+                        }
+                        if (stuAnswer.includes('def ') || stuAnswer.includes('import ') || stuAnswer.includes('print(') || stuAnswer.includes('if __name__')) {
+                            return 'Python';
+                        }
+                        if (stuAnswer.includes('public class') || stuAnswer.includes('public static') || stuAnswer.includes('system.out')) {
+                            return 'Java';
+                        }
+                        if (stuAnswer.includes('#include') || stuAnswer.includes('int main') || stuAnswer.includes('printf(')) {
+                            return 'C';
+                        }
+                        if (stuAnswer.includes('<html') || stuAnswer.includes('<div') || stuAnswer.includes('<p>')) {
+                            return 'HTML';
+                        }
+                    }
+                    
+                    return '未知语言';
+                },
+
+                // 简单的代码语法高亮
+                highlightCode(code, language) {
+                    if (!code) {
+                        return '';
+                    }
+                    
+                    let highlightedCode = code;
+                    
+                    // 根据语言类型进行不同的高亮处理
+                    switch (language.toLowerCase()) {
+                        case 'css':
+                            // CSS语法高亮
+                            highlightedCode = highlightedCode
+                                .replace(/([a-zA-Z-]+)(?=\s*:)/g, '<span class="property">$1</span>')
+                                .replace(/(:\s*)([^;]+)(;)/g, '$1<span class="value">$2</span>$3')
+                                .replace(/(\/\*.*?\*\/)/g, '<span class="comment">$1</span>')
+                                .replace(/(#[0-9a-fA-F]{3,6})/g, '<span class="color">$1</span>');
+                            break;
+                            
+                        case 'javascript':
+                        case 'js':
+                            // JavaScript语法高亮
+                            highlightedCode = highlightedCode
+                                .replace(/\b(function|var|let|const|if|else|for|while|return|class|import|export|default)\b/g, '<span class="keyword">$1</span>')
+                                .replace(/(\/\/.*$)/gm, '<span class="comment">$1</span>')
+                                .replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="comment">$1</span>')
+                                .replace(/"([^"]*)"/g, '<span class="string">"$1"</span>')
+                                .replace(/'([^']*)'/g, '<span class="string">\'$1\'</span>')
+                                .replace(/\b(\d+)\b/g, '<span class="number">$1</span>');
+                            break;
+                            
+                        case 'python':
+                            // Python语法高亮
+                            highlightedCode = highlightedCode
+                                .replace(/\b(def|class|if|else|elif|for|while|return|import|from|as|try|except|finally|with|in|is|and|or|not|True|False|None)\b/g, '<span class="keyword">$1</span>')
+                                .replace(/(#.*$)/gm, '<span class="comment">$1</span>')
+                                .replace(/("""[\s\S]*?""")/g, '<span class="comment">$1</span>')
+                                .replace(/('''[\s\S]*?''')/g, '<span class="comment">$1</span>')
+                                .replace(/"([^"]*)"/g, '<span class="string">"$1"</span>')
+                                .replace(/'([^']*)'/g, '<span class="string">\'$1\'</span>')
+                                .replace(/\b(\d+)\b/g, '<span class="number">$1</span>');
+                            break;
+                            
+                        case 'html':
+                            // HTML语法高亮
+                            highlightedCode = highlightedCode
+                                .replace(/(&lt;\/?)([a-zA-Z][a-zA-Z0-9]*)/g, '$1<span class="tag">$2</span>')
+                                .replace(/([a-zA-Z-]+)(=)/g, '<span class="attribute">$1</span>$2')
+                                .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="comment">$1</span>');
+                            break;
+                            
+                        default:
+                            // 通用语法高亮
+                            highlightedCode = highlightedCode
+                                .replace(/(\/\/.*$)/gm, '<span class="comment">$1</span>')
+                                .replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="comment">$1</span>')
+                                .replace(/(#.*$)/gm, '<span class="comment">$1</span>')
+                                .replace(/"([^"]*)"/g, '<span class="string">"$1"</span>')
+                                .replace(/'([^']*)'/g, '<span class="string">\'$1\'</span>')
+                                .replace(/\b(\d+)\b/g, '<span class="number">$1</span>');
+                    }
+                    
+                    return highlightedCode;
+                },
+
+                // 设置代码高亮
+                setCodeHighlighting() {
+                    this.list.forEach((topic, index) => {
+                        if (this.isProgrammingQuestion(topic)) {
+                            // 设置参考答案的代码高亮
+                            if (topic.answer) {
+                                const codeRef = this.$refs[`code-${index}`];
+                                if (codeRef && codeRef[0]) {
+                                    const highlightedCode = this.highlightCode(
+                                        this.formatProgrammingAnswer(topic.answer), 
+                                        this.getProgrammingLanguage(topic)
+                                    );
+                                    codeRef[0].innerHTML = highlightedCode;
+                                }
+                            }
+                            
+                            // 设置学生答案的代码高亮
+                            if (topic.stuAnswer) {
+                                const stuCodeRef = this.$refs[`stuCode-${index}`];
+                                if (stuCodeRef && stuCodeRef[0]) {
+                                    const highlightedCode = this.highlightCode(
+                                        this.formatProgrammingAnswer(topic.stuAnswer), 
+                                        this.getProgrammingLanguage(topic)
+                                    );
+                                    stuCodeRef[0].innerHTML = highlightedCode;
+                                }
+                            }
+                        }
+                    });
+                }
+            },
+            // 修改: 优化mounted钩子
+            mounted(query) {
+                // 预加载处理
+                if (!query || !query.id) {
+                    this.loading = false;
+                    this.$message.error('参数错误，缺少id');
+                    return;
+                }
+                
+                this.$nextTick(() => {
+                    var user = JSON.parse(G.Storage.get('user') || '{}');
+                    this.username = user.stu ? user.stu.name : null;
+                    this.id = query.id;
+                    
+                    setTimeout(() => {
+                        this.getList();
+                    }, 100);
+                });
+            },
+            
+            // 修改: 添加beforeDestroy钩子
+            beforeDestroy() {
+                this.loading = false;
+                this.list = [];
+                this.practice = {};
+            }
+        });
+    })(Y);
+</script>
+
+<style>
+    /* 修改: 更新页面容器相关样式 */
+    .result-page-container {
+        padding: 30px;
+        background-color: #f8f9fa;
+        height: 100vh;
+        width: calc(100% - 30px);
+        overflow-y: auto;
+        margin-left: 35px;
+        box-sizing: border-box;
+        position: relative;
+    }
+
+    /* 修改: 更新头部相关样式 */
+    .result-header {
+        width: 90%;
+        margin: 0 auto;
+        text-align: center;
+        height: 60px;
+        margin-top: 20px;
+        display: grid;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .result-practice-title {
+        font-size: 32px;
+        color: #303133;
+        margin-bottom: 20px;
+    }
+
+    /* 内容区域样式 */
+    .content-area {
+        width: 70%;
+        margin: 0 auto;
+        padding: 20px;
+        background-color: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    }
+
+     /* 题目容器 */
+    .question-area {
+        margin-top: 20px;
+    }
+
+    /* 题目 */
+    .topic-list {
+        margin-bottom: 20px;
+    }
+
+    .topic-item {
+        margin-bottom: 20px;
+        padding-bottom: 20px;
+        border-bottom: 1px solid #ebeef5;
+    }
+
+    .topic-text {
+        font-size: 18px;
+        color: #303133;
+        font-weight: 500;
+        line-height: 1.4;
+        margin-bottom: 15px;
+    }
+
+    .topic-number {
+        font-weight: bold;
+    }
+
+    .topic-type {
+        font-size: 14px;
+        color: #606266;
+        margin-right: 8px;
+    }
+
+    /* 选项列表 */
+    .option-list {
+        margin: 15px 0;
+    }
+
+    .option-item {
+        padding: 12px 15px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        margin-bottom: 10px;
+        font-size: 16px;
+        color: #606266;
+        transition: all 0.3s;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .option-content {
+        flex: 1;
+    }
+
+    .option-label {
+        margin-left: 15px;
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .option-label i {
+        font-size: 16px;
+        font-weight: bold;
+    }
+
+    .correct-label {
+        color: #67c23a;
+    }
+
+    .wrong-label {
+        color: #f56c6c;
+    }
+
+    .answer-label {
+        color: #e6a23c;
+    }
+
+    .selected-option {
+        border-color: #f56c6c;
+        background-color: #fef0f0;
+    }
+
+    .correct-option {
+        border-color: #e6a23c;
+        background-color: #fdf6ec;
+    }
+
+    .student-correct-option {
+        border-color: #67c23a;
+        background-color: #f0f9eb;
+    }
+
+    /* 答案块 */
+    .answer-section {
+        margin-top: 15px;
+        padding: 15px;
+        border-radius: 4px;
+        background-color: #f9f9f9;
+    }
+
+    .answers-text {
+        font-size: 14px;
+        line-height: 1.5;
+        color: #666;
+        word-break: break-all;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .answer-section.correct {
+        background-color: #f0f9eb;
+        border-left: 4px solid #67c23a;
+    }
+
+    .answer-section.wrong {
+        background-color: #fef0f0;
+        border-left: 4px solid #f56c6c;
+    }
+
+    .answer-section.partial {
+        background-color: #fdf6ec;
+        border-left: 4px solid #e6a23c;
+    }
+
+    .student-answer, .correct-answer, .question-score {
+        margin-bottom: 10px;
+    }
+
+    .analysis-text, .reason-text {
+        margin-left: 10px;
+        margin-top: 14px;
+        line-height: 1.2;
+        color: #606266;
+    }
+
+    /* 用户信息区域样式 */
+    .info-area {
+        padding: 0 20px;
+    }
+
+    .user-info {
+        padding: 20px;
+        background-color: #f0f9eb;
+        border-radius: 8px;
+        margin-bottom: 20px;
+    }
+
+    .user-name {
+        font-size: 24px;
+        color: #303133;
+        margin-bottom: 15px;
+    }
+
+    .user-score {
+        font-size: 18px;
+        color: #606266;
+    }
+
+    .score-value {
+        font-weight: bold;
+        color: #67c23a;
+        font-size: 22px;
+    }
+
+    .info-area .analysis-container {
+        padding: 20px;
+        background-color: #f4f4f5;
+        border-radius: 8px;
+    }
+
+    /* 修改: 更新loading相关样式 */
+    .result-loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: rgba(255, 255, 255, 0.7);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+    }
+
+    .result-loading-spinner {
+        width: 50px;
+        height: 50px;
+        border: 5px solid #f3f3f3;
+        border-top: 5px solid #3498db;
+        border-radius: 50%;
+        animation: result-spin 1s linear infinite;
+    }
+
+    @keyframes result-spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+    /* 编程题答案样式 */
+    .programming-answer {
+        margin-top: 10px;
+    }
+
+    .programming-info {
+        margin-bottom: 8px;
+    }
+
+    .language-tag {
+        display: inline-block;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+
+
+
+    .code-block {
+        background-color: #1a202c;
+        border-radius: 8px;
+        padding: 20px;
+        margin-top: 12px;
+        overflow-x: auto;
+        border: 1px solid #2d3748;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+
+    .code-block pre {
+        margin: 0;
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', monospace;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #e2e8f0;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+    }
+
+    .code-block code {
+        background: none !important;
+        padding: 0 !important;
+        color: #e2e8f0 !important; /* 强制设置文字颜色 */
+        font-family: inherit !important;
+        font-size: inherit !important;
+        white-space: pre-wrap !important;
+        word-wrap: break-word !important;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+    }
+
+    /* 代码语法高亮 - 使用更强的选择器 */
+    .code-block code .comment,
+    .code-block .comment {
+        color: #6b7280 !important;
+        font-style: italic !important;
+    }
+
+    .code-block code .keyword,
+    .code-block .keyword {
+        color: #f59e0b !important;
+        font-weight: bold !important;
+    }
+
+    .code-block code .string,
+    .code-block .string {
+        color: #10b981 !important;
+    }
+
+    .code-block code .number,
+    .code-block .number {
+        color: #ef4444 !important;
+    }
+
+    .code-block code .property,
+    .code-block .property {
+        color: #3b82f6 !important;
+        font-weight: 500 !important;
+    }
+
+    .code-block code .value,
+    .code-block .value {
+        color: #ec4899 !important;
+    }
+
+    .code-block code .color,
+    .code-block .color {
+        color: #ec4899 !important;
+        font-weight: bold !important;
+    }
+
+    .code-block code .tag,
+    .code-block .tag {
+        color: #f59e0b !important;
+        font-weight: bold !important;
+    }
+
+    .code-block code .attribute,
+    .code-block .attribute {
+        color: #3b82f6 !important;
+        font-weight: 500 !important;
+    }
+
+    /* 响应式布局样式 */
+    @media screen and (max-width: 1200px) {
+        .content-area {
+            width: 95%;
+        }
+    }
+    
+    @media screen and (max-width: 992px) {
+        .content-area {
+            display: block;
+        }
+        .question-area, .info-area {
+            width: 100%;
+        }
+        .info-area {
+            margin-top: 20px;
+        }
+    }
+</style>

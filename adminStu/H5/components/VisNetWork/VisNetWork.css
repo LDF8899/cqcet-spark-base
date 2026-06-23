@@ -1,0 +1,40 @@
+.network {
+  width: 100%;
+  background-color: #F9FAFB;
+}
+.networkloading{
+  padding-top: 100px;
+  text-align: center;
+  color: #ccc;
+}
+
+.score-legend {
+  position: absolute;
+  z-index: 1000;
+  display: flex;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 5px;
+  padding: 8px;
+}
+
+.dark .score-legend {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.score-legend .legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100px;
+}
+
+.score-legend .color-block {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+.score-legend .legend-text {
+  color: white;
+  font-size: 14px;
+}

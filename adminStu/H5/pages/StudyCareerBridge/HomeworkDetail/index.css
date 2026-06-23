@@ -1,0 +1,385 @@
+/* ==================== 页面容器 ==================== */
+.homework-detail-page .homework-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 32px 40px;
+    background: radial-gradient(circle at 0% 0%, #f8fafc 0%, #eff3f8 100%);
+    min-height: 100vh;
+}
+
+/* ==================== 返回按钮 ==================== */
+.homework-detail-page .back-btn-container {
+    margin-bottom: 32px;
+}
+
+.homework-detail-page .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 28px 10px 24px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(102, 126, 234, 0.2);
+    border-radius: 60px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #1e293b;
+    cursor: pointer;
+    transition: all 0.35s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.02);
+}
+
+.homework-detail-page .back-btn:hover {
+    background: #ffffff;
+    transform: translateX(-6px);
+    box-shadow: 0 12px 24px -10px rgba(102, 126, 234, 0.25);
+    border-color: rgba(102, 126, 234, 0.4);
+}
+
+.homework-detail-page .back-icon {
+    font-size: 20px;
+    transition: transform 0.2s;
+}
+
+.homework-detail-page .back-btn:hover .back-icon {
+    transform: translateX(-3px);
+}
+
+/* ==================== 页面标题 ==================== */
+.homework-detail-page .page-header {
+    margin-bottom: 32px;
+}
+
+.homework-detail-page .header-content {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.homework-detail-page .header-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 34px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    margin: 0;
+    letter-spacing: -0.3px;
+}
+
+.homework-detail-page .title-icon {
+    font-size: 38px;
+    background: none;
+    -webkit-background-clip: unset;
+    color: #667eea;
+}
+
+.homework-detail-page .page-subtitle {
+    background: rgba(102, 126, 234, 0.1);
+    backdrop-filter: blur(4px);
+    padding: 6px 18px;
+    border-radius: 40px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #4f46e5;
+    border: 0.5px solid rgba(102, 126, 234, 0.2);
+}
+
+
+/* ==================== 统计概览（3个卡片） ==================== */
+.homework-detail-page .stats-overview {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    margin-bottom: 44px;
+}
+
+.homework-detail-page .stat-card {
+    background: rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(12px);
+    border-radius: 32px;
+    padding: 22px 24px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    box-shadow: 0 15px 35px -12px rgba(0, 0, 0, 0.06);
+    transition: all 0.3s ease;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    cursor: pointer;
+}
+
+.homework-detail-page .stat-card:hover {
+    transform: translateY(-6px);
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 25px 40px -16px rgba(0, 0, 0, 0.12);
+    border-color: rgba(102, 126, 234, 0.2);
+}
+
+.homework-detail-page .stat-icon-wrapper {
+    width: 56px;
+    height: 56px;
+    border-radius: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    background: #ffffff;
+    box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.05);
+}
+
+.homework-detail-page .stat-card.primary .stat-icon-wrapper {
+    background: linear-gradient(135deg, #eef2ff, #ffffff);
+    color: #4f46e5;
+}
+
+.homework-detail-page .stat-card.success .stat-icon-wrapper {
+    background: linear-gradient(135deg, #e6faf5, #ffffff);
+    color: #10b981;
+}
+
+.homework-detail-page .stat-card.warning .stat-icon-wrapper {
+    background: linear-gradient(135deg, #fff1e6, #ffffff);
+    color: #f59e0b;
+}
+
+.homework-detail-page .stat-content {
+    flex: 1;
+}
+
+.homework-detail-page .stat-value {
+    font-size: 36px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+    letter-spacing: -1px;
+    margin-bottom: 4px;
+}
+
+.homework-detail-page .stat-label {
+    font-size: 14px;
+    color: #5e6f8d;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+}
+
+/* ==================== 作业卡片 ==================== */
+.homework-detail-page .homework-list {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.homework-detail-page .homework-card {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(0px);
+    border-radius: 28px;
+    padding: 20px 24px;
+    box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.05);
+    transition: all 0.4s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    cursor: pointer;
+    position: relative;
+}
+
+.homework-detail-page .homework-card::after {
+    content: '→';
+    position: absolute;
+    right: 24px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #cbd5e1;
+    opacity: 0;
+    transition: all 0.3s ease;
+}
+
+.homework-detail-page .homework-card:hover {
+    transform: translateY(-4px) scale(1.005);
+    background: #ffffff;
+    box-shadow: 0 28px 40px -14px rgba(0, 0, 0, 0.1);
+    border-color: rgba(102, 126, 234, 0.2);
+}
+
+.homework-detail-page .homework-card:hover::after {
+    opacity: 1;
+    right: 20px;
+    color: #667eea;
+}
+
+/* 卡片头部 */
+.homework-detail-page .homework-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.homework-detail-page .homework-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.2px;
+    line-height: 1.3;
+}
+
+.homework-detail-page .homework-status {
+    padding: 8px 20px;
+    border-radius: 50px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    min-width: 90px;
+}
+
+.homework-detail-page .status-completed {
+    background: linear-gradient(135deg, #10b981, #34d399);
+    color: white;
+    box-shadow: 0 6px 14px -6px rgba(16, 185, 129, 0.3);
+}
+
+.homework-detail-page .status-pending {
+    background: linear-gradient(135deg, #f59e0b, #fbbf24);
+    color: white;
+    box-shadow: 0 6px 14px -6px rgba(245, 158, 11, 0.3);
+}
+
+/* 卡片内容 */
+.homework-detail-page .homework-info {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-top: 6px;
+}
+
+.homework-detail-page .info-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: #f8fafd;
+    border-radius: 20px;
+    transition: all 0.2s ease;
+    border: 1px solid #edf2f7;
+}
+
+.homework-detail-page .info-item:hover {
+    background: #ffffff;
+    transform: translateX(3px);
+    border-color: #cbdff2;
+}
+
+.homework-detail-page .info-label {
+    font-size: 12px;
+    color: #7789aa;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+}
+
+.homework-detail-page .info-value {
+    font-size: 14px;
+    color: #1f2a44;
+    font-weight: 600;
+}
+
+.homework-detail-page .info-value.score {
+    color: #10b981;
+    font-size: 16px;
+}
+
+
+/* ==================== 空状态 ==================== */
+.homework-detail-page .empty-state {
+    background: rgba(255, 255, 245, 0.7);
+    backdrop-filter: blur(8px);
+    border-radius: 60px;
+    padding: 70px 40px;
+    text-align: center;
+    border: 1px solid rgba(255, 255, 240, 0.9);
+}
+
+.homework-detail-page .empty-icon {
+    font-size: 80px;
+    margin-bottom: 24px;
+    display: inline-block;
+    filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.05));
+}
+
+.homework-detail-page .empty-text {
+    font-size: 24px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #334155, #1e293b);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    margin-bottom: 8px;
+}
+
+.homework-detail-page .empty-subtext {
+    font-size: 15px;
+    color: #6c7f9c;
+}
+
+/* ==================== 响应式 ==================== */
+@media (max-width: 1200px) {
+    .homework-detail-page .stats-overview {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 20px;
+    }
+}
+
+@media (max-width: 768px) {
+    .homework-detail-page .homework-container {
+        padding: 20px;
+    }
+
+    .homework-detail-page .stats-overview {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .homework-detail-page .stat-card {
+        padding: 16px 18px;
+    }
+
+    .homework-detail-page .stat-value {
+        font-size: 28px;
+    }
+
+    .homework-detail-page .header-content {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .homework-detail-page .header-title {
+        font-size: 26px;
+    }
+
+    .homework-detail-page .homework-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .homework-detail-page .homework-card {
+        padding: 20px;
+    }
+
+    .homework-detail-page .homework-title {
+        font-size: 20px;
+    }
+
+    .homework-detail-page .homework-info {
+        grid-template-columns: 1fr;
+    }
+
+    .homework-detail-page .info-item {
+        padding: 12px 16px;
+    }
+}

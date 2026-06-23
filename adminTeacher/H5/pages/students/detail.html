@@ -1,0 +1,3998 @@
+<template>
+  <master title="学生学习详情">
+    <div class="dashboard-container student-detail-page">
+      <!-- 顶部导航与学生信息 -->
+      <header class="dashboard-header">
+        <div class="header-content">
+          <div class="header-top">
+          <div class="header-left">
+            <el-button icon="el-icon-back" @click="$back" class="back-btn">返回概览</el-button>
+            <div class="header-info">
+                <i class="el-icon-user-graduate header-icon"></i>
+              <h1 class="header-title">学生学习详情</h1>
+            </div>
+          </div>
+            <div class="student-basic-info">
+              <div class="student-avatar">
+                <i class="el-icon-user-solid"></i>
+              </div>
+              <div class="student-details">
+                <div class="student-name">
+                  {{ studentName || '未知学生' }}
+                  <el-tag v-if="studentStatus" :type="getStatusType(studentStatus)" size="mini">
+                    {{ getStatusText(studentStatus) }}
+                  </el-tag>
+                </div>
+                <div class="student-meta">
+                    <span class="meta-item">
+                      <i class="el-icon-postcard"></i>
+                    {{ studentId || '未知' }}
+                    </span>
+                    <span class="meta-item" v-if="studentGrade">
+                      <i class="el-icon-date"></i>
+                      {{ studentGrade }}级
+                    </span>
+                    <span class="meta-item" v-if="studentMajor">
+                      <i class="el-icon-reading"></i>
+                      {{ studentMajor }}2
+                    </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 综合成绩卡片 -->
+      <div class="overview-card score-card">
+        <div class="card-content">
+          <div class="circle-progress-wrapper">
+            <svg class="circle-progress-svg" width="120" height="120">
+              <circle class="circle-bg" cx="60" cy="60" r="50"></circle>
+              <circle
+                      class="circle-progress score"
+                      cx="60"
+                      cy="60"
+                      r="50"
+                      :style="getCircleStyle(comprehensiveScore)">
+              </circle>
+            </svg>
+            <div class="percent-text">
+              <span class="percent-value">{{ comprehensiveScore }}</span>
+              <span class="percent-symbol">分</span>
+            </div>
+          </div>
+          <div class="card-info">
+            <h3 class="card-title">综合成绩</h3>
+            <p class="card-desc">各维度加权计算得分</p>
+            <div class="card-stats score-dimensions">
+        <span class="stat-item">
+          <i class="el-icon-star-on"></i>
+          知识掌握度 {{ scoreDimensions.knowledgeMastery }}% (50%)
+        </span>
+              <span class="stat-item">
+          <i class="el-icon-edit-outline"></i>
+          练习正确率 {{ scoreDimensions.practiceAccuracy }}% (20%)
+        </span>
+              <span class="stat-item">
+          <i class="el-icon-chat-line-round"></i>
+          自主答题 {{ scoreDimensions.selfAnswerCount.toFixed(1) }}% (5%)
+        </span>
+              <span class="stat-item">
+          <i class="el-icon-notebook-2"></i>
+          作业完成率 {{ scoreDimensions.homeworkCompletion }}% (25%)
+        </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- 学习概览卡片 -->
+      <div class="overview-cards-wrapper">
+        <div class="overview-cards">
+          <div class="overview-card completion-card">
+            <div class="card-content">
+              <div class="circle-progress-wrapper">
+                <svg class="circle-progress-svg" width="120" height="120">
+                  <circle class="circle-bg" cx="60" cy="60" r="50"></circle>
+                  <circle 
+                    class="circle-progress" 
+                    cx="60" 
+                    cy="60" 
+                    r="50"
+                    :style="getCircleStyle(statistics.completion)">
+                  </circle>
+                </svg>
+                <div class="percent-text">
+                  <span class="percent-value">{{ statistics.completion }}</span>
+                  <span class="percent-symbol">%</span>
+          </div>
+                  </div>
+              <div class="card-info">
+                <h3 class="card-title">学习完成度</h3>
+                <p class="card-desc">课程整体学习进度</p>
+                <div class="card-stats">
+                  <span class="stat-item">
+                    <i class="el-icon-video-camera"></i>
+                    视频 {{ videoSummary.completed_videos }}/{{ videoSummary.total_videos }}
+                  </span>
+                  <span class="stat-item">
+                    <i class="el-icon-document"></i>
+                    文档 {{ documentSummary.completed_documents }}/{{ documentSummary.total_documents }}
+                  </span>
+                  <span class="stat-item">
+                    <i class="el-icon-edit-outline"></i>
+                    自主练习 {{ completedLevel3Chapters }}/{{ (practiceStageStats.total / 3) || 0 }}
+                  </span>
+                  <span class="stat-item" v-if="homeworkSummary.total_homework > 0">
+                    <i class="el-icon-notebook-2"></i>
+                    课程作业 {{ homeworkSummary.completed_homework }}/{{ homeworkSummary.total_homework }}
+                  </span>
+                  </div>
+                </div>
+                </div>
+              </div>
+
+          <div class="overview-card mastery-card">
+            <div class="card-content">
+              <div class="circle-progress-wrapper">
+                <svg class="circle-progress-svg" width="120" height="120">
+                  <circle class="circle-bg" cx="60" cy="60" r="50"></circle>
+                  <circle 
+                    class="circle-progress mastery" 
+                    cx="60" 
+                    cy="60" 
+                    r="50"
+                    :style="getCircleStyle(statistics.mastery)">
+                  </circle>
+                </svg>
+                <div class="percent-text">
+                  <span class="percent-value">{{ statistics.mastery }}</span>
+                  <span class="percent-symbol">%</span>
+                  </div>
+                  </div>
+              <div class="card-info">
+                <h3 class="card-title">知识掌握度</h3>
+                <p class="card-desc">知识点掌握度与成绩</p>
+                <div class="card-stats">
+                  <span class="stat-item">
+                    <i class="el-icon-star-on"></i>
+                    已掌握 {{ knowledgeStats.mastered }}/{{ knowledgeStats.total }}
+                  </span>
+                  <span class="stat-item">
+                    <i class="el-icon-trophy"></i>
+                    待提升 {{ knowledgeStats.needImprove }}
+                  </span>
+                </div>
+                </div>
+              </div>
+                </div>
+              </div>
+            </div>
+
+      <!-- 教学建议 - 横向排列（教师视角） -->
+      <div class="tips-wrapper" v-if="dataLoaded">
+        <div class="tips-header">
+          <h2 class="tips-title">
+            <i class="el-icon-star-off"></i>
+            教学建议
+          </h2>
+        </div>
+        <div class="tips-grid" v-loading="!dataLoaded">
+          <div 
+            v-for="(tip, index) in learningTips" 
+            :key="index"
+            class="tip-card-horizontal"
+            :class="tip.type">
+            <div class="tip-icon-horizontal">{{ tip.icon }}</div>
+            <div class="tip-content-horizontal">
+              <p class="tip-message-horizontal">{{ tip.message }}</p>
+              <el-button 
+                v-if="tip.action"
+                class="tip-action-btn"
+                :type="tip.buttonType" 
+                size="small" 
+                @click="tip.actionFn">
+                {{ tip.action }}
+              </el-button>
+            </div>
+          </div>
+          <div v-if="learningTips.length === 0" class="no-tips-horizontal">
+            <i class="el-icon-success"></i>
+            <p>该学生学习状态良好，建议保持当前教学节奏。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主要内容区域 - 左右分栏 -->
+      <main class="dashboard-main">
+        <div class="content-grid">
+          <!-- 左侧：AI问答分析 -->
+          <div class="left-column">
+            <div class="section-card ai-section">
+          <div class="section-header">
+            <h2 class="section-title">
+                  <i class="el-icon-chat-dot-round"></i>
+                  AI学习分析
+            </h2>
+          </div>
+              <div class="section-content" v-loading="aiLoading">
+                <!-- AI统计卡片 -->
+                <div class="ai-stats-grid">
+                  <div class="stat-box">
+                    <div class="stat-icon">
+                      <i class="el-icon-chat-line-round"></i>
+                    </div>
+                  <div class="stat-info">
+                      <p class="stat-label">对话总数</p>
+                      <h3 class="stat-value">{{ aiSummary.total_conversations }}</h3>
+                  </div>
+                  </div>
+                  <div class="stat-box">
+                    <div class="stat-icon">
+                      <i class="el-icon-message"></i>
+                </div>
+                  <div class="stat-info">
+                      <p class="stat-label">提问次数</p>
+                      <h3 class="stat-value">{{ aiSummary.total_messages }}</h3>
+                  </div>
+                  </div>
+                  <div class="stat-box">
+                    <div class="stat-icon">
+                      <i class="el-icon-s-data"></i>
+                </div>
+                  <div class="stat-info">
+                      <p class="stat-label">Token消耗</p>
+                      <h3 class="stat-value">{{ formatNumber(aiSummary.total_tokens) }}</h3>
+                  </div>
+                  </div>
+                </div>
+
+                <!-- 会话列表 -->
+                <div class="conversation-section">
+                  <div class="section-subtitle">
+                    <span>最近对话</span>
+                    <el-input 
+                      v-model="conversationSearch" 
+                      placeholder="搜索会话" 
+                      prefix-icon="el-icon-search"
+                      size="small"
+                      @input="searchConversations"
+                      style="width: 200px;">
+                    </el-input>
+                </div>
+                  <div class="conversation-list">
+                    <div 
+                      v-for="conv in displayConversations" 
+                      :key="conv.conversation_id"
+                      class="conversation-card"
+                      @click="openConversationDrawer(conv)">
+                      <div class="conv-header">
+                        <h4 class="conv-title">{{ conv.title }}</h4>
+                        <span class="conv-time">{{ formatShortTime(conv.created_at) }}</span>
+              </div>
+                      <div class="conv-meta">
+                        <el-tag size="mini" type="info">{{ conv.message_count }}条消息</el-tag>
+                        <el-tag size="mini" type="warning">{{ conv.total_tokens }} tokens</el-tag>
+                  </div>
+                  </div>
+                </div>
+                  <div class="load-more" v-if="conversations.length > displayLimit">
+                    <el-button size="small" @click="loadMoreConversations">
+                      查看更多 ({{ conversations.length - displayLimit }})
+                    </el-button>
+              </div>
+            </div>
+
+                <!-- 词云图 -->
+                <div class="wordcloud-section">
+                  <div class="section-subtitle">
+                    <span>高频关键词</span>
+                  </div>
+                  <div id="wordcloudChart" class="wordcloud-chart" v-loading="keywordsLoading"></div>
+                </div>
+          </div>
+        </div>
+        </div>
+        
+          <!-- 右侧：错题集与学习建议 -->
+          <div class="right-column">
+            <!-- 错题集分析 -->
+            <div class="section-card error-section" id="error-section">
+          <div class="section-header">
+            <h2 class="section-title">
+                  <i class="el-icon-warning-outline"></i>
+                  错题集分析
+            </h2>
+          </div>
+              <div class="section-content" v-loading="errorLoading">
+                <!-- 错题统计 -->
+                <div class="error-stats">
+                  <div class="error-stat-card total">
+                    <div class="stat-icon">
+                      <i class="el-icon-document-remove"></i>
+                  </div>
+                  <div class="stat-info">
+                      <p class="stat-label">错题总数</p>
+                      <h3 class="stat-value">{{ errorStats.totalErrors }}</h3>
+                  </div>
+                  </div>
+                </div>
+
+                <template v-if="errorStats.totalErrors > 0">
+                  <!-- 章节错题分布 -->
+                  <div class="chart-container">
+                    <div class="section-subtitle">
+                      <span>章节错题分布</span>
+                    </div>
+                    <div id="chapterErrorChart" class="error-chart"></div>
+                  </div>
+
+                  <!-- 题型分布 -->
+                  <div class="chart-container">
+                    <div class="section-subtitle">
+                      <span>题型分布</span>
+                    </div>
+                    <div id="typeErrorChart" class="error-chart"></div>
+                  </div>
+                </template>
+
+                <div v-else class="error-empty-state">
+                  <i class="el-icon-circle-check"></i>
+                  <p class="empty-title">暂无错题</p>
+                  <p class="empty-desc">该学生当前没有错题记录，继续保持。</p>
+                </div>
+
+                <!-- 错题详情按钮 -->
+                <div class="action-buttons">
+                  <el-button
+                    class="error-detail-btn"
+                    :type="errorStats.totalErrors > 0 ? 'primary' : 'info'"
+                    size="medium"
+                    :disabled="errorStats.totalErrors === 0"
+                    @click="viewErrorDetails">
+                    <i class="el-icon-view"></i>
+                    {{ errorStats.totalErrors > 0 ? '查看错题详情' : '暂无错题' }}
+                  </el-button>
+                </div>
+          </div>
+        </div>
+          </div>
+        </div>
+
+        <!-- 自主练习板块 - 全宽 -->
+        <div class="full-width-section" id="practice-section">
+          <div class="section-card practice-section">
+            <div class="section-header">
+              <h2 class="section-title">
+                <i class="el-icon-edit-outline"></i>
+                自主练习详情
+              </h2>
+            </div>
+            <div class="section-content" v-loading="practiceLoading">
+              <!-- 练习概览统计 -->
+              <div class="practice-overview">
+                <div class="overview-item">
+                  <div class="overview-icon">
+                    <i class="el-icon-document"></i>
+                  </div>
+                  <div class="overview-info">
+                    <p class="overview-label">章节总数</p>
+                    <h3 class="overview-value">{{ totalLevel3Chapters }}</h3>
+                  </div>
+                </div>
+                <div class="overview-item">
+                  <div class="overview-icon success">
+                    <i class="el-icon-circle-check"></i>
+                  </div>
+                  <div class="overview-info">
+                    <p class="overview-label">已完成章节</p>
+                    <h3 class="overview-value">{{ completedLevel3Chapters }}</h3>
+                  </div>
+                </div>
+                <div class="overview-item">
+                  <div class="overview-icon warning">
+                    <i class="el-icon-circle-close"></i>
+                  </div>
+                  <div class="overview-info">
+                    <p class="overview-label">未完成章节</p>
+                    <h3 class="overview-value">{{ unfinishedLevel3Chapters }}</h3>
+                  </div>
+                </div>
+                <div class="overview-item">
+                  <div class="overview-icon">
+                    <i class="el-icon-trophy"></i>
+                  </div>
+                  <div class="overview-info">
+                    <p class="overview-label">最高正确率</p>
+                    <h3 class="overview-value">{{ maxPracticeAccuracy > 0 ? maxPracticeAccuracy + '%' : '--' }}</h3>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 调试信息（临时） -->
+              <!-- <div v-if="practiceChapters && practiceChapters.length > 0" style="margin-bottom: 16px; padding: 12px; background: #F0F8FF; border-radius: 8px; font-size: 12px; color: #666; font-family: monospace;">
+                <strong style="color: #2E82FF;">📊 调试信息</strong>
+                <div style="margin-top: 8px;">章节总数: <strong>{{ practiceChapters.length }}</strong></div>
+                <div v-for="(ch, idx) in practiceChapters" :key="idx" style="margin-top: 8px; padding: 8px; background: white; border-radius: 4px;">
+                  <div style="color: #2E82FF; font-weight: bold;">
+                    章节{{ idx + 1 }}: {{ ch.chapterName }} (ID: {{ ch.chapterId }})
+                  </div>
+                  <div style="margin-top: 4px; padding-left: 12px;">
+                    练习总数: {{ ch.practices ? ch.practices.length : 0 }} | 已完成: {{ ch.completedPractices }}/{{ ch.totalPractices }} | 平均分: {{ ch.avgScore }} (最高3次平均÷3)
+                  </div>
+                  <div v-if="ch.practices && ch.practices.length > 0" style="margin-top: 4px; padding-left: 12px;">
+                    <div v-for="(p, pidx) in ch.practices" :key="pidx" style="margin-top: 2px; font-size: 11px;">
+                      练习{{ pidx + 1 }}: {{ p.name }} - {{ p.status }} (答题: {{ p.answeredTopics }}次, 分数: {{ p.score }}, 完成: {{ p.isCompleted ? '✅' : '❌' }})
+                    </div>
+                  </div>
+                </div>
+              </div> -->
+              
+              <!-- 章节折叠面板：二级章节 → 三级章节列表 → 阶段完成情况 -->
+              <div class="chapter-collapse-wrapper">
+                <el-collapse v-model="activeChapters" accordion>
+                  <el-collapse-item
+                    v-for="level2 in level2Chapters"
+                    :key="level2.chapterId"
+                    :name="level2.chapterId">
+                    <template slot="title">
+                      <div class="chapter-header">
+                        <div class="chapter-title-section">
+                          <i class="el-icon-folder-opened"></i>
+                          <span class="chapter-name">{{ level2.chapterName }}</span>
+                        </div>
+                        <div class="chapter-stats">
+                          <el-tag size="small" type="info">
+                            {{ level2.level3Chapters ? level2.level3Chapters.length : 0 }}个三级章节
+                          </el-tag>
+                          <el-tag size="small" :type="level2.completedLevel3Count === (level2.level3Chapters ? level2.level3Chapters.length : 0) ? 'success' : 'warning'">
+                            已完成 {{ level2.completedLevel3Count || 0 }}/{{ level2.level3Chapters ? level2.level3Chapters.length : 0 }}
+                          </el-tag>
+                        </div>
+                      </div>
+                    </template>
+
+                    <!-- 三级章节列表 -->
+                    <div class="level3-chapter-list" v-if="level2.level3Chapters && level2.level3Chapters.length > 0">
+                      <div
+                        v-for="level3 in level2.level3Chapters"
+                        :key="level3.chapterId"
+                        class="level3-chapter-item"
+                        @click="openLevel3PracticeDrawer(level2, level3)">
+                        <div class="level3-chapter-info">
+                          <div class="level3-chapter-name">
+                            <i class="el-icon-document"></i>
+                            <span>{{ level3.chapterName }}</span>
+                          </div>
+                        </div>
+                        <div class="level3-chapter-stats">
+                          <el-tag
+                            :type="level3.completedStages === 3 ? 'success' : (level3.completedStages > 0 ? 'warning' : 'info')"
+                            size="small">
+                            {{ level3.completedStages || 0 }}/3 阶段完成
+                          </el-tag>
+                          <el-tag
+                            v-if="level3.bestAccuracy !== undefined"
+                            type="primary"
+                            size="small">
+                            最高{{ level3.bestAccuracy }}%正确率
+                          </el-tag>
+                          <i class="el-icon-arrow-right level3-arrow"></i>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- 无三级章节提示 -->
+                    <div v-else class="no-practices">
+                      <i class="el-icon-document-delete"></i>
+                      <p>该二级章节下暂无三级章节</p>
+                    </div>
+                  </el-collapse-item>
+                </el-collapse>
+
+                <!-- 无二级章节提示 -->
+                <div v-if="!level2Chapters || level2Chapters.length === 0" class="no-chapters">
+                  <i class="el-icon-folder-delete"></i>
+                  <p>暂无章节数据</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- AI会话详情抽屉 -->
+      <el-drawer
+        title="会话详情"
+        :visible.sync="conversationDrawerVisible"
+        direction="rtl"
+        size="50%">
+        <div class="conversation-detail" v-if="currentConversation" v-loading="conversationDetailLoading">
+          <div class="drawer-header">
+            <h3>{{ currentConversation.title }}</h3>
+            <div class="drawer-meta">
+              <el-tag size="small">{{ currentConversation.message_count }}条消息</el-tag>
+              <el-tag size="small" type="warning">{{ currentConversation.total_tokens }} tokens</el-tag>
+              <span class="time">{{ currentConversation.created_at }}</span>
+            </div>
+                    </div>
+                  <div class="messages-container">
+                    <div 
+              v-for="(message, index) in currentConversation.messages" 
+                      :key="index" 
+                      :class="['message-item', message.role]">
+                      <div class="message-header">
+                        <span class="message-role">{{ message.role === 'user' ? '学生' : 'AI助手' }}</span>
+                        <span class="message-time">{{ message.timestamp }}</span>
+                        <el-tag size="mini" type="info" v-if="message.tokens">{{ message.tokens }} tokens</el-tag>
+                      </div>
+                      <div class="message-content">{{ message.content }}</div>
+                    </div>
+                    <div v-if="!currentConversation.messages || currentConversation.messages.length === 0" class="no-messages">
+                      <i class="el-icon-chat-line-round"></i>
+                      <p>暂无对话消息</p>
+                    </div>
+                  </div>
+                </div>
+      </el-drawer>
+
+      <!-- 错题详情抽屉 -->
+      <el-drawer
+        title="错题详情"
+        :visible.sync="errorDrawerVisible"
+        direction="rtl"
+        size="60%">
+        <div class="error-detail" v-loading="errorDetailLoading">
+          <div class="error-list" v-if="errorQuestions.length > 0">
+            <div 
+              v-for="error in errorQuestions" 
+              :key="error.id"
+              class="error-item">
+              <div class="error-header">
+                <el-tag size="small" type="primary">{{ getQuestionType(error.type) }}</el-tag>
+                <span class="chapter-tag">{{ error.chapterName }}</span>
+                <span class="error-date">{{ error.createTimeString }}</span>
+          </div>
+              <div class="error-question">{{ error.question }}</div>
+              <div class="error-answers">
+                <div class="answer-row wrong">
+                  <span class="answer-label">错误答案：</span>
+                  <span class="answer-text">{{ error.stuAnswer }}</span>
+        </div>
+                <div class="answer-row correct">
+                  <span class="answer-label">正确答案：</span>
+                  <span class="answer-text">{{ error.trueAnswer }}</span>
+        </div>
+        </div>
+              <div class="error-analysis" v-if="error.analysis">
+                <div class="analysis-label">解析：</div>
+                <div class="analysis-text">{{ error.analysis }}</div>
+              </div>
+            </div>
+          </div>
+          <div v-else class="error-empty-state drawer-empty-state">
+            <i class="el-icon-circle-check"></i>
+            <p class="empty-title">暂无错题</p>
+            <p class="empty-desc">当前没有可查看的错题详情。</p>
+          </div>
+          <!-- <div class="drawer-actions">
+            <el-button type="primary" size="medium" @click="startErrorPractice" style="width: 100%;">
+              <i class="el-icon-edit-outline"></i>
+              创建错题再练
+            </el-button>
+          </div> -->
+        </div>
+      </el-drawer>
+
+      <!-- 三级章节自主练习阶段详情抽屉（教师端仅查看） -->
+      <el-drawer
+        title="自主练习阶段详情"
+        :visible.sync="level3PracticeDrawerVisible"
+        direction="rtl"
+        size="50%">
+        <div class="level3-practice-drawer" v-if="currentLevel3Chapter" v-loading="practiceLoading">
+          <div class="drawer-chapter-header">
+            <h3>{{ currentLevel3Chapter.chapterName }}</h3>
+            <div class="drawer-chapter-meta">
+              <el-tag
+                :type="currentLevel3Chapter.completedStages === 3 ? 'success' : 'warning'"
+                size="small">
+                {{ currentLevel3Chapter.completedStages || 0 }}/3 阶段完成
+              </el-tag>
+              <el-tag v-if="currentLevel3Chapter.bestAccuracy !== undefined" type="primary" size="small">
+                最高{{ currentLevel3Chapter.bestAccuracy }}%正确率
+              </el-tag>
+            </div>
+          </div>
+
+          <!-- 3个阶段的自主练习卡片 -->
+          <div class="practice-stage-list" v-if="currentLevel3Chapter.practiceStages && currentLevel3Chapter.practiceStages.length > 0">
+            <div
+              v-for="stage in currentLevel3Chapter.practiceStages"
+              :key="stage.level"
+              class="practice-stage-card"
+              :class="['level-' + stage.level, { locked: !stage.unlocked }]">
+              <div class="stage-card-header">
+                <div class="stage-info">
+                  <span class="stage-level-badge" :class="'level-' + stage.level">{{ stage.title }}</span>
+                  <span class="stage-subtitle">{{ stage.subtitle }}</span>
+                </div>
+                <div class="stage-status">
+                  <el-tag v-if="stage.unlocked" type="success" size="small">已解锁</el-tag>
+                  <el-tag v-else type="info" size="small">未解锁</el-tag>
+                </div>
+              </div>
+              <div class="stage-card-body" v-if="stage.unlocked">
+                <div class="accuracy-display">
+                  <span class="accuracy-value">{{ stage.bestAccuracy }}%</span>
+                  <span class="accuracy-label">正确率</span>
+                </div>
+                <div class="attempts-info">
+                  <span class="attempts-count">{{ stage.attemptCount || 0 }}</span>
+                  <span class="attempts-label">答题次数</span>
+                </div>
+                <div class="best-score-info" v-if="stage.bestScore !== undefined">
+                  <span class="best-score-value">{{ stage.bestScore }}</span>
+                  <span class="best-score-label">最高分</span>
+                </div>
+              </div>
+              <div class="stage-card-footer" v-if="stage.unlocked">
+                <span class="stage-readonly-tip">教师端仅展示该阶段学习结果</span>
+              </div>
+              <div class="stage-card-lock-tip" v-if="!stage.unlocked && stage.level < 3">
+                <span>达到{{ stage.unlockThreshold }}%解锁</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 无阶段数据提示 -->
+          <div v-else class="no-practices">
+            <i class="el-icon-document-delete"></i>
+            <p>该章节暂无自主练习数据</p>
+          </div>
+        </div>
+      </el-drawer>
+    </div>
+  </master>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master"
+      },
+      "enablePullDownRefresh": false,
+      "navigationBarTitleText": "学生学习详情"
+    }, {
+      data: {
+        courseId: '',
+        studentId: '',
+        studentName: '',
+        studentCollege: '',
+        studentGrade: '',
+        studentMajor: '',
+        studentEmail: '',
+        studentPhone: '',
+        studentClass: '',
+        studentStatus: '',
+
+        // 数据加载状态
+        dataLoaded: false,
+        // 学生综合成绩相关
+        scoreLoading: false,
+        // 各维度权重（可配置）
+        scoreWeights: {
+          knowledgeMastery: 0.5,    // 知识点完成度 50%
+          practiceAccuracy: 0.2,    // 自主练习正确率 20%
+          signInCount: 0.05,        // 签到次数 5%
+          selfAnswerCount: 0.05,    // 自主回答问题次数 5%
+          homeworkCompletion: 0.2   // 作业完成情况 20%
+        },
+        // 各维度原始数据
+        scoreDimensions: {
+          knowledgeMastery: 0,     // 知识点完成度（0-100）
+          practiceAccuracy: 0,      // 自主练习正确率（0-100）
+          signInCount: 0,           // 签到次数（转换为0-100的比例）
+          selfAnswerCount: 0,       // 自主回答问题次数（转换为0-100的比例）
+          homeworkCompletion: 0     // 作业完成率（0-100）
+        },
+        // 综合成绩
+        comprehensiveScore: 0,
+        // 签到和答题的基础配置（用于转换为0-100分）
+        signInConfig: {
+          maxCount: 30,  // 满分签到次数
+          currentCount: 0
+        },
+        answerConfig: {
+          maxCount: 50,  // 满分答题次数
+          currentCount: 0
+        },
+        // 学习统计
+        statistics: {
+          completion: 0,
+          mastery: 0
+        },
+
+        // 知识点统计数据（与 AbilityProfile 页面一致）
+        knowledgeStats: {
+          total: 0,
+          mastered: 0,
+          needImprove: 0
+        },
+
+        // 视频学习
+        videoLoading: false,
+        videoSummary: {
+          total_videos: 0,
+          completed_videos: 0,
+          in_progress_videos: 0,
+          not_started_videos: 0,
+          total_progress: 0
+        },
+
+        // 文档学习
+        documentLoading: false,
+        documentSummary: {
+          total_documents: 0,
+          completed_documents: 0,
+          in_progress_documents: 0,
+          not_started_documents: 0,
+          total_progress: 0
+        },
+
+        // 自主练习
+        practiceLoading: false,
+        type2ChapterCount: 0,  // type=2 的章节数量，用于计算练习要求
+        practiceSummary: {
+          total_practices: 0,
+          completed_count: 0,
+          avg_score: 0,
+          highest_score: 0
+        },
+        practiceChapters: [], // 章节练习详情（旧结构，保留兼容）
+        level2Chapters: [], // 二级章节列表，每个包含三级章节列表
+        activeChapters: [], // 展开的章节
+        // 知识点掌握度数据（来自 /v1/students/chapter）
+        knowledgeMasteryData: [],
+
+        // 自主练习阶段统计（按阶段解锁状态计算）
+        practiceStageStats: {
+          total: 0,       // 阶段总数（通常3个）
+          unlocked: 0,    // 已解锁阶段数
+          progress: 0     // 进度百分比
+        },
+
+        // 课程作业
+        homeworkSummary: {
+          total_homework: 0,
+          completed_homework: 0
+        },
+
+        // AI问答
+        aiLoading: false,
+        aiSummary: {
+          total_conversations: 0,
+          total_tokens: 0,
+          total_messages: 0,
+          user_query_tokens: 0,
+          ai_response_tokens: 0
+        },
+        conversations: [],
+        conversationSearch: '',
+        conversationPage: 1,
+        conversationPageSize: 20,
+        conversationTotal: 0,
+        displayLimit: 5,
+
+        // 错题集
+        errorLoading: false,
+        errorStats: {
+          totalErrors: 0,
+          byChapter: [],
+          byType: []
+        },
+        errorQuestions: [],
+
+        // 关键词
+        keywordsLoading: false,
+        keywords: [],
+
+        // 抽屉
+        conversationDrawerVisible: false,
+        conversationDetailLoading: false,
+        currentConversation: null,
+        errorDrawerVisible: false,
+        errorDetailLoading: false,
+
+        // 三级章节练习抽屉
+        level3PracticeDrawerVisible: false,
+        currentLevel3Chapter: null,
+
+        // 图表实例
+        chapterErrorChart: null,
+        typeErrorChart: null,
+        wordcloudChart: null,
+
+        // 监听实例（新增：避免重复监听）
+        knowledgeMasteryWatch: null,
+        scoreWatch: null
+      },
+      computed: {
+        displayConversations() {
+          return this.conversations.slice(0, this.displayLimit);
+        },
+
+        // 已完成的三级章节数量（3个阶段都解锁）
+        completedLevel3Chapters() {
+          if (!this.level2Chapters || this.level2Chapters.length === 0) return 0;
+          let count = 0;
+          for (const level2 of this.level2Chapters) {
+            for (const level3 of (level2.level3Chapters || [])) {
+              if (level3.completedStages === 3) {
+                count++;
+              }
+            }
+          }
+          return count;
+        },
+
+        // 三级章节总数
+        totalLevel3Chapters() {
+          if (!this.level2Chapters || this.level2Chapters.length === 0) return 0;
+          let count = 0;
+          for (const level2 of this.level2Chapters) {
+            count += level2.level3Chapters?.length || 0;
+          }
+          return count;
+        },
+
+        // 未完成的三级章节数
+        unfinishedLevel3Chapters() {
+          return this.totalLevel3Chapters - this.completedLevel3Chapters;
+        },
+
+        // 自主练习最高正确率
+        maxPracticeAccuracy() {
+          if (!this.level2Chapters || this.level2Chapters.length === 0) return 0;
+          let max = 0;
+          for (const level2 of this.level2Chapters) {
+            for (const level3 of (level2.level3Chapters || [])) {
+              if (level3.bestAccuracy > max) {
+                max = level3.bestAccuracy;
+              }
+            }
+          }
+          return max;
+        },
+
+        // 自主练习平均正确率
+        avgPracticeAccuracy() {
+          if (!this.level2Chapters || this.level2Chapters.length === 0) return 0;
+          let total = 0;
+          let count = 0;
+          for (const level2 of this.level2Chapters) {
+            for (const level3 of (level2.level3Chapters || [])) {
+              if (level3.bestAccuracy !== undefined && level3.bestAccuracy > 0) {
+                total += level3.bestAccuracy;
+                count++;
+              }
+            }
+          }
+          return count > 0 ? Math.round(total / count) : 0;
+        },
+
+        // 已掌握的知识点数量（score >= 80%）
+        masteredKnowledgeCount() {
+          if (!this.knowledgeMasteryData || this.knowledgeMasteryData.length === 0) return 0;
+          return this.knowledgeMasteryData.filter(item => Number(item.score) >= 80).length;
+        },
+
+        // 知识点总数
+        totalKnowledgeCount() {
+          return this.knowledgeMasteryData?.length || 0;
+        },
+
+        learningTips() {
+          const tips = [];
+
+          // 1. 视频学习建议
+          const unfinishedVideos = this.videoSummary.total_videos - this.videoSummary.completed_videos;
+          if (unfinishedVideos > 0) {
+            tips.push({
+              type: 'info',
+              icon: '🎬',
+              message: `该学生还有 ${unfinishedVideos} 个视频未完成，建议提醒学生先观看视频学习理论知识`
+            });
+          }
+
+          // 2. 文档学习建议
+          const unfinishedDocs = this.documentSummary.total_documents - this.documentSummary.completed_documents;
+          if (unfinishedDocs > 0) {
+            tips.push({
+              type: 'info',
+              icon: '📄',
+              message: `该学生还有 ${unfinishedDocs} 个文档未学习，建议提醒学生阅读文档补充知识点`
+            });
+          }
+
+          // 3. 自主练习建议（基于三级章节计算）
+          if (this.unfinishedLevel3Chapters > 0) {
+            tips.push({
+              type: 'warning',
+              icon: '✍️',
+              message: `该学生还有 ${this.unfinishedLevel3Chapters} 个自主练习章节未完成，建议督促学生完成练习巩固知识`,
+              action: '查看详情',
+              buttonType: 'warning',
+              actionFn: () => this.scrollToSection('practice-section')
+            });
+          }
+
+          // 4. 掌握度建议（基于练习成绩）
+          if (this.practiceSummary.completed_count > 0) {
+            if (this.statistics.mastery < 60) {
+              tips.push({
+                type: 'error',
+                icon: '💡',
+                message: `该学生知识掌握度仅 ${this.statistics.mastery}%，建议重点关注，加强辅导和练习`,
+                action: '查看练习',
+                buttonType: 'danger',
+                actionFn: () => this.scrollToSection('practice-section')
+              });
+            } else if (this.statistics.mastery < 80) {
+              tips.push({
+                type: 'warning',
+                icon: '📝',
+                message: `该学生掌握度为 ${this.statistics.mastery}%，还有提升空间，建议安排错题再练`,
+                action: '查看错题',
+                buttonType: 'warning',
+                actionFn: () => this.scrollToSection('error-section')
+              });
+            }
+          }
+
+          // 5. AI问答建议
+          if (this.aiSummary.total_conversations < 5) {
+            tips.push({
+              type: 'ai',
+              icon: '🤖',
+              message: '该学生较少使用AI助手，建议鼓励学生使用AI进行问答学习'
+            });
+          }
+
+          // 6. 错题建议
+          if (this.errorStats.totalErrors > 10) {
+            tips.push({
+              type: 'error',
+              icon: '⚠️',
+              message: `该学生当前有 ${this.errorStats.totalErrors} 道错题，建议督促学生及时复习巩固`,
+              action: '查看错题',
+              buttonType: 'danger',
+              actionFn: () => this.scrollToSection('error-section')
+            });
+          }
+
+          return tips;
+        }
+      },
+      methods: {
+        // 加载学生信息
+        async loadStudentInfo() {
+          try {
+            const res = await G.get('/api/model/sp_students', {
+              student_id: this.studentId,
+              unitId: 'all'
+            });
+
+            if (res && res.length > 0) {
+              const student = res[0];
+              this.studentName = student.name || '';
+              this.studentCollege = student.college || '';
+              this.studentGrade = student.grade || '';
+              this.studentMajor = student.major || '';
+              this.studentEmail = student.email || '';
+              this.studentPhone = student.phone || '';
+              this.studentStatus = student.status || '';
+
+              if (student.sp_class_id) {
+                this.loadClassInfo(student.sp_class_id);
+              }
+            }
+          } catch (error) {
+            console.error('加载学生信息失败:', error);
+          }
+        },
+
+        async loadClassInfo(classId) {
+          try {
+            const res = await G.get('/api/model/sp_class', {
+              id: classId
+            });
+
+            if (res && res.length > 0) {
+              const classInfo = res[0];
+              this.studentClass = classInfo.class_name || classInfo.name || '';
+            }
+          } catch (error) {
+            console.error('加载班级信息失败:', error);
+          }
+        },
+
+        // 加载学习统计
+        async loadLearningStatistics() {
+          try {
+            // 1. 获取完成度数据
+            const progressRes = await G.get('/v1/chapter/student/progress', {
+              sp_students_id: this.studentId,
+              sp_course_id: this.courseId
+            });
+
+            if (progressRes.success && progressRes.data) {
+              // 设置完成度
+              this.statistics.completion = Math.round(progressRes.data.courseProgress || 0);
+
+              // 解析详细进度数据（现在是异步的）
+              await this.parseProgressDetails(progressRes.data);
+            }
+
+            // 2. 获取掌握度数据（与 AbilityProfile 页面一致：统计 type <= 3 的知识点）
+            const masteryRes = await G.get('/v1/students/chapter', {
+              courseId: this.courseId,
+              studentId: this.studentId
+            });
+
+            if (masteryRes && Array.isArray(masteryRes)) {
+              // 计算知识点统计数据（与 AbilityProfile 页面一致）
+              this.calculateKnowledgeStats(masteryRes);
+            }
+          } catch (error) {
+            console.error('加载学习统计失败:', error);
+            // 降级：尝试使用旧接口
+            await this.loadLearningStatisticsLegacy();
+          }
+        },
+
+        // 计算知识点统计数据（与 AbilityProfile 页面一致）
+        calculateKnowledgeStats(scores) {
+          try {
+            const scoreList = Array.isArray(scores) ? scores : [];
+            const toNumeric = (value) => {
+              if (value === null || value === undefined || value === '') {
+                return null;
+              }
+              const num = Number(value);
+              return Number.isNaN(num) ? null : num;
+            };
+            const hasScoreData = (record) => {
+              if (!record) return false;
+              const score = toNumeric(record.score);
+              const totalGrade = toNumeric(record.totalGrade);
+              const grade = toNumeric(record.grade);
+              const hasGradeInfo = (totalGrade !== null && totalGrade > 0) || (grade !== null && grade > 0);
+              if (hasGradeInfo) return true;
+              if (score === null) return false;
+              return !(score === 0 && !hasGradeInfo);
+            };
+            const deriveScore = (record) => {
+              if (!record) return null;
+              const directScore = toNumeric(record.score);
+              if (directScore !== null) {
+                return Math.max(0, Math.min(100, directScore));
+              }
+              const grade = toNumeric(record.grade);
+              const totalGrade = toNumeric(record.totalGrade);
+              if (grade !== null && totalGrade && totalGrade > 0) {
+                return Math.max(0, Math.min(100, Math.round((grade / totalGrade) * 100)));
+              }
+              if (grade !== null) {
+                return Math.max(0, Math.min(100, Math.round(grade)));
+              }
+              return null;
+            };
+
+            // 只统计 type <= 3 的知识点（与 AbilityProfile 一致）
+            const validScores = scoreList.filter(item => {
+              const type = item.type || item.chapter_type;
+              return type <= 3;
+            });
+
+            // 知识点总数
+            const totalKnowledge = validScores.length;
+
+            // 统计已掌握（>=80%）和待提升（<80%，包括 0-79%）
+            let mastered = 0;
+            let needImprove = 0;
+
+            validScores.forEach(item => {
+              const hasData = hasScoreData(item);
+              const score = deriveScore(item);
+              if (!hasData || score === null) {
+                return;
+              }
+              if (score >= 80) {
+                mastered++;
+              } else {
+                needImprove++;
+              }
+            });
+
+            // 更新统计数据
+            this.knowledgeStats = {
+              total: totalKnowledge,
+              mastered: mastered,
+              needImprove: needImprove
+            };
+
+            // 计算掌握度平均值（保留原有的 mastery 计算逻辑）
+            const type1Data = validScores.filter(item => String(item.type) === "1" && item.score != null);
+            this.knowledgeMasteryData = validScores; // 保存原始数据供其他地方使用
+            if (type1Data.length > 0) {
+              const totalScore = type1Data.reduce((sum, item) => sum + (Number(item.score) || 0), 0);
+              this.statistics.mastery = Math.round(totalScore / type1Data.length);
+            } else if (totalKnowledge > 0) {
+              // 如果没有 type=1 的数据，使用所有有效数据的平均分
+              const totalScore = validScores.reduce((sum, item) => {
+                const score = deriveScore(item);
+                return sum + (score !== null ? score : 0);
+              }, 0);
+              const validCount = validScores.filter(item => deriveScore(item) !== null).length;
+              this.statistics.mastery = validCount > 0 ? Math.round(totalScore / validCount) : 0;
+            } else {
+              this.statistics.mastery = 0;
+            }
+
+            console.log('✅ 知识点统计计算完成:', this.knowledgeStats);
+            console.log('✅ 知识掌握度数值:', this.statistics.mastery); // 新增：调试用
+          } catch (err) {
+            console.error('计算知识图谱统计数据失败:', err);
+            this.knowledgeStats = {
+              total: 0,
+              mastered: 0,
+              needImprove: 0
+            };
+          }
+        },
+
+        // 解析进度详细数据 - 优先使用新接口获取视频文档数据
+        async parseProgressDetails(progressData) {
+          // 统计各类资源数量
+          let totalVideos = 0, completedVideos = 0;
+          let totalDocuments = 0, completedDocuments = 0;
+          let completedPractices = 0;
+          let totalTopics = 0, answeredTopics = 0;
+
+          // ✅ 优先使用新接口获取视频和文档数据
+          try {
+            const materialStats = await this.loadMaterialStatsFromNewAPI();
+            if (materialStats) {
+              totalVideos = materialStats.totalVideos || 0;
+              completedVideos = materialStats.completedVideos || 0;
+              totalDocuments = materialStats.totalDocuments || 0;
+              completedDocuments = materialStats.completedDocuments || 0;
+              console.log('✅ 使用新接口获取视频文档数据:', materialStats);
+            }
+          } catch (error) {
+            console.warn('⚠️ 新接口调用失败，使用旧数据:', error);
+            // 降级：从 level3ChapterProgressList 中获取（如果有的话）
+            if (progressData.level3ChapterProgressList) {
+              progressData.level3ChapterProgressList.forEach(ch => {
+                totalVideos += ch.totalVideo || 0;
+                completedVideos += ch.learnedVideo || 0;
+                totalDocuments += ch.totalDocument || 0;
+                completedDocuments += ch.learnedDocument || 0;
+              });
+            }
+          }
+
+          // 从 level3ChapterProgressList 中获取题目数据（练习数据改由 loadPracticeRecords 处理）
+          if (progressData.level3ChapterProgressList) {
+            progressData.level3ChapterProgressList.forEach(ch => {
+              // 课程题目统计
+              totalTopics += ch.totalTopics || 0;
+              answeredTopics += ch.answeredTopics || 0;
+            });
+          } else {
+            console.warn('⚠️ progressData 中没有 level3ChapterProgressList');
+          }
+
+          // 课程作业统计（目前暂无）
+          let totalHomework = 0, completedHomework = 0;
+
+          // 更新各项统计
+          this.videoSummary = {
+            total_videos: totalVideos,
+            completed_videos: completedVideos,
+            in_progress_videos: 0,
+            not_started_videos: totalVideos - completedVideos,
+            total_progress: totalVideos > 0 ? Math.round((completedVideos / totalVideos) * 100) : 0
+          };
+
+          this.documentSummary = {
+            total_documents: totalDocuments,
+            completed_documents: completedDocuments,
+            in_progress_documents: 0,
+            not_started_documents: totalDocuments - completedDocuments,
+            total_progress: totalDocuments > 0 ? Math.round((completedDocuments / totalDocuments) * 100) : 0
+          };
+
+          // 不再在这里设置 practiceSummary，改由 loadPracticeRecords() 统一处理
+
+          this.homeworkSummary = {
+            total_homework: totalHomework,
+            completed_homework: completedHomework
+          };
+
+          // ✅ 加载自主练习数据
+          await this.loadPracticeRecords();
+        },
+
+        // ✅ 新方法：从新接口获取视频文档统计
+        async loadMaterialStatsFromNewAPI() {
+          try {
+            const res = await G.get('/v1/chapter/student/material-stats', {
+              studentId: this.studentId,
+              courseId: this.courseId
+            });
+
+            if (res.success && res.data) {
+              const data = res.data;
+
+              // 更新视频统计
+              this.videoSummary = {
+                total_videos: data.totalVideos || 0,
+                completed_videos: data.completedVideos || 0,
+                in_progress_videos: 0, // 新接口暂无此字段
+                not_started_videos: (data.totalVideos || 0) - (data.completedVideos || 0),
+                total_progress: data.videoProgress || 0
+              };
+
+              // 更新文档统计
+              this.documentSummary = {
+                total_documents: data.totalDocuments || 0,
+                completed_documents: data.completedDocuments || 0,
+                in_progress_documents: 0, // 新接口暂无此字段
+                not_started_documents: (data.totalDocuments || 0) - (data.completedDocuments || 0),
+                total_progress: data.documentProgress || 0
+              };
+
+              console.log('✅ 新接口数据加载成功:', {
+                视频: this.videoSummary,
+                文档: this.documentSummary
+              });
+              return data;
+            } else {
+              throw new Error(res.message || '获取资料统计失败');
+            }
+          } catch (error) {
+            console.error('❌ 调用新接口失败:', error);
+            throw error;
+          }
+        },
+
+        // 降级方案：使用旧的分散接口
+        async loadLearningStatisticsLegacy() {
+          try {
+            await Promise.all([
+              this.loadVideoLearning(),
+              this.loadDocumentLearning(),
+              this.loadPracticeRecords()
+            ]);
+
+            // 计算完成度（视频+文档+练习）
+            const totalMaterials = this.videoSummary.total_videos +
+                    this.documentSummary.total_documents +
+                    this.practiceSummary.total_practices;
+            const completedMaterials = this.videoSummary.completed_videos +
+                    this.documentSummary.completed_documents +
+                    this.practiceSummary.completed_count;
+            this.statistics.completion = totalMaterials > 0 ?
+                    Math.round((completedMaterials / totalMaterials) * 100) : 0;
+
+            // 计算掌握度（基于练习平均分）
+            this.statistics.mastery = this.practiceSummary.avg_score || 0;
+          } catch (error) {
+            console.error('加载学习统计（降级）失败:', error);
+          }
+        },
+
+        async loadVideoLearning() {
+          this.videoLoading = true;
+          try {
+            const res = await G.get(`/v1/students/${this.studentId}/video-learning`, {
+              sp_course_id: this.courseId
+            });
+
+            if (res.code === 200) {
+              const stats = res.data.statistics || res.data.summary || {};
+              this.videoSummary = {
+                total_videos: stats.total || 0,
+                completed_videos: stats.completed || 0,
+                in_progress_videos: stats.inProgress || 0,
+                not_started_videos: stats.notStarted || 0,
+                total_progress: stats.progress || 0
+              };
+            }
+          } catch (error) {
+            console.error('加载视频学习数据失败:', error);
+          } finally {
+            this.videoLoading = false;
+          }
+        },
+
+        async loadDocumentLearning() {
+          this.documentLoading = true;
+          try {
+            const res = await G.get(`/v1/students/${this.studentId}/document-learning`, {
+              sp_course_id: this.courseId
+            });
+
+            if (res.code === 200) {
+              const stats = res.data.statistics || res.data.summary || {};
+              this.documentSummary = {
+                total_documents: stats.total || 0,
+                completed_documents: stats.completed || 0,
+                in_progress_documents: stats.inProgress || 0,
+                not_started_documents: stats.notStarted || 0,
+                total_progress: stats.progress || 0
+              };
+            }
+          } catch (error) {
+            console.error('加载文档学习数据失败:', error);
+          } finally {
+            this.documentLoading = false;
+          }
+        },
+
+        // 加载二级章节列表（type=2）及其下的三级章节（type=3）
+        async loadLevel3Chapters() {
+          try {
+            if (!this.courseId) {
+              this.level2Chapters = [];
+              return [];
+            }
+
+            const res = await G.get('/api/model/sp_chapter', {
+              sp_course_id: this.courseId
+            });
+
+            const all = Array.isArray(res) ? res : [];
+
+            // 分离二级和三级章节
+            const level2Chapters = all.filter(ch => String(ch.type) === '2');
+            const level3Chapters = all.filter(ch => String(ch.type) === '3');
+
+            // 构建三级章节到二级章节的映射
+            const level3ByParent = {};
+            level3Chapters.forEach(ch => {
+              const parentId = ch.parent_id;
+              if (!level3ByParent[parentId]) {
+                level3ByParent[parentId] = [];
+              }
+              level3ByParent[parentId].push({
+                chapterId: ch.id,
+                chapterName: ch.name || ch.title || `三级章节`,
+                parentId: parentId,
+                type: 3,
+                practiceStages: [],
+                completedStages: 0,
+                bestAccuracy: 0
+              });
+            });
+
+            // 构建二级章节列表，每个包含三级章节（倒序）
+            const mapped = level2Chapters.map((ch, idx) => {
+              const children = (level3ByParent[ch.id] || []).reverse(); // 三级章节也倒序
+              return {
+                chapterId: ch.id,
+                chapterName: ch.name || ch.title || `二级章节${idx + 1}`,
+                type: 2,
+                level3Chapters: children,
+                completedLevel3Count: 0 // 已完成的三级章节数
+              };
+            });
+
+            this.level2Chapters = mapped.reverse(); // 二级章节倒序，新章节在前
+            console.log('✅ 获取到二级章节数量:', mapped.length, '，三级章节总数:', level3Chapters.length);
+            return mapped;
+          } catch (error) {
+            console.error('❌ 获取章节列表失败:', error);
+            this.level2Chapters = [];
+            return [];
+          }
+        },
+
+        // 阶段定义
+        stageDefinitions: {
+          1: { title: '入门学习', subtitle: '初始阶段', color: 'purple' },
+          2: { title: '能力提升', subtitle: '进阶阶段', color: 'blue' },
+          3: { title: '精通内化', subtitle: '高级阶段', color: 'green' }
+        },
+
+        // 加载自主练习阶段数据（按阶段解锁状态计算，基于三级章节）
+        async loadPracticeStages() {
+          try {
+            // 1. 先获取二级章节和三级章节列表
+            await this.loadLevel3Chapters();
+
+            if (this.level2Chapters.length === 0 || !this.studentId) {
+              this.practiceStageStats = { total: 0, unlocked: 0, progress: 0 };
+              this.practiceSummary = {
+                ...this.practiceSummary,
+                total_practices: 0,
+                completed_count: 0
+              };
+              return;
+            }
+
+            // 阶段定义
+            const definitions = this.stageDefinitions;
+
+            // 2. 遍历所有二级章节下的三级章节，获取阶段数据
+            let totalStages = 0;
+            let totalUnlockedStages = 0;
+            let completedLevel3Count = 0; // 已完成的三级章节数（3个阶段都解锁）
+
+            for (const level2 of this.level2Chapters) {
+              let level2CompletedCount = 0; // 该二级章节下已完成的三级章节数
+
+              for (const level3 of (level2.level3Chapters || [])) {
+                try {
+                  const res = await G.get('/api/chapter/practice/stages', {
+                    chapterId: level3.chapterId,
+                    sp_students_id: this.studentId
+                  });
+
+                  const stagesRaw = Array.isArray(res?.stages) ? res.stages : [];
+
+                  // 装饰阶段数据
+                  const decoratedStages = stagesRaw.map(stage => {
+                    const level = Number(stage.level) || 1;
+                    const definition = definitions[level] || {};
+                    return {
+                      ...stage,
+                      level,
+                      title: definition.title || `阶段${level}`,
+                      subtitle: definition.subtitle || '',
+                      unlockThreshold: stage.unlockThreshold || 80
+                    };
+                  });
+
+                  // 计算三级章节统计
+                  const unlockedCount = decoratedStages.filter(s => s.unlocked).length;
+                  // 阶段完成数：只有 bestAccuracy > 0 才算真正完成（解锁不等于完成）
+                  const completedCount = decoratedStages.filter(s => s.bestAccuracy > 0).length;
+                  const bestAccuracy = decoratedStages.reduce((max, s) => Math.max(max, s.bestAccuracy || 0), 0);
+
+                  // 更新三级章节数据
+                  level3.practiceStages = decoratedStages;
+                  level3.completedStages = completedCount; // 已完成的阶段数（如 1/3, 2/3, 3/3）
+                  level3.bestAccuracy = bestAccuracy;
+
+                  totalStages += 3; // 每个三级章节有3个阶段
+                  totalUnlockedStages += unlockedCount;
+
+                  // 如果3个阶段都已解锁，视为该三级章节已完成
+                  if (unlockedCount === 3) {
+                    level2CompletedCount++;
+                  }
+                } catch (e) {
+                  console.error(`获取三级章节 ${level3.chapterName} 的阶段数据失败:`, e);
+                  level3.practiceStages = [];
+                  level3.completedStages = 0;
+                  level3.bestAccuracy = 0;
+                }
+              }
+
+              // 更新二级章节的已完成三级章节数
+              level2.completedLevel3Count = level2CompletedCount;
+              completedLevel3Count += level2CompletedCount;
+            }
+
+            // 3. 更新整体阶段统计数据
+            this.practiceStageStats = {
+              total: totalStages,
+              unlocked: totalUnlockedStages,
+              progress: totalStages > 0 ? Math.round((totalUnlockedStages / totalStages) * 100) : 0
+            };
+
+            // 4. 同时更新 practiceSummary（保持兼容）
+            this.practiceSummary = {
+              ...this.practiceSummary,
+              total_practices: totalStages,
+              completed_count: totalUnlockedStages
+            };
+
+            console.log('✅ 自主练习阶段数据加载成功:', {
+              level2ChapterCount: this.level2Chapters.length,
+              totalLevel3Chapters: this.level2Chapters.reduce((sum, l2) => sum + (l2.level3Chapters?.length || 0), 0),
+              practiceStageStats: this.practiceStageStats,
+              completedLevel3Count: completedLevel3Count
+            });
+          } catch (error) {
+            console.error('❌ 加载自主练习阶段数据失败:', error);
+            this.practiceStageStats = { total: 0, unlocked: 0, progress: 0 };
+          }
+        },
+
+        // 打开三级章节练习详情抽屉
+        openLevel3PracticeDrawer(level2Chapter, level3Chapter) {
+          this.currentLevel3Chapter = level3Chapter;
+          this.level3PracticeDrawerVisible = true;
+        },
+
+        async loadPracticeRecords() {
+          console.log('🔵 开始调用 loadPracticeRecords(), studentId:', this.studentId, 'courseId:', this.courseId);
+          this.practiceLoading = true;
+          try {
+            const res = await G.get(`/v1/students/${this.studentId}/practice-records`, {
+              sp_course_id: this.courseId
+            });
+
+            console.log('🔵 loadPracticeRecords 接口响应:', res);
+
+            if (res.code === 200 && res.data) {
+              const { statistics, chapters } = res.data;
+
+              // 找出所有练习中的最高分
+              let highestScore = 0;
+              (chapters || []).forEach(chapter => {
+                (chapter.practices || []).forEach(practice => {
+                  if (practice.best_three_avg > highestScore) {
+                    highestScore = practice.best_three_avg;
+                  }
+                });
+              });
+
+              // 直接使用后端返回的数据
+              console.log('📊 接口返回的原始数据:', {
+                statistics,
+                total_required: statistics?.total_required,
+                completed: statistics?.completed,
+                avgScore: statistics?.avgScore
+              });
+
+              // 和视频、文档一样，直接赋值整个对象
+              this.practiceSummary = {
+                total_practices: statistics?.total_required || 0,
+                completed_count: statistics?.completed || 0,
+                avg_score: statistics?.avgScore || 0,
+                highest_score: highestScore || 0
+              };
+
+              // 保存章节练习详情数据
+              console.log('📚 章节原始数据:', chapters);
+              this.practiceChapters = (chapters || []).map(chapter => {
+                console.log('📖 处理章节:', {
+                  chapterId: chapter.chapter_id || chapter.chapterId,
+                  chapterName: chapter.chapter_name || chapter.chapterName,
+                  practices: chapter.practices
+                });
+
+                const practices = (chapter.practices || []).map(practice => {
+                  console.log('✏️ 处理练习 (原始数据):', {
+                    practice_id: practice.practice_id,
+                    practice_name: practice.practice_name,
+                    is_completed: practice.is_completed,
+                    attempt_count: practice.attempt_count,
+                    best_three_avg: practice.best_three_avg,
+                    status: practice.status,
+                    attempts: practice.attempts
+                  });
+                  // ✅ 后端返回的字段：
+                  // - is_completed: 是否完成（有答题记录就算完成）
+                  // - attempt_count: 答题次数
+                  // - best_three_avg: 最好三次的平均分
+                  // - status: '已完成' / '进行中' / '未开始'
+                  const attemptCount = practice.attempt_count || practice.attemptCount || 0;
+                  // ✅ 有答题记录（答题次数 > 0）就算完成
+                  const isCompleted = attemptCount > 0;
+                  const status = isCompleted ? '已完成' : '未开始';
+
+                  console.log('✏️ 处理结果:', { isCompleted, attemptCount, status });
+
+                  return {
+                    id: practice.practice_id || practice.id,
+                    name: practice.practice_name || practice.practiceName || `练习${practice.practice_id || practice.id}`,
+                    status: status,
+                    isCompleted: isCompleted,
+                    score: practice.best_three_avg || practice.bestThreeAvg || 0,
+                    answeredTopics: attemptCount,  // 使用答题次数代替
+                    totalTopics: practice.total_score || 100,  // 总分
+                    createTime: practice.createTimeString || practice.create_time || '',
+                    updateTime: practice.updateTimeString || practice.update_time || ''
+                  };
+                });
+
+                // ✅ 新逻辑：平均分 = 分数最高的3次练习的平均分（不足3次也除以3）
+                // 1. 按分数降序排序
+                const sortedPractices = [...practices].sort((a, b) => b.score - a.score);
+                // 2. 取前3个（或全部，如果不足3个）
+                const top3Practices = sortedPractices.slice(0, 3);
+                // 3. 计算总分
+                const top3Sum = top3Practices.reduce((sum, p) => sum + p.score, 0);
+                // 4. 不管有几个练习，都除以3（分母固定为3）
+                const avgScore = practices.length > 0 ? Math.round(top3Sum / 3) : 0;
+
+                // ✅ 有答题记录就算完成
+                const completedPractices = practices.filter(p => p.isCompleted);
+
+                // ✅ 练习排序：已完成的排在前面，按分数从高到低；未完成的排在后面
+                const sortedPracticesForDisplay = [...practices].sort((a, b) => {
+                  // 1. 已完成的优先级更高
+                  if (a.isCompleted && !b.isCompleted) return -1;
+                  if (!a.isCompleted && b.isCompleted) return 1;
+
+                  // 2. 都已完成或都未完成，按分数降序排序
+                  return b.score - a.score;
+                });
+
+                return {
+                  chapterId: chapter.chapter_id || chapter.chapterId,
+                  chapterName: chapter.chapter_name || chapter.chapterName || '未命名章节',
+                  totalPractices: 3,  // ✅ 固定为3（分母）
+                  completedPractices: completedPractices.length,
+                  avgScore: avgScore,
+                  practices: sortedPracticesForDisplay
+                };
+              });
+
+              console.log('✅ 处理后的章节数据:', this.practiceChapters);
+              console.log('✅ practiceChapters.length:', this.practiceChapters.length);
+              console.log('✅ 第一个章节示例:', this.practiceChapters[0]);
+
+              console.log('🎯 自主练习统计更新后:', {
+                practiceSummary: this.practiceSummary,
+                后端返回: statistics,
+                章节数据: `${chapters?.length || 0} 个章节`,
+                处理后章节数: this.practiceChapters.length,
+                章节练习详情: this.practiceChapters,
+                是否相等: this.practiceSummary.total_practices === statistics?.total_required
+              });
+            } else {
+              console.error('❌ loadPracticeRecords 接口返回异常:', {
+                code: res.code,
+                message: res.message,
+                data: res.data,
+                完整响应: res
+              });
+            }
+          } catch (error) {
+            console.error('❌ 加载练习记录失败:', error);
+          } finally {
+            this.practiceLoading = false;
+          }
+        },
+
+        // 加载AI问答数据
+        async loadAiConversations() {
+          this.aiLoading = true;
+          try {
+            // 调用Python聊天历史API
+            const PYTHONURL = G.Storage.get('PYTHONURL') || 'http://localhost:8000';
+            const ajaxHeader = G.Storage.get('ajaxHeader') || [];
+            const token = ajaxHeader.find(item => item.key === 'token')?.value || '';
+
+            // 获取会话列表
+            const response = await G.get(PYTHONURL + '/api/chat-history/sessions', {
+              user_id: this.studentId,
+              course_id: this.courseId,
+              page: this.conversationPage,
+              page_size: this.conversationPageSize
+            });
+
+            // 处理Python后端的统一响应格式 {code, message, data}
+            const sessionsRes = response?.data || response;
+
+            if (sessionsRes && sessionsRes.sessions) {
+              // 转换数据格式
+              this.conversations = sessionsRes.sessions.map(session => ({
+                conversation_id: session.session_id,
+                title: session.title || `对话 ${session.session_id.slice(-6)}`,
+                created_at: session.create_time || session.start_time,
+                message_count: session.message_count || 0,
+                total_tokens: session.total_tokens || 0,
+                messages: [] // 详情会在点击时加载
+              }));
+
+              this.conversationTotal = sessionsRes.total || 0;
+
+              // 计算总Token数（如果后端没有返回，则自己计算）
+              const totalTokens = sessionsRes.total_tokens ||
+                      this.conversations.reduce((sum, conv) => sum + conv.total_tokens, 0);
+
+              const totalMessages = sessionsRes.total_messages ||
+                      this.conversations.reduce((sum, conv) => sum + conv.message_count, 0);
+
+              // 更新统计数据
+              this.aiSummary = {
+                total_conversations: sessionsRes.total || 0,
+                total_tokens: totalTokens,
+                total_messages: totalMessages,
+                user_query_tokens: sessionsRes.user_tokens || Math.floor(totalTokens * 0.3),
+                ai_response_tokens: sessionsRes.ai_tokens || Math.floor(totalTokens * 0.7)
+              };
+            }
+          } catch (error) {
+            console.error('加载AI问答记录失败:', error);
+            // 如果Python服务不可用，使用空数据
+            this.conversations = [];
+            this.aiSummary = {
+              total_conversations: 0,
+              total_tokens: 0,
+              total_messages: 0,
+              user_query_tokens: 0,
+              ai_response_tokens: 0
+            };
+          } finally {
+            this.aiLoading = false;
+          }
+        },
+
+        // 加载错题数据
+        async loadErrorQuestions() {
+          this.errorLoading = true;
+          try {
+            const res = await G.get('/v1/dataset', {
+              id: '1900458938458050560',
+              sp_course_id: this.courseId,
+              sp_students_id: this.studentId
+            });
+
+            if (res && Array.isArray(res)) {
+              // 处理错题数据
+              this.errorQuestions = res.map(item => ({
+                id: item.id,
+                type: item.type?.toString() || '1',
+                createTimeString: item.createTimeString || '',
+                question: item.question || '',
+                options_lev: item.options_lev || '',
+                stuAnswer: item.stuAnswer || item.stu_answer || '',
+                trueAnswer: item.trueAnswer || item.answer || '',
+                analysis: item.analysis || '',
+                chapterName: item.chapterName || item.chapter_name || '未分类'
+              })).filter(item => {
+                // 只保留真正做错的题
+                if (['1', '2', '3', '4'].includes(item.type)) {
+                  return item.stuAnswer !== item.trueAnswer;
+                }
+                return true;
+              });
+
+              // 统计错题
+              this.errorStats.totalErrors = this.errorQuestions.length;
+
+              // 按章节统计
+              const chapterMap = {};
+              this.errorQuestions.forEach(q => {
+                chapterMap[q.chapterName] = (chapterMap[q.chapterName] || 0) + 1;
+              });
+              this.errorStats.byChapter = Object.entries(chapterMap).map(([name, count]) => ({
+                name,
+                count
+              }));
+
+              // 按题型统计（按照类型顺序：1选择，2判断，3多选，4填空，5简答，6编程）
+              const typeMap = {};
+              this.errorQuestions.forEach(q => {
+                const typeName = this.getQuestionType(q.type);
+                const typeOrder = q.type; // 保留原始类型编号用于排序
+                if (!typeMap[typeName]) {
+                  typeMap[typeName] = { count: 0, order: parseInt(typeOrder) };
+                }
+                typeMap[typeName].count++;
+              });
+              this.errorStats.byType = Object.entries(typeMap)
+                      .map(([name, data]) => ({
+                        name,
+                        count: data.count,
+                        order: data.order
+                      }))
+                      .sort((a, b) => a.order - b.order); // 按照题型编号排序
+
+              // 渲染图表
+              this.$nextTick(() => {
+                this.renderChapterErrorChart();
+                this.renderTypeErrorChart();
+              });
+            } else {
+              this.errorQuestions = [];
+              this.errorStats.totalErrors = 0;
+              this.errorStats.byChapter = [];
+              this.errorStats.byType = [];
+              if (this.chapterErrorChart) this.chapterErrorChart.clear();
+              if (this.typeErrorChart) this.typeErrorChart.clear();
+            }
+          } catch (error) {
+            console.error('加载错题数据失败:', error);
+            this.errorQuestions = [];
+            this.errorStats.totalErrors = 0;
+            this.errorStats.byChapter = [];
+            this.errorStats.byType = [];
+            if (this.chapterErrorChart) this.chapterErrorChart.clear();
+            if (this.typeErrorChart) this.typeErrorChart.clear();
+          } finally {
+            this.errorLoading = false;
+          }
+        },
+
+        // 加载AI关键词（使用专业词云图接口）
+        async loadAIKeywords() {
+          this.keywordsLoading = true;
+          try {
+            const PYTHONURL = G.Storage.get('PYTHONURL') || 'http://localhost:8000';
+
+            // 调用词云图接口
+            const response = await G.get(PYTHONURL + '/api/chat-history/student-wordcloud', {
+              user_id: this.studentId,
+              course_id: this.courseId,
+              limit: 30
+            });
+
+            // 处理Python后端的统一响应格式 {code, message, data}
+            const wordcloudRes = response?.data || response;
+
+            if (wordcloudRes && wordcloudRes.keywords && wordcloudRes.keywords.length > 0) {
+              // 转换为ECharts词云格式
+              this.keywords = wordcloudRes.keywords.map(item => ({
+                name: item.text,
+                value: item.weight
+              }));
+
+              console.log('词云图加载成功，关键词数量:', this.keywords.length);
+              if (wordcloudRes.summary) {
+                console.log('学习主题:', wordcloudRes.summary);
+              }
+            } else {
+              // 没有关键词数据时使用默认关键词
+              this.keywords = [
+                { name: '暂无数据', value: 100 }
+              ];
+            }
+
+            this.$nextTick(() => {
+              this.renderWordCloud();
+            });
+          } catch (error) {
+            console.error('加载词云图失败:', error);
+            // 失败时使用默认关键词，保证界面正常显示
+            this.keywords = [
+              { name: '暂无数据', value: 100 }
+            ];
+            this.$nextTick(() => {
+              this.renderWordCloud();
+            });
+          } finally {
+            this.keywordsLoading = false;
+          }
+        },
+
+        // 渲染章节错题分布图
+        renderChapterErrorChart() {
+          if (this.errorStats.totalErrors === 0 || !this.errorStats.byChapter.length) {
+            if (this.chapterErrorChart) this.chapterErrorChart.clear();
+            return;
+          }
+
+          const chartDom = document.getElementById('chapterErrorChart');
+          if (!chartDom || !window.echarts) return;
+
+          if (!this.chapterErrorChart) {
+            this.chapterErrorChart = echarts.init(chartDom);
+          }
+
+          const option = {
+            tooltip: {
+              trigger: 'axis',
+              axisPointer: {
+                type: 'shadow'
+              }
+            },
+            grid: {
+              left: '3%',
+              right: '4%',
+              bottom: '3%',
+              top: '3%',
+              containLabel: true
+            },
+            xAxis: {
+              type: 'category',
+              data: this.errorStats.byChapter.map(item => item.name),
+              axisLabel: {
+                interval: 0,
+                rotate: 30,
+                fontSize: 10
+              }
+            },
+            yAxis: {
+              type: 'value'
+            },
+            series: [{
+              type: 'bar',
+              data: this.errorStats.byChapter.map(item => item.count),
+              itemStyle: {
+                color: '#FF6B6B',
+                borderRadius: [4, 4, 0, 0]
+              },
+              barMaxWidth: 40
+            }]
+          };
+
+          this.chapterErrorChart.setOption(option);
+        },
+
+        // 渲染题型分布饼图
+        renderTypeErrorChart() {
+          if (this.errorStats.totalErrors === 0 || !this.errorStats.byType.length) {
+            if (this.typeErrorChart) this.typeErrorChart.clear();
+            return;
+          }
+
+          const chartDom = document.getElementById('typeErrorChart');
+          if (!chartDom || !window.echarts) return;
+
+          if (!this.typeErrorChart) {
+            this.typeErrorChart = echarts.init(chartDom);
+          }
+
+          const option = {
+            tooltip: {
+              trigger: 'item',
+              formatter: '{b}: {c} ({d}%)'
+            },
+            legend: {
+              bottom: '0%',
+              left: 'center'
+            },
+            series: [{
+              type: 'pie',
+              radius: ['40%', '70%'],
+              avoidLabelOverlap: false,
+              itemStyle: {
+                borderRadius: 10,
+                borderColor: '#fff',
+                borderWidth: 2
+              },
+              label: {
+                show: false
+              },
+              emphasis: {
+                label: {
+                  show: true,
+                  fontSize: 14,
+                  fontWeight: 'bold'
+                }
+              },
+              data: this.errorStats.byType.map(item => ({
+                value: item.count,
+                name: item.name
+              })),
+              // 颜色按题型顺序：1单选(红), 2判断(青), 3多选(蓝), 4填空(橙), 5简答(紫), 6编程(绿)
+              color: ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#A78BFA', '#10B981']
+            }]
+          };
+
+          this.typeErrorChart.setOption(option);
+        },
+
+        // 渲染词云图
+        renderWordCloud() {
+          const chartDom = document.getElementById('wordcloudChart');
+          if (!chartDom || !window.echarts) return;
+
+          if (!this.wordcloudChart) {
+            this.wordcloudChart = echarts.init(chartDom);
+          }
+
+          const option = {
+            tooltip: {
+              show: true
+            },
+            series: [{
+              type: 'wordCloud',
+              gridSize: 8,
+              sizeRange: [12, 40],
+              rotationRange: [0, 0],
+              shape: 'circle',
+              width: '100%',
+              height: '100%',
+              textStyle: {
+                fontFamily: 'sans-serif',
+                fontWeight: 'bold',
+                color: function() {
+                  const colors = ['#2E82FF', '#4ECDC4', '#45B7D1', '#5F9FFF', '#7FB3FF'];
+                  return colors[Math.floor(Math.random() * colors.length)];
+                }
+              },
+              data: this.keywords
+            }]
+          };
+
+          this.wordcloudChart.setOption(option);
+        },
+
+        // 打开会话详情
+        async openConversationDrawer(conversation) {
+          this.currentConversation = conversation;
+          this.conversationDrawerVisible = true;
+
+          // 加载会话详细消息
+          if (!conversation.messages || conversation.messages.length === 0) {
+            this.conversationDetailLoading = true;
+            try {
+              const PYTHONURL = G.Storage.get('PYTHONURL') || 'http://localhost:8000';
+              const response = await G.get(PYTHONURL + '/api/chat-history/detail', {
+                session_id: conversation.conversation_id
+              });
+
+              // 处理Python后端的统一响应格式 {code, message, data}
+              const detailRes = response?.data || response;
+
+              if (detailRes && detailRes.history) {
+                // 转换消息格式
+                conversation.messages = detailRes.history.map(msg => {
+                  // 处理tokens字段：用户消息是数字，AI消息是对象
+                  let tokenCount = 0;
+                  if (typeof msg.tokens === 'number') {
+                    tokenCount = msg.tokens;
+                  } else if (msg.tokens && typeof msg.tokens === 'object') {
+                    tokenCount = msg.tokens.total_tokens || 0;
+                  }
+
+                  return {
+                    role: msg.role || 'user',
+                    content: msg.content || msg.message || '',
+                    timestamp: msg.timestamp || msg.created_at || '',
+                    tokens: tokenCount
+                  };
+                });
+
+                // 更新当前会话对象
+                this.currentConversation = {...conversation};
+              }
+            } catch (error) {
+              console.error('加载会话详情失败:', error);
+              this.$message.warning('加载会话详情失败，请稍后重试');
+            } finally {
+              this.conversationDetailLoading = false;
+            }
+          }
+        },
+
+        // 查看错题详情
+        viewErrorDetails() {
+          if (this.errorStats.totalErrors === 0) {
+            this.$message.info('暂无错题');
+            return;
+          }
+          this.errorDrawerVisible = true;
+        },
+
+        // 为学生创建错题再练
+        async startErrorPractice() {
+          try {
+            const user = JSON.parse(G.Storage.get('user') || '{}');
+            const studentId = user.stu ? user.stu.student_id : this.studentId;
+            const course = JSON.parse(sessionStorage.getItem('course'));
+            const unitID = course ? course.unitId : null;
+
+            const response = await G.post('/v1/sp-practice-grade/create-practice-from-errors', {
+              courseId: this.courseId,
+              studentId: studentId,
+              unitID: unitID
+            }, null, { errNotify: false });
+
+            if (response.status === '200') {
+              const practiceId = response.data.id;
+              this.$message.success('已为该学生创建错题练习');
+              // 教师端不跳转，只提示
+            } else {
+              this.$message.error('创建错题练习失败：' + response.errorMsg);
+            }
+          } catch (error) {
+            this.$message.error('创建错题练习失败');
+            console.error('创建错题练习失败:', error);
+          }
+        },
+
+        // 搜索会话
+        searchConversations() {
+          this.conversationPage = 1;
+          this.loadAiConversations();
+        },
+
+        // 加载更多会话
+        loadMoreConversations() {
+          this.displayLimit += 5;
+        },
+
+        // 教师端提示：提醒学生继续学习
+        goToLearning() {
+          // 教师端不跳转
+          this.$message.info('请提醒学生继续学习课程内容');
+        },
+
+        // 教师端提示：提醒学生使用AI助手
+        goToAIChat() {
+          // 教师端不跳转
+          this.$message.info('请提醒学生使用AI助手进行学习');
+        },
+
+        // 工具方法
+        getCircleStyle(percent) {
+          const circumference = 2 * Math.PI * 50;
+          const offset = circumference - (percent / 100) * circumference;
+          return {
+            strokeDasharray: `${circumference} ${circumference}`,
+            strokeDashoffset: offset
+          };
+        },
+
+        getStatusText(status) {
+          const statusMap = {
+            '1': '在校',
+            '2': '毕业',
+            '3': '休学',
+            '4': '退学'
+          };
+          return statusMap[status] || '未知';
+        },
+
+        getStatusType(status) {
+          const typeMap = {
+            '1': 'success',
+            '2': 'info',
+            '3': 'warning',
+            '4': 'danger'
+          };
+          return typeMap[status] || 'info';
+        },
+
+        getQuestionType(type) {
+          const types = {
+            "1": "单选题",
+            "2": "判断题",
+            "3": "多选题",
+            "4": "填空题",
+            "5": "简答题",
+            "6": "编程题"
+          };
+          return types[type] || "未知类型";
+        },
+
+        formatNumber(num) {
+          if (num >= 10000) {
+            return (num / 10000).toFixed(1) + 'w';
+          } else if (num >= 1000) {
+            return (num / 1000).toFixed(1) + 'k';
+          }
+          return num;
+        },
+
+        formatShortTime(timestamp) {
+          if (!timestamp) return '';
+          const date = new Date(timestamp);
+          const now = new Date();
+          const diff = now - date;
+          const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+
+          if (days === 0) return '今天';
+          if (days === 1) return '昨天';
+          if (days < 7) return `${days}天前`;
+
+          return `${date.getMonth() + 1}/${date.getDate()}`;
+        },
+
+        getScoreClass(score, totalScore = 100) {
+          // 未开始或无效分数
+          if (!score || score === 0) return 'not-started';
+
+          // 计算得分百分比
+          const percentage = (score / totalScore) * 100;
+
+          // 根据百分比判断等级
+          if (percentage >= 90) return 'excellent';  // 优秀 ≥90%
+          if (percentage >= 80) return 'good';       // 良好 ≥80%
+          if (percentage >= 60) return 'pass';       // 及格 ≥60%
+          return 'fail';                             // 不及格 <60%
+        },
+
+        // 滚动到指定区域
+        scrollToSection(sectionId) {
+          const element = document.getElementById(sectionId);
+          if (!element) {
+            console.warn('未找到目标元素:', sectionId);
+            return;
+          }
+
+          console.log('准备滚动到区域:', sectionId, element);
+
+          // 查找实际的滚动容器
+          const findScrollContainer = (el) => {
+            let parent = el.parentElement;
+            while (parent) {
+              const overflow = window.getComputedStyle(parent).overflowY;
+              if (overflow === 'auto' || overflow === 'scroll') {
+                console.log('找到滚动容器:', parent.className, parent);
+                return parent;
+              }
+              parent = parent.parentElement;
+            }
+            console.log('未找到滚动容器，使用 window');
+            return null;
+          };
+
+          const scrollContainer = findScrollContainer(element);
+
+          try {
+            if (sectionId === 'practice-section') {
+              // 自主练习区域：滚动到最底部
+              if (scrollContainer) {
+                console.log('容器滚动到底部, scrollHeight:', scrollContainer.scrollHeight);
+                scrollContainer.scrollTo({
+                  top: scrollContainer.scrollHeight,
+                  behavior: 'smooth'
+                });
+              } else {
+                console.log('window 滚动到底部');
+                // 尝试多种方式确保滚动生效
+                const maxScroll = Math.max(
+                        document.body.scrollHeight,
+                        document.documentElement.scrollHeight
+                );
+                window.scrollTo({
+                  top: maxScroll,
+                  behavior: 'smooth'
+                });
+              }
+            } else {
+              // 其他区域：使用 scrollIntoView
+              console.log('使用 scrollIntoView');
+              element.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+                inline: 'nearest'
+              });
+            }
+
+            // 添加高亮动画效果（保持圆角）
+            setTimeout(() => {
+              element.style.transition = 'box-shadow 0.3s ease';
+              element.style.boxShadow = '0 0 0 3px rgba(46, 130, 255, 0.3)';
+              element.style.borderRadius = '16px'; // 确保高亮圆角与卡片一致
+              setTimeout(() => {
+                element.style.boxShadow = '';
+              }, 2000);
+            }, 300);
+
+          } catch (error) {
+            console.error('滚动失败:', error);
+            element.scrollIntoView({ behavior: 'smooth' });
+          }
+        },
+// 加载成绩相关数据
+        async loadScoreData() {
+          this.scoreLoading = true;
+          try {
+            // 1. 加载真实业务数据（删除签到调用，保留练习、自主答题、作业、学习完成度调用）
+            await this.loadSelfAnswerData();
+            await this.loadHomeworkData();
+            await this.loadLearningCompletionData();
+
+            // 2. 组装各维度数据（删除签到字段，保留练习正确率、知识掌握度等所有字段）
+            this.scoreDimensions = {
+              // 知识掌握度：保留
+              knowledgeMastery: Math.max(0, this.statistics?.mastery || 0),
+              // 练习正确率：保留，绝对不删除！
+              practiceAccuracy: Math.max(0, this.practiceAccuracy || this.maxPracticeAccuracy || 0),
+              // 自主答题：保留
+              selfAnswerCount: this.answerConfig?.maxCount > 0
+                      ? Math.min(100, (this.answerConfig.currentCount || 0) / this.answerConfig.maxCount * 100)
+                      : 0,
+              // 作业完成率：保留
+              homeworkCompletion: this.homeworkSummary?.total_homework > 0
+                      ? Math.round((this.homeworkSummary.completed_homework / this.homeworkSummary.total_homework) * 100)
+                      : 0
+            };
+
+            // 3. 计算综合成绩
+            this.calculateComprehensiveScore();
+            console.log('✅ 成绩数据加载完成:', {
+              各维度数据: this.scoreDimensions,
+              综合成绩: this.comprehensiveScore,
+              学习完成度: this.learningCompletion
+            });
+
+          } catch (error) {
+            console.error('加载成绩数据失败:', error);
+            // 异常兜底：保留练习正确率兜底，绝对不丢！
+            this.scoreDimensions = {
+              knowledgeMastery: Math.max(0, this.statistics?.mastery || 0),
+              practiceAccuracy: 0, // 异常时兜底为0，正常时会被真实数据覆盖
+              selfAnswerCount: 0,
+              homeworkCompletion: 0
+            };
+            this.learningCompletion = 0;
+            this.calculateComprehensiveScore();
+          } finally {
+            this.scoreLoading = false;
+          }
+        },
+
+// 加载自主答题数据：保留无改动
+        async loadSelfAnswerData() {
+          try {
+            const res = await this.$http.get('/api/student/self-answer-stat', {
+              params: { courseId: this.courseId, studentId: this.studentId }
+            });
+            this.answerConfig = {
+              currentCount: Math.max(0, Number(res.data.answerCount) || 0),
+              maxCount: Math.max(1, Number(res.data.maxAnswerCount) || 1)
+            };
+          } catch (error) {
+            console.error('加载自主答题数据失败:', error);
+            this.answerConfig = { currentCount: 0, maxCount: 1 };
+          }
+        },
+
+// 加载作业数据：保留无改动
+        async loadHomeworkData() {
+          try {
+            const res = await this.$http.get('/api/student/homework-stat', {
+              params: { courseId: this.courseId, studentId: this.studentId }
+            });
+            this.homeworkSummary = {
+              total_homework: Math.max(0, Number(res.data.total) || 0),
+              completed_homework: Math.max(0, Number(res.data.completed) || 0)
+            };
+          } catch (error) {
+            console.error('加载作业数据失败:', error);
+            this.homeworkSummary = { total_homework: 0, completed_homework: 0 };
+          }
+        },
+
+// 加载学习完成度数据：保留无改动
+        async loadLearningCompletionData() {
+          try {
+            const res = await this.$http.get('/api/student/learning-completion', {
+              params: { courseId: this.courseId, studentId: this.studentId }
+            });
+            const { videoCompleted, videoTotal, docCompleted, docTotal, practiceCompleted, practiceTotal } = res.data;
+            const totalItems = videoTotal + docTotal + practiceTotal;
+            const completedItems = videoCompleted + docCompleted + practiceCompleted;
+
+            this.learningCompletion = totalItems > 0
+                    ? Math.round((completedItems / totalItems) * 100)
+                    : 0;
+            this.learningCompletionPercent = this.learningCompletion;
+          } catch (error) {
+            console.error('加载学习完成度失败:', error);
+            this.learningCompletion = 0;
+            this.learningCompletionPercent = 0;
+          }
+        },
+
+// 计算综合成绩：核心修复权重，比例改对，总分不变
+        calculateComprehensiveScore() {
+          // ✅ 正确比例：知识点50% + 练习20% + 自主答题5% + 作业25%（签到5%并入作业）
+          this.scoreWeights = {
+            knowledgeMastery: 0.5,    // 50%
+            practiceAccuracy: 0.2,   // 20%
+            selfAnswerCount: 0.05,    // 5%
+            homeworkCompletion: 0.25 // 25%（原20% + 签到5%）
+          };
+
+          const { scoreDimensions, scoreWeights } = this;
+          // 各维度得分计算：保留练习正确率计算，绝对不删除！
+          const knowledgeScore = Math.max(0, Number(scoreDimensions.knowledgeMastery)) * scoreWeights.knowledgeMastery;
+          const practiceScore = Math.max(0, Number(scoreDimensions.practiceAccuracy)) * scoreWeights.practiceAccuracy;
+          const answerScore = Math.max(0, Number(scoreDimensions.selfAnswerCount)) * scoreWeights.selfAnswerCount;
+          const homeworkScore = Math.max(0, Number(scoreDimensions.homeworkCompletion)) * scoreWeights.homeworkCompletion;
+
+          // 总分计算：保留1位小数，强制兜底0
+          const totalScore = knowledgeScore + practiceScore + answerScore + homeworkScore;
+          this.comprehensiveScore = Math.max(0, Math.round(totalScore * 10) / 10);
+
+          // 调试输出：对应新比例，无签到
+          console.log('📈 综合成绩计算明细（比例已修正）:', {
+            知识掌握度: `${scoreDimensions.knowledgeMastery}% × 50% = ${knowledgeScore}`,
+            练习正确率: `${scoreDimensions.practiceAccuracy}% × 20% = ${practiceScore}`, // 恢复显示
+            自主答题: `${scoreDimensions.selfAnswerCount}% × 5% = ${answerScore}`,
+            作业完成率: `${scoreDimensions.homeworkCompletion}% × 25% = ${homeworkScore}`,
+            综合成绩最终值: this.comprehensiveScore
+          });
+        },
+
+// 初始化监听：完全保留无改动，保证练习正确率实时更新
+        initScoreWatch() {
+          if (!this.knowledgeMasteryWatch) {
+            this.knowledgeMasteryWatch = this.$watch(
+                    () => this.statistics?.mastery,
+                    (newVal) => {
+                      console.log('🔔 知识掌握度变化:', newVal);
+                      if (this.scoreDimensions) {
+                        this.scoreDimensions.knowledgeMastery = Math.max(0, Number(newVal) || 0);
+                        this.calculateComprehensiveScore();
+                      } else {
+                        this.loadScoreData();
+                      }
+                    },
+                    { deep: true, immediate: true }
+            );
+          }
+
+          if (!this.learningDataWatch) {
+            this.learningDataWatch = this.$watch(
+                    ['practiceAccuracy', 'answerConfig', 'learningCompletion'],
+                    () => {
+                      if (this.scoreDimensions) {
+                        // 练习正确率：保留监听，实时更新
+                        this.scoreDimensions.practiceAccuracy = Math.max(0, this.practiceAccuracy || 0);
+                        this.scoreDimensions.selfAnswerCount = this.answerConfig?.maxCount > 0
+                                ? Math.min(100, (this.answerConfig.currentCount || 0) / this.answerConfig.maxCount * 100)
+                                : 0;
+                        this.calculateComprehensiveScore();
+                      }
+                    },
+                    { deep: true }
+            );
+          }
+
+          if (!this.scoreWatch) {
+            this.scoreWatch = this.$watch(['scoreDimensions', 'scoreWeights'], () => {
+              this.calculateComprehensiveScore();
+            }, { deep: true });
+          }
+        }
+      },
+      async mounted(query) {
+        const course = JSON.parse(sessionStorage.getItem('course') || '{}');
+        this.courseId = query.courseId || course.id || '';
+        this.studentId = query.studentId || '';
+
+        if (!this.courseId || !this.studentId) {
+          this.$message.error('课程ID或学生ID不能为空');
+          return;
+        }
+
+        await Promise.all([
+          this.loadStudentInfo(),
+          this.loadLearningStatistics(),
+          this.loadErrorQuestions()
+        ]);
+
+        await this.loadPracticeStages();
+        await this.loadAiConversations();
+        await this.loadAIKeywords();
+
+        this.initScoreWatch();
+        await this.loadScoreData();
+
+        this.dataLoaded = true;
+        console.log('✅ 页面初始化完成，最终综合成绩:', this.comprehensiveScore);
+      },
+      destroyed() {
+        if (this.knowledgeMasteryWatch) {
+          this.knowledgeMasteryWatch();
+        }
+        if (this.scoreWatch) {
+          this.scoreWatch();
+        }
+      }
+    });
+  })(Y)
+</script>
+
+<style scoped>
+/* 全局样式 */
+.dashboard-container {
+  background: #F5F7FA;
+  min-height: 100vh;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* 顶部栏 */
+.dashboard-header {
+  background: white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.header-content {
+  max-width: 1400px;
+  /* margin: 60px auto 0; */
+  padding:24px;
+}
+
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  /* margin-bottom: 24px; */
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.header-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-icon {
+  color: #2E82FF;
+  font-size: 24px;
+}
+
+.header-title {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0;
+  color: #1F2329;
+}
+
+.back-btn {
+  border-radius: 8px;
+  border: 1px solid #E5E7EB;
+  transition: all 0.2s;
+}
+
+.back-btn:hover {
+  background: #F3F4F6;
+  border-color: #2E82FF;
+  color: #2E82FF;
+}
+
+/* 学生基本信息 */
+.student-basic-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.student-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2E82FF 0%, #5F9FFF 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 24px;
+}
+
+.student-details {
+  flex: 1;
+}
+
+.student-name {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1F2329;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.student-meta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.meta-item {
+  font-size: 13px;
+  color: #6B7280;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.meta-item i {
+  font-size: 12px;
+  color: #9CA3AF;
+}
+
+/* 学习概览卡片 */
+.overview-cards-wrapper {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 24px;
+  background: #F5F7FA;
+}
+
+.overview-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.overview-card {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  border: 2px solid #E6F0FF;
+  transition: all 0.3s;
+}
+
+.overview-card:hover {
+  box-shadow: 0 8px 24px rgba(46, 130, 255, 0.15);
+  transform: translateY(-2px);
+}
+
+.card-content {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.circle-progress-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.circle-progress-svg {
+  transform: rotate(-90deg);
+}
+
+.circle-bg {
+  fill: none;
+  stroke: #E6F0FF;
+  stroke-width: 8;
+}
+
+.circle-progress {
+  fill: none;
+  stroke: #2E82FF;
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s ease;
+}
+
+.circle-progress.mastery {
+  stroke: #4ECDC4;
+}
+
+.percent-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.percent-value {
+  font-size: 32px;
+  font-weight: bold;
+  color: #2E82FF;
+}
+
+.mastery-card .percent-value {
+  color: #4ECDC4;
+}
+
+.percent-symbol {
+  font-size: 18px;
+  color: #6B7280;
+  margin-left: 2px;
+}
+
+.card-info {
+  flex: 1;
+}
+
+.card-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1F2329;
+  margin: 0 0 8px 0;
+}
+
+.card-desc {
+  font-size: 13px;
+  color: #6B7280;
+  margin: 0 0 16px 0;
+}
+
+.card-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card-stats .stat-item {
+  font-size: 13px;
+  color: #4B5563;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-stats .stat-item i {
+  color: #2E82FF;
+  font-size: 14px;
+}
+
+/* 教学建议 - 横向排列（教师视角） */
+.tips-wrapper {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 24px;
+  background: transparent;
+}
+
+.tips-header {
+  margin-bottom: 14px;
+}
+
+.tips-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #111827;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.tips-title i {
+  font-size: 18px;
+  color: #0F766E;
+}
+
+.tips-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tip-card-horizontal {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tip-card-horizontal:hover {
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.tip-icon-horizontal {
+  font-size: 22px;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.tip-content-horizontal {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tip-message-horizontal {
+  font-size: 14px;
+  color: #374151;
+  margin: 0;
+  line-height: 1.65;
+  flex: 1;
+}
+
+.tip-action-btn {
+  border-radius: 8px;
+  font-weight: 600;
+  padding: 8px 12px;
+}
+
+.no-tips-horizontal {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 28px 20px;
+  background: #FFFFFF;
+  border-radius: 12px;
+  border: 1px dashed #CBD5E1;
+}
+
+.no-tips-horizontal i {
+  font-size: 36px;
+  color: #0F766E;
+  margin-bottom: 10px;
+  display: block;
+}
+
+.no-tips-horizontal p {
+  margin: 0;
+  font-size: 14px;
+  color: #6B7280;
+}
+
+/* 主要内容区域 */
+.dashboard-main {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.content-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+/* 卡片通用样式 */
+.section-card {
+  background: white;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  transition: all 0.3s;
+}
+
+.section-card:hover {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+
+.section-header {
+  background: linear-gradient(135deg, #2E82FF 0%, #5F9FFF 100%);
+  padding: 20px 24px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section-title i {
+  font-size: 20px;
+}
+
+.section-content {
+  padding: 24px;
+}
+
+/* AI问答分析 */
+.ai-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.ai-section .section-header {
+  background: linear-gradient(135deg, #0F766E 0%, #0EA5A4 100%);
+}
+
+.stat-box {
+  background: linear-gradient(145deg, #F8FAFC 0%, #FFFFFF 100%);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+
+.stat-box .stat-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #CCFBF1 0%, #ECFEFF 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0F766E;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.stat-box .stat-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.stat-box .stat-label {
+  font-size: 12px;
+  color: #6B7280;
+  margin: 0 0 4px 0;
+}
+
+.stat-box .stat-value {
+  font-size: 20px;
+  font-weight: bold;
+  color: #1F2329;
+  margin: 0;
+}
+
+/* 会话列表 */
+.conversation-section {
+  margin-bottom: 24px;
+}
+
+.section-subtitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1F2329;
+}
+
+.conversation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.conversation-card {
+  background: #FAFBFC;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  padding: 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.conversation-card:hover {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.conv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.conv-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1F2329;
+  margin: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-time {
+  font-size: 12px;
+  color: #9CA3AF;
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+.conv-meta {
+  display: flex;
+  gap: 8px;
+}
+
+.load-more {
+  text-align: center;
+  margin-top: 16px;
+}
+
+/* 词云图 */
+.wordcloud-section {
+  margin-top: 24px;
+}
+
+.wordcloud-chart {
+  height: 300px;
+  width: 100%;
+}
+
+/* 错题集分析 */
+.error-section .section-header {
+  background: linear-gradient(135deg, #F97316 0%, #EF4444 100%);
+}
+
+.error-stats {
+  margin-bottom: 18px;
+}
+
+.error-stat-card {
+  background: linear-gradient(145deg, #FFF7ED 0%, #FFFFFF 100%);
+  border: 1px solid #FED7AA;
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 8px 20px rgba(239, 68, 68, 0.08);
+}
+
+.error-stat-card .stat-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #FEE2E2 0%, #FED7AA 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #DC2626;
+  font-size: 22px;
+}
+
+.error-stat-card .stat-info {
+  flex: 1;
+}
+
+.error-stat-card .stat-label {
+  font-size: 13px;
+  color: #9A3412;
+  margin: 0 0 6px 0;
+}
+
+.error-stat-card .stat-value {
+  font-size: 30px;
+  font-weight: 700;
+  color: #B91C1C;
+  margin: 0;
+  line-height: 1;
+}
+
+.chart-container {
+  margin-bottom: 16px;
+  background: #FFFFFF;
+  border: 1px solid #F1F5F9;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.error-chart {
+  height: 240px;
+  width: 100%;
+}
+
+.error-empty-state {
+  padding: 28px 20px;
+  text-align: center;
+  border: 1px dashed #FDBA74;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #FFF7ED 0%, #FFFFFF 100%);
+  margin-bottom: 16px;
+}
+
+.error-empty-state i {
+  font-size: 40px;
+  color: #F59E0B;
+  display: block;
+  margin-bottom: 10px;
+}
+
+.error-empty-state .empty-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #9A3412;
+}
+
+.error-empty-state .empty-desc {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #9CA3AF;
+}
+
+.action-buttons {
+  margin-top: 16px;
+}
+
+.error-detail-btn {
+  width: 100%;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+/* 学习建议 */
+.tips-section .section-header {
+  background: linear-gradient(135deg, #4ECDC4 0%, #6FD5CD 100%);
+}
+
+.tips-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tip-card {
+  background: #FAFBFC;
+  border-left: 4px solid #2E82FF;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.tip-card.warning {
+  border-left-color: #FF9800;
+  background: #FFF8F0;
+}
+
+.tip-card.error {
+  border-left-color: #FF6B6B;
+  background: #FFF5F5;
+}
+
+.tip-card.ai {
+  border-left-color: #4ECDC4;
+  background: #F0FFFE;
+}
+
+.tip-icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.tip-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tip-message {
+  font-size: 14px;
+  color: #4B5563;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.no-tips {
+  text-align: center;
+  padding: 40px 20px;
+  color: #9CA3AF;
+}
+
+.no-tips i {
+  font-size: 48px;
+  color: #4ECDC4;
+  margin-bottom: 12px;
+}
+
+.no-tips p {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* 抽屉样式 */
+.conversation-detail {
+  padding: 0 24px 24px;
+}
+
+.drawer-header {
+  margin-bottom: 24px;
+}
+
+.drawer-header h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1F2329;
+  margin: 0 0 12px 0;
+}
+
+.drawer-meta {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.drawer-meta .time {
+  font-size: 13px;
+  color: #6B7280;
+}
+
+.messages-container {
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+}
+
+.message-item {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #E5E7EB;
+  background: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+.message-item.user {
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+}
+
+.message-item.assistant {
+  background: #F9FAFB;
+  border-color: #E5E7EB;
+}
+
+.message-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.message-role {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1F2329;
+}
+
+.message-time {
+  font-size: 12px;
+  color: #9CA3AF;
+}
+
+.message-content {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #4B5563;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.no-messages {
+  text-align: center;
+  padding: 60px 20px;
+  color: #9CA3AF;
+}
+
+.no-messages i {
+  font-size: 48px;
+  color: #D1D5DB;
+  margin-bottom: 12px;
+}
+
+.no-messages p {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* 错题详情 */
+.error-detail {
+  padding: 4px 20px 20px;
+}
+
+.error-list {
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  margin-bottom: 20px;
+}
+
+.error-item {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFFBEB 100%);
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 14px;
+  border: 1px solid #FDE68A;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.08);
+}
+
+.error-header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.chapter-tag {
+  font-size: 12px;
+  color: #1D4ED8;
+  background: #DBEAFE;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid #BFDBFE;
+}
+
+.error-date {
+  font-size: 12px;
+  color: #9CA3AF;
+  margin-left: auto;
+}
+
+.error-question {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1F2937;
+  line-height: 1.7;
+  margin-bottom: 14px;
+}
+
+.error-answers {
+  display: flex;
+    flex-direction: column;
+    gap: 12px;
+  margin-bottom: 16px;
+}
+
+.answer-row {
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.answer-row.wrong {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+}
+
+.answer-row.correct {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+}
+
+.answer-label {
+  font-weight: 600;
+  color: #1F2329;
+  margin-right: 8px;
+}
+
+.answer-text {
+  color: #4B5563;
+}
+
+.error-analysis {
+  background: #FFF7ED;
+  border-radius: 10px;
+  padding: 12px;
+  border: 1px solid #FED7AA;
+}
+
+.analysis-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6B7280;
+  margin-bottom: 8px;
+}
+
+.analysis-text {
+  font-size: 14px;
+  color: #4B5563;
+  line-height: 1.6;
+}
+
+.drawer-empty-state {
+  margin-top: 16px;
+}
+
+.drawer-actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 16px 0 0;
+  border-top: 1px solid #E5E7EB;
+}
+
+/* 自主练习板块 */
+.full-width-section {
+  max-width: 1400px;
+  margin: 0 auto;
+  margin-top: 24px;
+  /* padding: 0 24px 24px; */
+}
+
+.practice-section .section-header {
+  background: linear-gradient(135deg, #0369A1 0%, #0E7490 100%);
+}
+
+/* 练习概览统计 */
+.practice-overview {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.overview-item {
+  background: linear-gradient(145deg, #F8FAFC 0%, #FFFFFF 100%);
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
+}
+
+.overview-item:hover {
+  border-color: #CBD5E1;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.overview-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #DBEAFE 0%, #EFF6FF 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1D4ED8;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.overview-icon.success {
+  background: linear-gradient(135deg, #DCFCE7 0%, #ECFDF5 100%);
+  color: #047857;
+}
+
+.overview-icon.warning {
+  background: linear-gradient(135deg, #FEF3C7 0%, #FFFBEB 100%);
+  color: #B45309;
+}
+
+.overview-info {
+  flex: 1;
+}
+
+.overview-label {
+  font-size: 13px;
+  color: #6B7280;
+  margin: 0 0 4px 0;
+}
+
+.overview-value {
+  font-size: 26px;
+  font-weight: bold;
+  color: #1F2329;
+  margin: 0;
+}
+
+/* 章节折叠面板 */
+.chapter-collapse-wrapper {
+  margin-top: 24px;
+}
+
+.chapter-header {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-right: 16px;
+}
+
+.chapter-title-section {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1F2329;
+}
+
+.chapter-title-section i {
+  font-size: 18px;
+  color: #0369A1;
+}
+
+.chapter-name {
+  font-size: 15px;
+}
+
+.chapter-stats {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* 练习列表 */
+.practice-list {
+  /* padding: 16px 0; */
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.practice-item {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.practice-item:hover {
+  border-color: #CBD5E1;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+
+.practice-item.completed {
+  background: linear-gradient(135deg, #F0FDF4 0%, #ECFDF5 100%);
+  border-color: #86EFAC;
+}
+
+.practice-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.practice-status-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.practice-item .practice-status-icon {
+  background: #FEE2E2;
+  color: #EF4444;
+}
+
+.practice-item.completed .practice-status-icon {
+  background: #D1FAE5;
+  color: #10B981;
+}
+
+.practice-info {
+  flex: 1;
+}
+
+.practice-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1F2329;
+  margin: 0 0 8px 0;
+}
+
+.practice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.practice-meta .meta-item {
+  font-size: 13px;
+  color: #6B7280;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.practice-meta .meta-item i {
+  font-size: 12px;
+  color: #9CA3AF;
+}
+
+.practice-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-circle {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid #E5E7EB;
+  background: white;
+  transition: all 0.3s;
+}
+
+/* 未开始 - 灰色（0分或未答题） */
+.score-circle.not-started {
+  border-color: #D1D5DB;
+  background: linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%);
+}
+
+/* 优秀 - 绿色（得分率 ≥90%） */
+.score-circle.excellent {
+  border-color: #10B981;
+  background: linear-gradient(135deg, #ECFDF5 0%, #D1FAE5 100%);
+}
+
+/* 良好 - 蓝色（得分率 80%-89%） */
+.score-circle.good {
+  border-color: #3B82F6;
+  background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
+}
+
+/* 及格 - 橙色（得分率 60%-79%） */
+.score-circle.pass {
+  border-color: #F59E0B;
+  background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+}
+
+/* 不及格 - 红色（得分率 <60%） */
+.score-circle.fail {
+  border-color: #EF4444;
+  background: linear-gradient(135deg, #FEF2F2 0%, #FEE2E2 100%);
+}
+
+.score-value {
+  font-size: 22px;
+  font-weight: bold;
+  color: #1F2329;
+}
+
+.score-label {
+  font-size: 12px;
+  color: #6B7280;
+}
+
+.no-practices,
+.no-chapters {
+  text-align: center;
+  padding: 60px 20px;
+  color: #9CA3AF;
+}
+
+.no-practices i,
+.no-chapters i {
+  font-size: 48px;
+  color: #D1D5DB;
+  margin-bottom: 12px;
+  display: block;
+}
+
+.no-practices p,
+.no-chapters p {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* 三级章节列表项 */
+.level3-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.level3-chapter-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.level3-chapter-item:hover {
+  background: white;
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.level3-chapter-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.level3-chapter-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1F2329;
+}
+
+.level3-chapter-name i {
+  color: #0369A1;
+  font-size: 16px;
+}
+
+.level3-chapter-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.level3-arrow {
+  color: #9CA3AF;
+  font-size: 14px;
+  margin-left: 4px;
+}
+
+.level3-chapter-item:hover .level3-arrow {
+  color: #475569;
+}
+
+/* 三级章节练习抽屉样式 */
+.level3-practice-drawer {
+  padding: 0 24px 24px;
+}
+
+.drawer-chapter-header {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #E5E7EB;
+}
+
+.drawer-chapter-header h3 {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1F2329;
+  margin: 0 0 8px 0;
+}
+
+.drawer-chapter-meta {
+  display: flex;
+  gap: 8px;
+}
+
+/* 自主练习阶段卡片 */
+.practice-stage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+}
+
+.practice-stage-card {
+  background: white;
+  border: 2px solid #E5E7EB;
+  border-radius: 12px;
+  overflow: hidden;
+  transition: all 0.3s;
+}
+
+.practice-stage-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.practice-stage-card.locked {
+  opacity: 0.7;
+  background: #F9FAFB;
+}
+
+.stage-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #F9FAFB;
+  border-bottom: 1px solid #E5E7EB;
+}
+
+.stage-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stage-level-badge {
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.stage-level-badge.level-1 {
+  background: linear-gradient(135deg, #7C3AED 0%, #9F7AEA 100%);
+  color: white;
+}
+
+.stage-level-badge.level-2 {
+  background: linear-gradient(135deg, #2563EB 0%, #60A5FA 100%);
+  color: white;
+}
+
+.stage-level-badge.level-3 {
+  background: linear-gradient(135deg, #059669 0%, #34D399 100%);
+  color: white;
+}
+
+.stage-subtitle {
+  font-size: 13px;
+  color: #6B7280;
+}
+
+.stage-card-body {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 16px;
+  gap: 16px;
+}
+
+.accuracy-display,
+.attempts-info,
+.best-score-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.accuracy-value,
+.attempts-count,
+.best-score-value {
+  font-size: 24px;
+  font-weight: bold;
+  color: #1F2329;
+}
+
+.accuracy-label,
+.attempts-label,
+.best-score-label {
+  font-size: 12px;
+  color: #6B7280;
+}
+
+.stage-card-footer {
+  padding: 12px 16px;
+  border-top: 1px solid #E5E7EB;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.stage-readonly-tip {
+  font-size: 12px;
+  color: #6B7280;
+}
+
+.stage-card-lock-tip {
+  padding: 12px 16px;
+  background: #FEF3C7;
+  color: #92400E;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 响应式布局 */
+@media (max-width: 1200px) {
+  .content-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .overview-cards-wrapper {
+    padding: 16px;
+  }
+  
+  .overview-cards {
+    grid-template-columns: 1fr;
+  }
+/*   
+  .tips-wrapper {
+    padding: 0 16px 16px;
+  } */
+  
+  .tips-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .practice-overview {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .header-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  
+  .student-basic-info {
+    width: 100%;
+  }
+  
+  .ai-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .card-content {
+    flex-direction: column;
+    text-align: center;
+  }
+  
+  .card-stats {
+    align-items: center;
+  }
+  
+  .tips-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .tip-card-horizontal {
+    flex-direction: column;
+    text-align: center;
+  }
+  
+  .tip-content-horizontal {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  
+  .practice-overview {
+    grid-template-columns: 1fr;
+  }
+  
+  .practice-item {
+    flex-direction: column;
+    gap: 16px;
+  }
+  
+  .practice-main {
+    width: 100%;
+  }
+  
+  .chapter-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .chapter-stats {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+/* 综合成绩卡片样式 */
+.score-card {
+  border-color: #FF9800;
+}
+
+.score-card .circle-progress.score {
+  stroke: #FF9800;
+}
+
+.score-card .percent-value {
+  color: #FF9800;
+}
+
+.score-dimensions {
+  gap: 4px !important;
+}
+
+.score-dimensions .stat-item {
+  font-size: 12px !important;
+}
+
+.score-dimensions .stat-item i {
+  color: #FF9800 !important;
+}
+</style>

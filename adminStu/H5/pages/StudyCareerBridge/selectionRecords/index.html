@@ -1,0 +1,183 @@
+<template>
+    <navbar></navbar>
+    <div class="selection-records-page">
+        <div class="records-container">
+            <div class="back-btn-container">
+                <button class="back-btn" @click="goBack">
+                    <span class="back-icon">←</span>
+                    <span>返回个人中心</span>
+                </button>
+            </div>
+
+            <div class="page-header">
+                <h2>🙋 回答问题记录</h2>
+                <div class="header-stats">
+                    <span class="stat-item">总次数: <strong>{{ totalCount }}</strong></span>
+                    <span class="stat-item">总得分: <strong>{{ totalScore }}</strong></span>
+                </div>
+            </div>
+
+            <div class="filter-section">
+                <div class="filter-group">
+                    <label>课程筛选：</label>
+                    <select v-model="selectedCourse" @change="loadRecords">
+                        <option value="">全部课程</option>
+                        <option v-for="course in courseList" :key="course.id" :value="course.id">
+                            {{ course.name }}
+                        </option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="records-list" v-if="records.length > 0">
+                <div class="record-card" v-for="record in records" :key="record.id">
+                    <div class="record-header">
+                        <div class="record-title">{{ record.ability_name || '回答问题' }}</div>
+                        <div class="record-score">
+                            +{{ record.score || 0 }} 分
+                        </div>
+                    </div>
+
+                    <div class="record-content">
+                        <div class="content-item" v-if="record.reason">
+                            <span class="label">评价：</span>
+                            <span class="value">{{ record.reason }}</span>
+                        </div>
+                        <div class="content-item">
+                            <span class="label">记录时间：</span>
+                            <span class="value">{{ formatTime(record.create_time) }}</span>
+                        </div>
+                        <div class="content-item" v-if="record.course_name">
+                            <span class="label">所属课程：</span>
+                            <span class="value">{{ record.course_name }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="empty-state" v-if="records.length === 0 && !loading">
+                <div class="empty-icon">🙋</div>
+                <div class="empty-text">暂无回答问题记录</div>
+                <div class="empty-hint">被老师抽中回答问题后，记录将显示在这里</div>
+            </div>
+
+            <div class="loading-state" v-if="loading">
+                <div class="loading-spinner"></div>
+                <div class="loading-text">加载中...</div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar"
+            },
+            "navigationBarTitleText": "回答问题记录"
+        }, {
+            data: {
+                studentId: '',
+                records: [],
+                courseList: [],
+                selectedCourse: '',
+                totalCount: 0,
+                totalScore: 0,
+                loading: false
+            },
+
+            methods: {
+                goBack: function () {
+                    console.log('=== 返回个人中心 ===');
+                    G.$go('/pages/StudyCareerBridge/Profile/index');
+                },
+
+                formatTime: function (timeStr) {
+                    if (!timeStr) return '暂无';
+                    try {
+                        var date = new Date(timeStr);
+                        var year = date.getFullYear();
+                        var month = String(date.getMonth() + 1).padStart(2, '0');
+                        var day = String(date.getDate()).padStart(2, '0');
+                        var hour = String(date.getHours()).padStart(2, '0');
+                        var minute = String(date.getMinutes()).padStart(2, '0');
+                        return year + '-' + month + '-' + day + ' ' + hour + ':' + minute;
+                    } catch (e) {
+                        return timeStr;
+                    }
+                },
+
+                loadRecords: function () {
+                    var self = this;
+                    if (!this.studentId) {
+                        console.error('学生ID为空');
+                        return;
+                    }
+
+                    this.loading = true;
+                    var params = {
+                        studentId: this.studentId
+                    };
+
+                    if (this.selectedCourse) {
+                        params.courseId = this.selectedCourse;
+                    }
+
+                    console.log('=== 加载回答问题记录 ===', params);
+
+                    G.get('/api/quiz/selection-records', params)
+                        .then(function (res) {
+                            console.log('=== 获取回答问题记录成功 ===', res);
+                            self.loading = false;
+
+                            if (res && res.success && res.data) {
+                                self.records = res.data.records || [];
+                                self.totalCount = res.data.totalCount || 0;
+                                self.totalScore = res.data.totalScore || 0;
+                                self.courseList = res.data.courses || [];
+                            }
+                        })
+                        .catch(function (err) {
+                            console.error('获取回答问题记录失败:', err);
+                            self.loading = false;
+                            G.alert('获取回答问题记录失败，请稍后重试');
+                        });
+                },
+
+                init: function () {
+                    console.log('=== Selection Records 页面初始化 ===');
+
+                    var urlParams = window.location.search;
+                    var match = urlParams.match(/studentId=([^&]+)/);
+                    if (match && match[1]) {
+                        this.studentId = decodeURIComponent(match[1]);
+                        console.log('=== 从 URL 获取学生ID ===', this.studentId);
+                    } else {
+                        try {
+                            var userStr = sessionStorage.getItem('user');
+                            if (userStr) {
+                                var user = JSON.parse(userStr);
+                                this.studentId = (user.stu && user.stu.student_id) || user.studentId || '';
+                                console.log('=== 从 session 获取学生ID ===', this.studentId);
+                            }
+                        } catch (e) {
+                            console.error('解析用户信息失败:', e);
+                        }
+                    }
+
+                    if (this.studentId) {
+                        this.loadRecords();
+                    } else {
+                        console.error('无法获取学生ID');
+                        G.alert('无法获取学生信息，请重新登录');
+                    }
+                }
+            },
+
+            mounted: function () {
+                this.init();
+            }
+        });
+    })(Y);
+</script>

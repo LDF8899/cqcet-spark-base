@@ -1,0 +1,24 @@
+<template>
+  <master :title="title">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "enablePullDownRefresh": true
+},G.modelList({
+  	modelName:'pject',
+    title:'项目管理'
+  }));
+})(Y)
+</script>
+<style scoped>
+  
+</style>

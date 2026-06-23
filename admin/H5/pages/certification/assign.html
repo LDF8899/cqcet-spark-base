@@ -1,0 +1,286 @@
+<template>
+  <master :title="title">
+    <div class="assign-course-container">
+      <h2>{{ levelName }}</h2>
+      <div class="search-box">
+        <input 
+          type="text" 
+          v-model="searchKeyword" 
+          placeholder="搜索课程名称" 
+          class="search-input"
+          @input="filterCourses"
+        >
+      </div>
+      <div class="course-list">
+        <div v-for="course in filteredCourses" :key="course.id" class="course-item">
+          <input type="checkbox" :id="course.id" :value="course.id" v-model="selectedCourses">
+          <label :for="course.id">{{ course.name }}</label>
+        </div>
+      </div>
+      <button class="assign-btn" @click="assignCourses">分配课程</button>
+    </div>
+  </master>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master"
+      },
+      "navigationBarTitleText": "分配课程",
+      "enablePullDownRefresh": true
+    }, {
+      data: {
+        title: "分配课程",
+        levelId: "",
+        levelName: "",
+        courses: [],
+        filteredCourses: [],
+        selectedCourses: [],
+        searchKeyword: ""
+      },
+      mounted: function (query) {
+        _this = this;
+        console.log('mounted方法被调用');
+        console.log('页面接收到的query参数:', query);
+        console.log('G.History.param:', G.History.param);
+        
+        if (query && query.levelId) {
+          _this.levelId = query.levelId;
+          _this.levelName = query.levelName;
+          console.log('设置的levelId:', _this.levelId);
+          console.log('设置的levelName:', _this.levelName);
+          _this.loadCourses();
+        } else if (G.History.param) {
+          var paramString = G.History.param;
+          console.log('paramString:', paramString);
+          
+          if (typeof paramString === 'string') {
+            var params = {};
+            var pairs = paramString.split('&');
+            for (var i = 0; i < pairs.length; i++) {
+              var pair = pairs[i].split('=');
+              params[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || '');
+            }
+            console.log('解析后的params:', params);
+            
+            if (params.levelId) {
+              _this.levelId = params.levelId;
+              _this.levelName = params.levelName || '';
+              console.log('从G.History.param设置的levelId:', _this.levelId);
+              console.log('从G.History.param设置的levelName:', _this.levelName);
+              _this.loadCourses();
+            } else {
+              console.error('未接收到levelId参数');
+              alert('缺少级别ID参数');
+            }
+          } else if (G.History.param.levelId) {
+            _this.levelId = G.History.param.levelId;
+            _this.levelName = G.History.param.levelName;
+            console.log('从G.History.param对象设置的levelId:', _this.levelId);
+            console.log('从G.History.param对象设置的levelName:', _this.levelName);
+            _this.loadCourses();
+          } else {
+            console.error('未接收到levelId参数');
+            alert('缺少级别ID参数');
+          }
+        } else {
+          console.error('未接收到levelId参数');
+          alert('缺少级别ID参数');
+        }
+      },
+      methods: {
+        loadCourses: function() {
+          G.ajax('/api/model/sp_course', function(response) {
+            console.log('课程API返回数据:', response);
+            
+            if (response && !response.errorMsg) {
+              _this.courses = response.filter(function(course) {
+                return course.access_scope === 'public';
+              });
+              _this.filteredCourses = _this.courses;
+              
+              // 查询该等级已关联的课程
+              G.ajax('/api/model/sp_level_course?sp_level_id=' + _this.levelId, function(assocResponse) {
+                console.log('已关联的课程数据:', assocResponse);
+                
+                if (assocResponse && !assocResponse.errorMsg && assocResponse.length > 0) {
+                  // 提取已关联的课程ID
+                  var associatedCourseIds = assocResponse.map(function(item) {
+                    return item.sp_course_id;
+                  });
+                  console.log('已关联的课程ID:', associatedCourseIds);
+                  
+                  // 自动勾选已关联的课程
+                  _this.selectedCourses = associatedCourseIds;
+                }
+              });
+            } else if (response && response.errorMsg) {
+              console.error('加载课程失败:', response.errorMsg);
+              alert('加载课程失败: ' + response.errorMsg);
+            }
+          });
+        },
+        filterCourses: function() {
+          if (!_this.searchKeyword || _this.searchKeyword.trim() === '') {
+            _this.filteredCourses = _this.courses;
+          } else {
+            var keyword = _this.searchKeyword.toLowerCase();
+            _this.filteredCourses = _this.courses.filter(function(course) {
+              return course.name && course.name.toLowerCase().indexOf(keyword) > -1;
+            });
+          }
+        },
+        assignCourses: function() {
+          console.log('分配课程:', _this.selectedCourses);
+          
+          if (!_this.levelId) {
+            alert('缺少级别ID');
+            return;
+          }
+          
+          if (_this.selectedCourses.length === 0) {
+            alert('请选择要分配的课程');
+            return;
+          }
+          
+          G.ajax('/api/model/sp_level_course?sp_level_id=' + _this.levelId, function(response) {
+            console.log('查询到的现有关联数据:', response);
+            
+            if (response && !response.errorMsg && response.length > 0) {
+              var deleteCount = 0;
+              var totalDelete = response.length;
+              
+              for (var j = 0; j < response.length; j++) {
+                (function(id, index) {
+                  G.ajax('/api/model/sp_level_course?id=' + id, function(delRes) {
+                    console.log('删除关联[' + index + ']:', delRes);
+                    deleteCount++;
+                    
+                    if (deleteCount === totalDelete) {
+                      _this.addNewCourses();
+                    }
+                  }, {
+                    meth: 'DELETE'
+                  });
+                })(response[j].id, j);
+              }
+            } else {
+              _this.addNewCourses();
+            }
+          });
+        },
+        addNewCourses: function() {
+          var successCount = 0;
+          var failCount = 0;
+          var total = _this.selectedCourses.length;
+          
+          for (var i = 0; i < _this.selectedCourses.length; i++) {
+            (function(courseId, index) {
+              var requestData = {
+                sp_level_id: String(_this.levelId),
+                sp_course_id: String(courseId)
+              };
+              console.log('发送的请求数据[' + index + ']:', requestData);
+              console.log('JSON.stringify后的数据[' + index + ']:', JSON.stringify(requestData));
+              
+              G.ajax('/api/model/sp_level_course', function(res) {
+                console.log('API返回的完整响应[' + index + ']:', res);
+                if (res.errorMsg) {
+                  console.error('添加关联失败[' + index + ']:', res.errorMsg);
+                  failCount++;
+                } else {
+                  console.log('添加关联成功[' + index + ']:', res);
+                  successCount++;
+                }
+                
+                if (successCount + failCount === total) {
+                  history.back();
+                  if (failCount === 0) {
+                    G.showToast({
+                      title: '课程分配成功',
+                      icon: 'success',
+                      duration: 2000
+                    });
+                  } else {
+                    G.showToast({
+                      title: '课程分配完成，成功' + successCount + '个，失败' + failCount + '个',
+                      icon: 'none',
+                      duration: 2000
+                    });
+                  }
+                }
+              }, {
+                meth: 'POST',
+                data: requestData,
+                dataJson: true
+              });
+            })(_this.selectedCourses[i], i);
+          }
+        }
+      }
+    });
+  })(Y)
+</script>
+
+<style scoped>
+  .assign-course-container {
+    padding: 20px;
+  }
+  
+  h2 {
+    margin-bottom: 20px;
+    color: #333;
+  }
+  
+  .search-box {
+    margin-bottom: 20px;
+  }
+  
+  .search-input {
+    width: 100%;
+    padding: 10px 15px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    font-size: 14px;
+    box-sizing: border-box;
+  }
+  
+  .search-input:focus {
+    outline: none;
+    border-color: #007bff;
+  }
+  
+  .course-list {
+    margin-bottom: 20px;
+  }
+  
+  .course-item {
+    margin-bottom: 10px;
+    padding: 10px;
+    border: 1px solid #eee;
+    border-radius: 5px;
+  }
+  
+  .course-item input {
+    margin-right: 10px;
+  }
+  
+  .assign-btn {
+    background-color: #007bff;
+    color: #fff;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 16px;
+    display: block;
+    margin: 0 auto;
+  }
+  
+  .assign-btn:hover {
+    background-color: #0056b3;
+  }
+</style>

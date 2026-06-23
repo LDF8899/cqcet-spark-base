@@ -1,0 +1,5138 @@
+<template>
+  <navbar></navbar>
+  <div class="self-study-page">
+    <div class="self-study-container">
+      <course-detail :tabs="tabs" @tab-change="handleTabChange" @intro-toggle="handleIntroToggle" @switch="handleSwitch"
+                     :active-tab="0" :progress-data="progressData" ref="courseDetail">
+      </course-detail>
+      <chapter-list :chapters="chapters" @chapter-toggle="handleChapterToggle" @toggle-all="handleToggleAll"
+                    @select="handleChapterSelect" ref="chapterList">
+        <template #course-info>
+          <span>{{ getCourseInfoDisplay() }}</span>
+        </template>
+      </chapter-list>
+
+      <!-- SelfStudy 章节列表下方 - 学习内容综合区块 -->
+      <div class="ss-wrapper" v-if="selectedChapterId">
+        <!-- 标题与简介 -->
+        <div class="ss-header">
+          <div class="ss-header-icon" role="button" tabindex="0" title="返回章节列表" @click="handleBackToChapters">
+            <img src="images/version2/SelfStudy/back.png" alt="章节图标">
+          </div>
+          <h1 class="ss-header-title">{{ selectedChapterName || '章节内容' }}</h1>
+        </div>
+        <p class="ss-header-desc">
+          <span class="ss-header-desc-text"></span>{{ getCourseIntro() }}</span>
+        </p>
+
+        <!-- 视频与资料两列 -->
+        <div class="ss-grid-2">
+          <!-- 课程视频卡片 -->
+          <div class="ss-card ss-card-video" v-if="ssVideo.fileCount > 0">
+            <div class="ss-card-head">
+              <div class="ss-card-head-left">
+                <span class="ss-icon"></span>
+                <h2 class="ss-card-title">课程视频</h2>
+              </div>
+              <div class="ss-card-head-right">
+                <span class="ss-meta">{{ ssVideo.fileCount }} 个视频</span>
+                <!-- 视频选择下拉菜单 -->
+                <div class="ss-video-selector" v-if="ssVideoList.length > 1">
+                  <button class="ss-video-menu-btn" @click="toggleVideoMenu" :class="{ active: showVideoMenu }">
+                    <i class="el-icon-more"></i>
+                  </button>
+                  <div class="ss-video-menu" v-show="showVideoMenu" @click.stop>
+                    <div class="ss-video-menu-header">选择视频</div>
+                    <div class="ss-video-menu-list">
+                      <div v-for="(video, index) in ssVideoList" :key="video.id" class="ss-video-menu-item" :class="{
+                             active: currentVideo && currentVideo.id === video.id,
+                             completed: video.status === 'completed'
+                           }" @click="selectVideo(video)">
+                        <div class="ss-video-menu-item-content">
+                          <div class="ss-video-menu-icon">
+                            <i v-if="video.status === 'completed'" class="el-icon-success"></i>
+                            <i v-else-if="currentVideo && currentVideo.id === video.id" class="el-icon-video-play"></i>
+                            <i v-else class="el-icon-video-camera"></i>
+                          </div>
+                          <div class="ss-video-menu-info">
+                            <div class="ss-video-menu-name">{{ video.name }}</div>
+                            <div class="ss-video-menu-progress" v-if="video.progress > 0">
+                              进度: {{ Math.round(video.progress * 100) }}%
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 视频播放区域 -->
+            <div class="ss-video-player">
+              <!-- 视频封面/播放器 -->
+              <div class="ss-video-cover" v-if="!isVideoPlaying" @click="startVideoPlay">
+                <img src="images/version2/SelfStudy/video-cover.png" alt="视频封面" class="ss-video-cover-img">
+                <div class="ss-video-overlay">
+                  <button class="ss-btn-play-large">
+                    <img src="images/version2/SelfStudy/play.png" alt="播放" class="ss-play-icon-large">
+                  </button>
+                  <div class="ss-video-title" v-if="currentVideo">
+                    {{ currentVideo.name }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- 视频播放器 -->
+              <div class="ss-video-container" v-if="isVideoPlaying && currentVideoUrl">
+                <video ref="videoPlayer" class="ss-video-element" :src="currentVideoUrl" controls preload="metadata"
+                       @loadstart="onVideoLoadStart" @loadedmetadata="onVideoLoadedMetadata" @timeupdate="onVideoTimeUpdate"
+                       @ended="onVideoEnded" @error="onVideoError">
+                  您的浏览器不支持视频播放。
+                </video>
+              </div>
+
+              <!-- 视频信息和进度 -->
+              <div class="ss-video-info-bar">
+                <div class="ss-video-current-info">
+                  <span class="ss-video-current-title">
+                    {{ currentVideo ? currentVideo.name : '请选择视频' }}
+                  </span>
+                  <span class="ss-video-current-status" v-if="currentVideo">
+                    <span v-if="currentVideo.status === 'completed'" class="status completed">已完成</span>
+                    <span v-else-if="currentVideo.progress > 0" class="status progress">
+                      进度: {{ Math.round(currentVideo.progress * 100) }}%
+                    </span>
+                    <span v-else class="status pending">未开始</span>
+                  </span>
+                </div>
+                <div class="ss-video-stats">
+                  <span>已观看: {{ ssVideo.watchedDuration }} / {{ ssVideo.fileCount }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ss-card" v-else>
+            <div class="ss-card-head">
+              <div class="ss-card-head-left">
+                <span class="ss-icon"></span>
+                <h2 class="ss-card-title">课程视频</h2>
+              </div>
+            </div>
+            <div class="ss-empty">暂无视频</div>
+          </div>
+
+          <!-- 课程资料卡片 -->
+          <div class="ss-card">
+            <div class="ss-card-head">
+              <div class="ss-card-head-left">
+                <span class="ss-icon"></span>
+                <h2 class="ss-card-title">课程资料</h2>
+              </div>
+              <div class="ss-card-head-right">
+                <div class="pagination-controls">
+                  <button class="pagination-btn" @click="previousMaterialsPage" :disabled="materialsPage <= 1">
+                    <i class="el-icon-arrow-left"></i>
+                  </button>
+                  <button class="pagination-btn" @click="nextMaterialsPage"
+                          :disabled="materialsPage >= materialsTotalPages">
+                    <i class="el-icon-arrow-right"></i>
+                  </button>
+                </div>
+                <span class="ss-meta">已学习: {{ ssMaterialsStats.completedCount }} / {{ ssMaterialsStats.fileCount
+                  }}</span>
+              </div>
+            </div>
+            <ul class="ss-list" v-if="paginatedMaterials.length > 0">
+              <li class="ss-list-item" v-for="(material, idx) in paginatedMaterials" :key="idx"
+                  :class="material.downloadStatus === 'completed' ? 'completed' : ''">
+                <div class="ss-list-item-box">
+                  <div class="ss-file-icon-container" :class="getFileTypeClass(material.type)">
+                    <!-- 如果是 pdf、ppt、doc 类型，使用图片图标 -->
+                    <img v-if="shouldUseImageIcon(material.type)" :src="getMaterialIconUrl(material.type)"
+                         :alt="getFileTypeLabel(material.type)" class="ss-file-icon">
+                    <!-- 其他类型使用 HTML 生成的图标 -->
+                    <div v-else class="ss-file-icon-text">{{ getFileTypeSuffix(material.type) }}</div>
+                  </div>
+                  <div class="ss-list-content">
+                    <div class="ss-file-name">{{ material.name }}</div>
+                    <div class="ss-file-sub">
+                      <span>{{ formatFileSize(material.file_size) }} · {{
+                        formatDate(material.upload_time || material.create_time ||
+                        material.uploadTime || material.createTime || '') }}</span>
+                      <span v-if="material.downloadStatus === 'completed'" class="ss-file-status completed">已学习</span>
+                      <span v-else class="ss-file-status pending">未学习</span>
+                    </div>
+                  </div>
+                  <button class="ss-link" @click="downloadFile(material)">
+                    <img src="images/version2/SelfStudy/download.png" alt="下载" class="ss-download-icon">
+                  </button>
+                </div>
+              </li>
+            </ul>
+            <div class="ss-empty" v-else>暂无资料</div>
+          </div>
+        </div>
+
+        <!-- 自主练习 -->
+        <div class="ss-card">
+          <div class="ss-card-head">
+            <div class="ss-card-head-left">
+              <span class="ss-icon"></span>
+              <h2 class="ss-card-title">自主练习</h2>
+            </div>
+            <div class="ss-card-head-right">
+              <button class="ss-stage-list-btn" @click="openSelfPracticeModal">
+                <i class="el-icon-menu"></i>
+                练习列表
+              </button>
+              <span class="ss-text-muted" v-if="practiceStages.length">最高解锁阶段：{{
+                practiceStageDefinitions[practiceStageMeta.highestUnlockedLevel]?.subtitle || '未知阶段' }}</span>
+            </div>
+          </div>
+          <div v-if="practiceStageError" class="ss-alert error">{{ practiceStageError }}</div>
+          <div v-else-if="practiceStages.length === 0" class="ss-empty">暂未生成自主练习</div>
+          <div v-else class="ss-stage-container">
+            <template v-for="(stage, index) in practiceStages" :key="stage.level">
+              <div class="ss-stage-card" :class="['level-' + stage.level, { locked: !stage.unlocked }]">
+                <div class="ss-stage-bg">
+                  <img :src="`images/version2/SelfStudy/level${stage.level}.png`" alt="" class="ss-stage-bg-img">
+                  <div class="ss-stage-accuracy-badge" v-if="stage.unlocked">
+                    <p class="rate">{{ stage.bestAccuracy }}%</p>
+                    <p class="label">正确率</p>
+                  </div>
+                  <div class="ss-stage-lock-badge-wrapper">
+                    <div class="ss-stage-lock-badge-white-bg"></div>
+                    <div class="ss-stage-lock-badge">
+                      <img
+                              :src="stage.unlocked ? 'images/version2/SelfStudy/unlock.png' : 'images/version2/SelfStudy/lock.png'"
+                              alt="">
+                    </div>
+                  </div>
+                  <div class="ss-stage-title-overlay">
+                    <h3 class="ss-stage-title-text">{{ stage.title }}</h3>
+                    <p class="subtitle">{{ stage.subtitle }}</p>
+                  </div>
+                </div>
+                <div class="ss-stage-progress">
+                  <div class="fill" :style="{ width: stage.progressWidth }"></div>
+                </div>
+                <div class="ss-stage-footer">
+                  <div class="ss-stage-footer-content">
+                    <p class="ss-stage-unlock-tip" v-if="stage.level === 3">(达到{{ getUnlockThresholdText(stage.level) }}完成自主练习)</p>
+                    <p class="ss-stage-unlock-tip" v-else>(达到{{ getUnlockThresholdText(stage.level) }}解锁下一阶段)</p>
+                    <button class="ss-stage-btn primary" :disabled="isStagePrimaryDisabled(stage)"
+                            @click="handleStagePrimary(stage)">
+                      {{ getStagePrimaryLabel(stage) }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <img v-if="index < practiceStages.length - 1" src="images/version2/SelfStudy/Arrow3.png" alt=""
+                   class="ss-stage-arrow">
+            </template>
+          </div>
+        </div>
+
+        <!-- 作业区域 -->
+        <div class="ss-card">
+          <div class="ss-card-head">
+            <div class="ss-card-head-left">
+              <span class="ss-icon"></span>
+              <h2 class="ss-card-title">作业</h2>
+            </div>
+          </div>
+
+          <!-- 作业统计 -->
+          <div class="ss-grid-4 ss-mb-16">
+            <div class="ss-stat blue">
+              <p class="num">{{ ssHomeworkSummary.total }}</p>
+              <p class="sub">总作业数</p>
+            </div>
+            <div class="ss-stat green">
+              <p class="num">{{ ssHomeworkSummary.totalAnswered }}</p>
+              <p class="sub">已完成</p>
+            </div>
+            <div class="ss-stat amber">
+              <p class="num">{{ ssHomeworkSummary.totalUnanswered }}</p>
+              <p class="sub">未完成</p>
+            </div>
+          </div>
+
+          <!-- 作业标签 -->
+          <div class="ss-tags ss-mb-16">
+            <button class="tag tag-all" :class="{ active: homeworkFilter === 'all' }"
+                    @click="filterHomework('all')">全部作业</button>
+            <button class="tag tag-todo" :class="{ active: homeworkFilter === 'todo' }"
+                    @click="filterHomework('todo')">未完成</button>
+            <button class="tag tag-done" :class="{ active: homeworkFilter === 'done' }"
+                    @click="filterHomework('done')">已完成</button>
+          </div>
+
+          <!-- 作业列表 -->
+          <div class="ss-homework-list" v-if="filteredHomeworkList.length > 0">
+            <div class="ss-homework-item" v-for="(hw, idx) in filteredHomeworkList" :key="idx">
+              <div class="ss-homework-top">
+                <h3 class="title">{{ hw.title }}</h3>
+                <span class="badge"
+                      :class="hw.status === 'done' ? 'done' : ((hw.status === 'grading' || hw.isGrading) ? 'grading' : 'todo')">
+                  {{ hw.status === 'done' ? '已完成' : ((hw.status === 'grading' || hw.isGrading) ? '批改中' : '未完成') }}
+                </span>
+              </div>
+              <p class="meta">发布于 {{ formatDate(hw.createTime) }}</p>
+              <p class="desc">{{ hw.description || '暂无描述' }}</p>
+              <div class="ss-homework-bottom">
+                <button v-if="hw.status === 'done'" class="ss-btn ss-btn-primary sm"
+                        @click="viewHomework(hw)">查看</button>
+                <button v-else-if="hw.status === 'grading' || hw.isGrading" class="ss-btn ss-btn-gray sm" disabled>批改中</button>
+                <button v-else class="ss-btn ss-btn-blue sm" @click="startHomework(hw)">开始作业</button>
+              </div>
+            </div>
+          </div>
+          <div class="ss-empty" v-else>暂无作业</div>
+        </div>
+
+        <!-- 错题集 -->
+        <div class="ss-card">
+          <div class="ss-card-head">
+            <div class="ss-card-head-left">
+              <span class="ss-icon"></span>
+              <h2 class="ss-card-title">错题集</h2>
+            </div>
+            <span class="ss-meta" v-if="wrongQuestionsTotalCount > 0">{{ wrongQuestionsTotalCount }} 道错题</span>
+          </div>
+          <div class="ss-wrong-grid" v-if="paginatedWrongQuestions.length > 0" ref="wrongGrid">
+            <div class="ss-wrong-card" v-for="(t, idx) in paginatedWrongQuestions" :key="t.id || idx" :data-index="idx"
+                 :data-topic-id="t.id || t.sp_topic_id" @click="showWrongQuestionDetail(t)">
+              <!-- 卡片头部：题型和日期 -->
+              <div class="ss-wrong-card-header">
+                <span class="ss-wrong-card-type">{{ getTopicType(t.type) }}</span>
+                <span class="ss-wrong-card-date">{{ formatDate(t.errorTimeString || t.createTimeString || t.errorTime) }}</span>
+              </div>
+
+              <!-- 题目内容（可展开/收起） -->
+              <div class="ss-wrong-card-question">
+                <div class="ss-wrong-card-question-text" :class="{ 'expanded': expandedQuestions[t.id] }">
+                  <div v-html="t.question"></div>
+                </div>
+                <div class="ss-wrong-card-expand" @click="toggleQuestion(t.id)">
+                  {{ expandedQuestions[t.id] ? '收起' : '展开' }}
+                  <i class="ss-dropdown-arrow" :class="{ 'is-reverse': expandedQuestions[t.id] }"></i>
+                </div>
+              </div>
+
+              <!-- 选项列表 - 只显示有选项的题型（单选、判断、多选） -->
+              <div class="ss-wrong-card-option-list"
+                   v-if="(t.type == 1 || t.type == 2 || t.type == 3 || t.type == '1' || t.type == '2' || t.type == '3') && parseOptions(t).length > 0">
+                <div v-for="(option, optionIndex) in parseOptions(t)" :key="optionIndex"
+                     class="ss-wrong-card-option-item" :class="{
+                      'ss-option-student-correct': isStudentSelected(option, t.stuAnswer, t.type) && isCorrectAnswer(option, t.trueAnswer || t.answer, t.type),
+                      'ss-option-selected': isStudentSelected(option, t.stuAnswer, t.type) && !isCorrectAnswer(option, t.trueAnswer || t.answer, t.type),
+                      'ss-option-correct': !isStudentSelected(option, t.stuAnswer, t.type) && isCorrectAnswer(option, t.trueAnswer || t.answer, t.type)
+                    }">
+                  <span class="ss-option-content">{{ option }}</span>
+                  <!-- 正确答案且学生也选了 -->
+                  <span
+                          v-if="isStudentSelected(option, t.stuAnswer, t.type) && isCorrectAnswer(option, t.trueAnswer || t.answer, t.type)"
+                          class="ss-option-label ss-option-label-correct">
+                    <i class="ss-icon-success">✓</i> 你的答案（正确）
+                  </span>
+                  <!-- 学生选错了 -->
+                  <span
+                          v-else-if="isStudentSelected(option, t.stuAnswer, t.type) && !isCorrectAnswer(option, t.trueAnswer || t.answer, t.type)"
+                          class="ss-option-label ss-option-label-wrong">
+                    <i class="ss-icon-error">✗</i> 你的答案
+                  </span>
+                  <!-- 正确答案但学生没选 -->
+                  <span
+                          v-else-if="!isStudentSelected(option, t.stuAnswer, t.type) && isCorrectAnswer(option, t.trueAnswer || t.answer, t.type)"
+                          class="ss-option-label ss-option-label-answer">
+                    <i class="ss-icon-success">✓</i> 正确答案
+                  </span>
+                </div>
+              </div>
+
+              <!-- 答案对比：错误答案和正确答案（仅对没有选项的题型显示） -->
+              <div class="ss-wrong-card-answers"
+                   v-if="t.type != 1 && t.type != 2 && t.type != 3 && t.type != '1' && t.type != '2' && t.type != '3'">
+                <div class="ss-wrong-card-answer-item wrong">
+                  <div class="ss-wrong-card-answer-label">错误答案</div>
+                  <div class="ss-wrong-card-answer-value">{{ t.stuAnswer || '未作答' }}</div>
+                </div>
+                <div class="ss-wrong-card-answer-item correct">
+                  <div class="ss-wrong-card-answer-label">正确答案</div>
+                  <div class="ss-wrong-card-answer-value">{{ t.trueAnswer || t.answer || '暂无答案' }}</div>
+                </div>
+              </div>
+
+              <!-- 解析（默认直接显示） -->
+              <div class="ss-wrong-card-analysis" v-if="t.analysis">
+                <div class="ss-wrong-card-analysis-header">
+                  <span>解析</span>
+                </div>
+                <div class="ss-wrong-card-analysis-content">
+                  {{ t.analysis }}
+                </div>
+              </div>
+
+              <!-- 底部按钮区域 -->
+              <div class="ss-wrong-card-actions" @click.stop>
+                <button class="ss-wrong-btn ss-wrong-btn-analysis" @click.stop="showWrongQuestionDetail(t)">
+                  <img src="images/version2/SelfStudy/book.png" alt="查看解析" class="ss-wrong-btn-icon" />
+                  <span>查看解析</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="ss-empty" v-else>暂无错题记录</div>
+        </div>
+
+        <!-- 错题集分页 -->
+        <div class="ss-wrong-pagination" v-if="wrongQuestionsTotalPages > 1 && wrongQuestionsTotalCount > 0">
+          <button class="ss-page-btn ss-page-prev" :disabled="wrongQuestionsCurrentPage === 1" @click="wrongQuestionsPrevPage">上一页</button>
+          <span v-for="num in wrongQuestionsDisplayPageNumbers" :key="num">
+            <button class="ss-page-btn" :class="{ 'ss-page-current': wrongQuestionsCurrentPage === num, 'ss-page-ellipsis': num === '...' }"
+                    :disabled="num === '...'"
+                    @click="wrongQuestionsHandlePageClick(num)">{{ num }}</button>
+          </span>
+          <button class="ss-page-btn ss-page-next" :disabled="wrongQuestionsCurrentPage === wrongQuestionsTotalPages" @click="wrongQuestionsNextPage">下一页</button>
+        </div>
+
+        <!-- 错题详情弹窗 -->
+        <div class="ss-wrong-detail-modal" v-if="showWrongQuestionDetailModal" @click.self="closeWrongQuestionDetail">
+          <div class="ss-modal-content">
+            <div class="ss-modal-header">
+              <h3>题目详情</h3>
+              <button class="ss-modal-close" @click="closeWrongQuestionDetail">×</button>
+            </div>
+            <div class="ss-modal-body" v-if="selectedWrongQuestion">
+              <!-- 题目信息 -->
+              <div class="ss-detail-section">
+                <div class="ss-detail-tags">
+                  <span class="ss-detail-tag">{{ getQuestionTypeForDetail(selectedWrongQuestion.type) }}</span>
+                  <span class="ss-detail-tag">{{ selectedWrongQuestion.chapterName || '未知章节' }}</span>
+                </div>
+                <div class="ss-detail-question">
+                  <h4>题目</h4>
+                  <p v-html="selectedWrongQuestion.question"></p>
+                </div>
+              </div>
+
+              <!-- 选项（如果有） -->
+              <div class="ss-detail-section" v-if="(selectedWrongQuestion.type == '1' || selectedWrongQuestion.type == '2' || selectedWrongQuestion.type == '3' || selectedWrongQuestion.type == 1 || selectedWrongQuestion.type == 2 || selectedWrongQuestion.type == 3) && parseOptions(selectedWrongQuestion).length > 0">
+                <h4>选项</h4>
+                <div class="ss-detail-options">
+                  <div v-for="(option, optionIndex) in parseOptions(selectedWrongQuestion)" :key="optionIndex"
+                       class="ss-detail-option-item" :class="{
+                      'ss-option-student-correct': isStudentSelected(option, selectedWrongQuestion.stuAnswer, selectedWrongQuestion.type) && isCorrectAnswer(option, selectedWrongQuestion.trueAnswer || selectedWrongQuestion.answer, selectedWrongQuestion.type),
+                      'ss-option-selected': isStudentSelected(option, selectedWrongQuestion.stuAnswer, selectedWrongQuestion.type) && !isCorrectAnswer(option, selectedWrongQuestion.trueAnswer || selectedWrongQuestion.answer, selectedWrongQuestion.type),
+                      'ss-option-correct': !isStudentSelected(option, selectedWrongQuestion.stuAnswer, selectedWrongQuestion.type) && isCorrectAnswer(option, selectedWrongQuestion.trueAnswer || selectedWrongQuestion.answer, selectedWrongQuestion.type)
+                    }">
+                    <span class="ss-option-content">{{ option }}</span>
+                    <span v-if="isStudentSelected(option, selectedWrongQuestion.stuAnswer, selectedWrongQuestion.type) && isCorrectAnswer(option, selectedWrongQuestion.trueAnswer || selectedWrongQuestion.answer, selectedWrongQuestion.type)"
+                          class="ss-option-label ss-option-label-correct">
+                      <i class="ss-icon-success">✓</i> 你的答案（正确）
+                    </span>
+                    <span v-else-if="isStudentSelected(option, selectedWrongQuestion.stuAnswer, selectedWrongQuestion.type) && !isCorrectAnswer(option, selectedWrongQuestion.trueAnswer || selectedWrongQuestion.answer, selectedWrongQuestion.type)"
+                          class="ss-option-label ss-option-label-wrong">
+                      <i class="ss-icon-error">✗</i> 你的答案
+                    </span>
+                    <span v-else-if="!isStudentSelected(option, selectedWrongQuestion.stuAnswer, selectedWrongQuestion.type) && isCorrectAnswer(option, selectedWrongQuestion.trueAnswer || selectedWrongQuestion.answer, selectedWrongQuestion.type)"
+                          class="ss-option-label ss-option-label-answer">
+                      <i class="ss-icon-success">✓</i> 正确答案
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 编程题答案 -->
+              <div class="ss-detail-section" v-if="selectedWrongQuestion.type == '6' || selectedWrongQuestion.type == 6">
+                <div class="ss-detail-answer-group">
+                  <div class="ss-detail-answer-item wrong">
+                    <h4>你的答案</h4>
+                    <div class="ss-detail-code-block">
+                      <pre><code>{{ formatProgrammingAnswerForDetail(selectedWrongQuestion.stuAnswer) || '未作答' }}</code></pre>
+                    </div>
+                  </div>
+                  <div class="ss-detail-answer-item correct">
+                    <h4>参考答案</h4>
+                    <div class="ss-detail-code-block">
+                      <pre><code>{{ formatProgrammingAnswerForDetail(selectedWrongQuestion.answer_comment) || selectedWrongQuestion.answer || '暂无答案' }}</code></pre>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 填空题/简答题答案 -->
+              <div class="ss-detail-section" v-if="(selectedWrongQuestion.type == '4' || selectedWrongQuestion.type == '5') && selectedWrongQuestion.type != '6' && selectedWrongQuestion.type != 6">
+                <div class="ss-detail-answer-group">
+                  <div class="ss-detail-answer-item wrong">
+                    <h4>错误答案</h4>
+                    <div class="ss-detail-answer-text">{{ selectedWrongQuestion.stuAnswer || '未作答' }}</div>
+                  </div>
+                  <div class="ss-detail-answer-item correct">
+                    <h4>正确答案</h4>
+                    <div class="ss-detail-answer-text">{{ selectedWrongQuestion.trueAnswer || selectedWrongQuestion.answer || '暂无答案' }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 解析 -->
+              <div class="ss-detail-section" v-if="selectedWrongQuestion.analysis">
+                <h4>解析</h4>
+                <div class="ss-detail-analysis">{{ selectedWrongQuestion.analysis }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右下角聊天按钮 -->
+
+        <AiDialog ref="aiDialog" :visible="aiVisible" :initial-question="aiInitialQuestion"
+                  @update:visible="aiVisible = $event">
+        </AiDialog>
+      </div>
+    </div>
+  </div>
+  <self-practice-modal
+          :visible="selfPracticeModalVisible"
+          :loading="selfPracticeModalLoading"
+          :list="selfPracticeTableData"
+          :total="selfPracticeTotal"
+          :page-size="selfPracticePageSize"
+          :current-page="selfPracticeCurrentPage"
+          :sort-field="selfPracticeSortField"
+          :sort-order="selfPracticeSortOrder"
+          :difficulty="selfPracticeDifficulty"
+          :summary="selfPracticeSummaryInfo"
+          :page-size-options="selfPracticePageSizeOptions"
+          @close="closeSelfPracticeModal"
+          @sort-change="handleSelfPracticeSortChange"
+          @difficulty-change="handleSelfPracticeDifficultyChange"
+          @page-change="handleSelfPracticePageChange"
+          @page-size-change="handleSelfPracticePageSizeChange"
+          @start-practice="handleSelfPracticeStart"
+          @view-practice="handleSelfPracticeView">
+  </self-practice-modal>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "navbar": "/components/Navbar/Navbar",
+        "course-detail": "/components/CourseDetail/CourseDetail",
+        "chapter-list": "/components/ChapterList/ChapterList",
+        "AiDialog": "/components/AiDialog/AiDialog",
+        "self-practice-modal": "/components/SelfPracticeModal/SelfPracticeModal"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "自主学习"
+    }, {
+      data: {
+        aiVisible: false,
+        aiInitialQuestion: '',
+        activeTab: 0,
+        // 选中章节与显示控制
+        selectedChapterId: null,
+        selectedChapterLevel: null,
+        showChapterUI: true,
+        tabs: [
+          { label: '自主学习', emptyText: '自主学习内容将在此展示...' },
+          { label: '能力画像', emptyText: '能力画像内容将在此展示...' },
+          { label: '课程作业', emptyText: '课程作业内容将在此展示...' },
+          { label: '错题集', emptyText: '错题集内容将在此展示...' },
+          { label: '实验项目', emptyText: '实验项目内容将在此展示...' },
+          { label: '课堂抢答', emptyText: '实验项目内容将在此展示...' }
+
+        ],
+        // 章节数据（将由接口填充）
+        chapters: [],
+        // 进度数据缓存
+        courseProgress: 0,
+        chapterProgressList: [],
+        level3ChapterProgressList: [],
+        // 传递给 course-detail 组件的进度数据
+        progressData: null,
+        // 学习内容综合区块数据
+        ssVideo: { fileCount: 0, duration: 0, watchedDuration: 0, progress: 0, status: '进行中' },
+        ssVideoList: [], // 视频列表数据
+        currentVideo: null, // 当前播放的视频
+        currentVideoUrl: '', // 当前视频URL
+        isVideoPlaying: false, // 是否正在播放视频
+        showVideoMenu: false, // 是否显示视频选择菜单
+        videoProgress: 0, // 视频播放进度
+        videoDuration: 0, // 视频总时长
+        currentVideoRecord: null, // 当前视频的学习记录
+        videoProgressSyncInterval: 5, // 进度同步间隔（秒）
+        lastVideoProgressSyncSecond: null, // 上次同步的秒数
+        ssMaterials: [],
+        ssMaterialsStats: { fileCount: 0, completedCount: 0, learnCount: 0, progress: 0, status: '进行中' },
+        materialsPage: 1,
+        materialsPerPage: 4,
+        ssPracticeSummary: { count: 0, completedCount: 0, requiredCount: 0, progress: 0, status: '进行中' },
+        practiceStages: [],
+        practiceStageMeta: { highestUnlockedLevel: 1 },
+        practiceStageError: '',
+        practiceStageGeneratingLevel: null,
+        practiceStagePollingTimers: {},
+        practiceConfirmLock: {},
+        practiceStageDefinitions: {
+          1: { title: '入门学习', subtitle: '初始阶段', color: 'purple' },
+          2: { title: '能力提升', subtitle: '进阶阶段', color: 'blue' },
+          3: { title: '精通内化', subtitle: '高级阶段', color: 'green' }
+        },
+        practiceConfigs: {},
+        selfPracticeModalVisible: false,
+        selfPracticeModalLoading: false,
+        selfPracticeTableData: [],
+        selfPracticeTotal: 0,
+        selfPracticePageSize: 5,
+        selfPracticeCurrentPage: 1,
+        selfPracticeSortField: 'createTime',
+        selfPracticeSortOrder: 'desc',
+        selfPracticeDifficulty: '',
+        selfPracticeSummaryInfo: {
+          total: 0,
+          completed: 0,
+          pending: 0
+        },
+        selfPracticePageSizeOptions: [5, 10, 20, 50],
+        ssHomeworkSummary: { total: 0, totalAnswered: 0, totalUnanswered: 0, totalClosed: 0, status: '进行中' },
+        ssHomeworkList: [],
+        ssHomeworkListAll: [], // 保存所有作业列表（未筛选）
+        homeworkFilter: 'all', // 作业筛选状态：'all', 'todo', 'done'
+        ssWrongList: [],
+        ssWrongListAll: [], // 保存所有错题数据（用于分页）
+        wrongQuestionsCurrentPage: 1,
+        wrongQuestionsPageSize: 6,
+        wrongQuestionsTotalCount: 0,
+        wrongQuestionsTotalPages: 1,
+        selectedChapterName: '',
+        expandedQuestions: {},
+        expandedAnalysis: {},
+        showWrongQuestionDetailModal: false,
+        selectedWrongQuestion: null
+      },
+      methods: {
+        showAI(initialQuestion = '') {
+          this.aiInitialQuestion = initialQuestion || '';
+          this.aiVisible = true;
+          this.$nextTick(() => {
+            const aiDialog = this.$refs.aiDialog;
+            if (aiDialog && typeof aiDialog.showAI === 'function') {
+              aiDialog.showAI();
+            }
+          });
+        },
+        // ============ 新增：根据URL参数自动选择章节 ============
+        autoSelectChapterFromUrl(chapterId) {
+          // console.log('尝试自动选择章节:', chapterId);
+
+          // 查找对应的章节信息（递归查找）
+          const findChapterInfo = (chapters, targetId, level = 2) => {
+            for (const chapter of chapters) {
+              if (chapter.id === targetId) {
+                return { id: targetId, level };
+              }
+              if (chapter.lessons && chapter.lessons.length > 0) {
+                const found = findChapterInfo(chapter.lessons, targetId, level + 1);
+                if (found) return found;
+              }
+            }
+            return null;
+          };
+
+          // 从章节列表中查找
+          const chapterInfo = findChapterInfo(this.chapters, chapterId);
+          if (chapterInfo) {
+            // console.log('找到对应章节，自动选择:', chapterInfo);
+            this.handleChapterSelect(chapterInfo);
+          } else {
+            // console.warn('未找到对应的章节:', chapterId);
+            this.$message?.warning('未找到指定的章节');
+          }
+        },
+        // ============ 新增结束 ============
+        hideAI() {
+          this.aiVisible = false;
+          const aiDialog = this.$refs.aiDialog;
+          if (aiDialog && typeof aiDialog.closeAI === 'function') {
+            aiDialog.closeAI();
+          }
+        },
+        handleTabChange(index, tab) {
+          if (index !== 0) {
+            this.pauseAndCleanupVideo('course-tab-change');
+          }
+          this.activeTab = index;
+          // console.log('切换到标签:', tab.label, '索引:', index);
+        },
+        handleIntroToggle(show) {
+          // console.log('课程简介显示状态:', show);
+        },
+        handleSwitch() {
+          this.pauseAndCleanupVideo('course-switch');
+          // console.log('切换课程');
+        },
+        handleRouteChange(event) {
+          this.pauseAndCleanupVideo('route-change');
+          const nextUrl = event?.newURL || window.location.href;
+          if (!this.isSelfStudyUrl(nextUrl)) {
+            this.resetPracticeGenerationState();
+            this.clearSelectedChapterCache();
+          }
+        },
+        resetVideoProgressSync() {
+          this.lastVideoProgressSyncSecond = null;
+        },
+        clearCurrentVideoRecord() {
+          this.currentVideoRecord = null;
+        },
+        clearSelectedChapterCache() {
+          try {
+            sessionStorage.removeItem('selectedChapter');
+          } catch (e) {
+            console.warn('清理 selectedChapter 缓存失败', e);
+          }
+        },
+        handleBackToChapters() {
+          this.pauseAndCleanupVideo('chapter-back');
+          this.resetPracticeGenerationState();
+          this.clearSelectedChapterCache();
+          this.selectedChapterId = null;
+          this.selectedChapterLevel = null;
+          this.selectedChapterName = '';
+          this.expandedQuestions = {};
+          this.expandedAnalysis = {};
+          this.$nextTick(() => {
+            if (this.$refs.chapterList) {
+              this.$refs.chapterList.showChapterList = true;
+            }
+          });
+        },
+        isSelfStudyUrl(url) {
+          const target = url || window.location.href;
+          return target && target.indexOf('/StudyCareerBridge/SelfStudy') !== -1;
+        },
+        // 格式化学期显示
+        formatSemester(semesterCode) {
+          if (!semesterCode || typeof semesterCode !== 'string') {
+            return '';
+          }
+          // 处理格式：2024-2025-02 或 2024-2025-01
+          const parts = semesterCode.split('-');
+          if (parts.length >= 2) {
+            const startYear = parts[0];
+            const endYear = parts[1];
+            let semester = '';
+            if (parts.length === 3) {
+              semester = parts[2] === '01' ? '秋季学期' : (parts[2] === '02' ? '春季学期' : '');
+            }
+            return semester ? `${startYear}-${endYear}学年${semester}` : `${startYear}-${endYear}学年`;
+          }
+          return semesterCode;
+        },
+        // 判断是否应该使用图片图标（只有 pdf、ppt、doc 使用图片）
+        shouldUseImageIcon(type) {
+          const lowerType = (type || '').toLowerCase().trim();
+          if (!lowerType) return false;
+
+          // 只对这三种类型使用图片图标
+          const imageTypes = ['pdf', 'ppt', 'pptx', 'doc', 'docx'];
+
+          // 尝试精确匹配
+          if (imageTypes.includes(lowerType)) {
+            return true;
+          }
+
+          // 尝试包含匹配（处理类似 "application/pdf" 这样的 MIME 类型）
+          for (const key of imageTypes) {
+            if (lowerType.includes(key)) {
+              return true;
+            }
+          }
+
+          return false;
+        },
+        // 获取文件图标URL（仅用于 pdf、ppt、doc 类型）
+        getMaterialIconUrl(type) {
+          const lowerType = (type || '').toLowerCase().trim();
+          if (!lowerType) {
+            return 'images/version2/SelfStudy/pdf.png';
+          }
+
+          const iconMap = {
+            'pdf': 'images/version2/SelfStudy/pdf.png',
+            'ppt': 'images/version2/SelfStudy/pptx.png',
+            'pptx': 'images/version2/SelfStudy/pptx.png',
+            'doc': 'images/version2/SelfStudy/word.png',
+            'docx': 'images/version2/SelfStudy/word.png'
+          };
+
+          // 尝试精确匹配
+          if (iconMap[lowerType]) {
+            return iconMap[lowerType];
+          }
+
+          // 尝试包含匹配（处理类似 "application/pdf" 这样的 MIME 类型）
+          for (const key in iconMap) {
+            if (lowerType.includes(key)) {
+              return iconMap[key];
+            }
+          }
+
+          return 'images/version2/SelfStudy/pdf.png';
+        },
+        // 获取文件类型后缀（用于 HTML 图标显示）
+        getFileTypeSuffix(type) {
+          const lowerType = (type || '').toLowerCase().trim();
+          if (!lowerType) return 'FILE';
+
+          // 如果是 MIME 类型（如 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet），提取后缀
+          if (lowerType.includes('/')) {
+            const parts = lowerType.split('/');
+            if (parts.length > 1) {
+              const subtype = parts[1];
+              // 尝试从 subtype 中提取文件类型
+              if (subtype.includes('excel') || subtype.includes('spreadsheet')) {
+                return 'XLSX';
+              }
+              if (subtype.includes('word')) {
+                return 'DOC';
+              }
+              if (subtype.includes('powerpoint') || subtype.includes('presentation')) {
+                return 'PPT';
+              }
+              // 提取常见的文件类型后缀（如 sheet, document 等）
+              const match = subtype.match(/(\w+)$/);
+              if (match) {
+                return match[1].toUpperCase().substring(0, 4);
+              }
+            }
+          }
+
+          // 处理简单的文件类型（如 xlsx, txt, zip 等）
+          // 提取文件扩展名（去除可能的点号）
+          const cleanType = lowerType.replace(/^\./, '');
+
+          // 如果是常见的文件类型，直接返回大写
+          const commonTypes = ['xlsx', 'xls', 'txt', 'zip', 'rar', '7z', 'csv', 'json', 'xml', 'html', 'css', 'js'];
+          if (commonTypes.includes(cleanType)) {
+            return cleanType.toUpperCase();
+          }
+
+          // 直接使用类型，取前 4 个字符并转大写
+          return cleanType.toUpperCase().substring(0, 4);
+        },
+        // 获取文件类型CSS类名
+        getFileTypeClass(type) {
+          const lowerType = (type || '').toLowerCase().trim();
+          if (!lowerType) return 'other';
+
+          // 处理 MIME 类型
+          if (lowerType.includes('/')) {
+            const subtype = lowerType.split('/')[1];
+            if (subtype.includes('pdf')) return 'pdf';
+            if (subtype.includes('powerpoint') || subtype.includes('presentation')) return 'pptx';
+            if (subtype.includes('word') || subtype.includes('document')) return 'docx';
+            if (subtype.includes('excel') || subtype.includes('spreadsheet')) return 'xlsx';
+            if (subtype.includes('text') || subtype.includes('plain')) return 'txt';
+            if (subtype.includes('zip') || subtype.includes('compressed')) return 'zip';
+            if (subtype.includes('json')) return 'json';
+            if (subtype.includes('xml')) return 'xml';
+            if (subtype.includes('html')) return 'html';
+            if (subtype.includes('css')) return 'css';
+            if (subtype.includes('javascript')) return 'js';
+          }
+
+          // 处理简单文件类型
+          if (lowerType.includes('pdf')) return 'pdf';
+          if (lowerType.includes('ppt')) return 'pptx';
+          if (lowerType.includes('doc')) return 'docx';
+          if (lowerType.includes('xls')) return 'xlsx';
+          if (lowerType.includes('txt')) return 'txt';
+          if (lowerType.includes('zip') || lowerType.includes('rar') || lowerType.includes('7z')) return 'zip';
+          if (lowerType.includes('json')) return 'json';
+          if (lowerType.includes('xml')) return 'xml';
+          if (lowerType.includes('html')) return 'html';
+          if (lowerType.includes('css')) return 'css';
+          if (lowerType.includes('js') && !lowerType.includes('json')) return 'js';
+
+          // 其他类型
+          return 'other';
+        },
+        // 获取课程信息显示文本
+        getCourseInfoDisplay() {
+          if (this.$refs.courseDetail && this.$refs.courseDetail.courseInfo) {
+            const info = this.$refs.courseDetail.courseInfo;
+            return `${info.courseName || ''} · ${info.teacherName || ''} · ${info.semester || ''}`;
+          }
+          return '课程信息加载中...';
+        },
+        // 获取课程简介
+        getCourseIntro() {
+          if (this.$refs.courseDetail && this.$refs.courseDetail.courseInfo) {
+            return this.$refs.courseDetail.courseInfo.courseIntro || '暂无简介';
+          }
+          return '暂无简介';
+        },
+        // 上一页
+        previousMaterialsPage() {
+          if (this.materialsPage > 1) {
+            this.materialsPage--;
+          }
+        },
+        // 下一页
+        nextMaterialsPage() {
+          if (this.materialsPage < this.materialsTotalPages) {
+            this.materialsPage++;
+          }
+        },
+        // 获取章节与进度数据并映射
+        async initChaptersAndProgress() {
+          try {
+            const userInfo = JSON.parse(sessionStorage.getItem('user')) || {};
+            const course = JSON.parse(sessionStorage.getItem('course')) || {};
+            const sp_students_id = userInfo?.stu?.student_id;
+            const sp_course_id = course?.sp_course_id;
+
+            if (!sp_course_id) {
+              console.warn('未找到课程ID');
+              return;
+            }
+
+            // 1) 获取进度
+            if (sp_students_id && sp_course_id) {
+              const progressRes = await G.get(`/v1/chapter/student/progress`, {
+                sp_students_id,
+                sp_course_id
+              });
+              if (progressRes && progressRes.success) {
+                this.courseProgress = progressRes.data.courseProgress || 0;
+                this.chapterProgressList = progressRes.data.chapterProgressList || [];
+                this.level3ChapterProgressList = progressRes.data.level3ChapterProgressList || [];
+                // 保存完整的进度数据，传递给 course-detail 组件
+                this.progressData = progressRes;
+              }
+            }
+
+            // 2) 获取章节树（sp_chapter），仅使用2级->3级
+            const chapterRes = await G.get('/api/model/sp_chapter', { sp_course_id });
+            const all = Array.isArray(chapterRes) ? chapterRes : [];
+
+            // 提取二级与三级（后端字段为 type，父级为 parent_id）
+            const rawLevel2 = all.filter(ch => String(ch.type) === '2');
+            const rawLevel3 = all.filter(ch => String(ch.type) === '3');
+
+            // 排序：从老到新（优先按 createTime 升序，其次按雪花 id 升序）
+            const toBigInt = (v) => {
+              try { return BigInt(String(v || 0)); } catch (e) { return BigInt(0); }
+            };
+            const cmpByTimeId = (a, b) => {
+              const at = toBigInt(a.createTime);
+              const bt = toBigInt(b.createTime);
+              if (at !== bt) return at < bt ? -1 : 1;
+              const ai = toBigInt(a.id);
+              const bi = toBigInt(b.id);
+              if (ai === bi) return 0;
+              return ai < bi ? -1 : 1;
+            };
+            const level2 = rawLevel2.slice().sort(cmpByTimeId);
+            const level3 = rawLevel3.slice().sort(cmpByTimeId);
+
+            // 快速查找三级子节点
+            const childrenMap = level3.reduce((acc, item) => {
+              const pid = item.parent_id;
+              if (!acc[pid]) acc[pid] = [];
+              acc[pid].push(item);
+              return acc;
+            }, {});
+
+            // 便捷函数：查找章节进度
+            const getChapterProgress = (chapterId) => {
+              const found = this.chapterProgressList.find(c => c.chapterId === chapterId);
+              return found ? found.chapterProgress : 0;
+            };
+            const getSubProgress = (subId) => {
+              const found = this.level3ChapterProgressList.find(c => c.chapterId === subId);
+              // 仅在有内容时才取进度
+              return found && found.hasContent ? (found.chapterProgress || 0) : 0;
+            };
+
+            // 构造 SelfStudy 所需结构：Chapter(二级) -> Lessons(三级)
+            const mapped = level2.map((ch, idx) => {
+              const subs = childrenMap[ch.id] || [];
+              const lessons = subs.map((s, i) => {
+                const p = getSubProgress(s.id);
+                return {
+                  id: s.id,
+                  title: `${s.name || s.title || s.id}`,
+                  status: p >= 100 ? 'done' : 'todo',
+                  desc: s.remark || ''
+                };
+              });
+
+              const points = subs.length;
+              const progress = getChapterProgress(ch.id);
+
+              return {
+                id: ch.id,
+                title: ch.name || ch.title || `章节${idx + 1}`,
+                points,
+                progress: Math.round(progress || 0),
+                expanded: idx === 0, // 默认展开第一个
+                lessons
+              };
+            });
+
+            this.chapters = mapped;
+
+            // 3) 统计课程知识点（按三级计）
+            // 课程知识点统计现在由 CourseDetail 组件内部处理
+            // const totalPoints = level3.length;
+            // const learnedPoints = this.level3ChapterProgressList.filter(
+            //   x => x.hasContent && (x.chapterProgress || 0) >= 100
+            // ).length;
+          } catch (e) {
+            console.error('加载章节或进度失败:', e);
+          }
+        },
+        handleChapterToggle(chapterIndex, chapter) {
+          // 处理章节切换事件
+        },
+        handleToggleAll(showChapterList) {
+          // 处理展开/收起全部事件
+        }
+        ,
+        // 章节选择：保存缓存并加载内容
+        handleChapterSelect(payload) {
+          try {
+            const { id, level } = payload || {};
+            if (!id) return;
+            const previousChapterId = this.selectedChapterId;
+            // 如果切换到了不同章节，先暂停并清理当前播放的视频，避免跨章节继续播放
+            if (previousChapterId && previousChapterId !== id) {
+              try {
+                this.pauseAndCleanupVideo('chapter-select');
+              } catch (e) { console.warn('切换章节时暂停视频失败', e); }
+              this.resetPracticeGenerationState();
+            }
+            sessionStorage.setItem('selectedChapter', JSON.stringify({ id, level }));
+            this.selectedChapterId = id;
+            this.selectedChapterLevel = level;
+            // 收起章节列表而非隐藏
+            if (this.$refs.chapterList) {
+              this.$refs.chapterList.showChapterList = false;
+            }
+            this.fetchAllForChapter(id);
+          } catch (e) { console.error('保存选中章节失败', e); }
+        },
+        // 载入综合区块数据
+        async fetchAllForChapter(chapterId) {
+          try {
+            const course = JSON.parse(sessionStorage.getItem('course')) || {};
+            const userInfo = JSON.parse(sessionStorage.getItem('user')) || {};
+            const sp_course_id = course?.sp_course_id;
+            const sp_students_id = userInfo?.stu?.student_id;
+            if (!chapterId || !sp_course_id) return;
+
+            // 重置资料分页到第一页
+            this.materialsPage = 1;
+
+            // 更新章节名称
+            await this.updateSelectedChapterName(chapterId);
+
+            await Promise.all([
+              this.fetchMaterials(sp_course_id, chapterId, sp_students_id),
+              this.fetchHomeworkSummary(sp_course_id, chapterId, sp_students_id),
+              this.fetchPracticeSummary(sp_course_id, chapterId, sp_students_id),
+              this.fetchVideoSummary(sp_course_id, chapterId, sp_students_id),
+              this.fetchWrongSet(sp_course_id, chapterId, sp_students_id)
+            ]);
+          } catch (e) {
+            console.error('加载综合区块失败', e);
+          }
+        },
+        // 资料和视频数据获取（参考 video.html 的实现）
+        async fetchMaterials(sp_course_id, chapterId, sp_students_id) {
+          try {
+            // 1. 获取章节资料关联关系
+            const relationRes = await this.getMateriralRelation(sp_course_id);
+            const relationData = Array.isArray(relationRes) ? relationRes : [];
+
+            // 2. 收集当前章节及其所有后代章节ID
+            const chapterRes = await G.get('/api/model/sp_chapter', { sp_course_id });
+            const all = Array.isArray(chapterRes) ? chapterRes : (chapterRes?.rows || []);
+            const getChildren = (pid) => all.filter(x => x.parent_id === pid).map(x => [x.id, ...getChildren(x.id)]).flat();
+            const allIds = [chapterId, ...getChildren(chapterId)];
+
+            // 3. 过滤出当前章节及其后代的资料ID
+            const materialIds = relationData
+                    .filter(r => allIds.includes(r.sp_chapter_id))
+                    .map(r => r.sp_chapter_material_id);
+
+            // 4. 获取所有资料文件
+            const listRes = await this.getList12(sp_course_id);
+            const allMaterials = Array.isArray(listRes) ? listRes : [];
+
+            // 5. 构建资料ID到章节ID的映射
+            const idToChapter = {};
+            relationData.forEach(r => {
+              idToChapter[r.sp_chapter_material_id] = r.sp_chapter_id;
+            });
+
+            // 6. 过滤出当前章节的资料
+            const materials = allMaterials
+                    .filter(m => materialIds.includes(m.id))
+                    .map(m => ({
+                      ...m,
+                      sp_chapter_id: idToChapter[m.id],
+                      name: m.name || m.file_url?.split('/').pop() || '未知文件',
+                      type: m.type || m.file_url?.split('.').pop() || '未知'
+                    }));
+
+            // 7. 获取学生学习记录
+            let learnRecords = [];
+            if (sp_students_id) {
+              const recordsRes = await this.getAllMaterialRecord(sp_students_id);
+              learnRecords = Array.isArray(recordsRes) ? recordsRes : [];
+            }
+
+            // 8. 区分视频和资料（参考 video.html 的视频类型判断）
+            const videoTypes = ['mov', 'mp4', 'avi', 'wmv', 'mkv', 'flv', 'mpeg', 'mpg', '3gp', 'webm'];
+            const videoFiles = materials.filter(item => {
+              // type 可能是 '.mp4' 或 'mp4'，统一处理
+              const type = (item.type || '').toLowerCase().replace('.', '');
+              return videoTypes.includes(type);
+            });
+            const materialFiles = materials.filter(item => {
+              const type = (item.type || '').toLowerCase().replace('.', '');
+              return !videoTypes.includes(type);
+            });
+
+            // 9. 处理视频数据和学习记录
+            const videoRecords = learnRecords.filter(record =>
+                    videoFiles.some(video => video.id === record.sp_chapter_material_id)
+            );
+
+            // 初始化视频状态和进度
+            this.ssVideoList = videoFiles.map(video => {
+              const record = videoRecords.find(r => r.sp_chapter_material_id === video.id);
+              return {
+                ...video,
+                status: record?.learning_status === 2 ? 'completed' : (record?.learning_status === 1 ? 'playing' : 'pending'),
+                progress: record?.progress || 0,
+                lastWatchTime: record?.last_watch_time || 0,
+                learnCount: record?.learn_count || 0
+              };
+            });
+
+            // 设置默认视频（第一个未完成的或第一个）
+            if (this.ssVideoList.length > 0) {
+              const firstUncompleted = this.ssVideoList.find(v => v.status !== 'completed');
+              this.currentVideo = firstUncompleted || this.ssVideoList[0];
+            }
+
+            const completedVideos = videoRecords.filter(r => r?.learning_status === 2).length;
+            const totalVideos = videoFiles.length;
+            const videoRatio = totalVideos > 0 ? completedVideos / totalVideos : 0;
+            const videoStatus = totalVideos > 0 ?
+                    (videoRatio === 1 ? '已完成' :
+                            videoRatio > 0 ? '进行中' : '待完成') : '无视频';
+
+            this.ssVideo = {
+              fileCount: totalVideos,
+              duration: totalVideos, // 暂时用文件数占位
+              watchedDuration: completedVideos,
+              progress: Math.round(videoRatio * 100),
+              status: videoStatus
+            };
+
+            // 10. 处理资料数据
+            const materialRecords = learnRecords.filter(record =>
+                    materialFiles.some(material => material.id === record.sp_chapter_material_id)
+            );
+            const completedMaterials = materialRecords.filter(r => r?.learning_status === 2).length;
+            const totalMaterials = materialFiles.length;
+            const materialRatio = totalMaterials > 0 ? completedMaterials / totalMaterials : 0;
+            const materialStatus = totalMaterials > 0 ?
+                    (materialRatio === 1 ? '已完成' :
+                            materialRatio > 0 ? '进行中' : '待完成') : '无资料';
+
+            // 计算学习次数（所有记录的learn_count总和）
+            const learnCount = materialRecords.reduce((sum, r) => sum + parseInt(r?.learn_count || 0), 0);
+
+            // 更新资料列表和统计
+            this.ssMaterials = materialFiles.map(m => {
+              const chapter = all.find(ch => String(ch.id) === String(m.sp_chapter_id));
+              const record = materialRecords.find(r => r.sp_chapter_material_id === m.id);
+              return {
+                id: m.id,
+                name: m.name,
+                type: m.type,
+                file_size: m.file_size,
+                file_url: m.file_url,
+                upload_time: m.upload_time,
+                create_time: m.create_time,
+                uploadTime: m.uploadTime,
+                createTime: m.createTime,
+                chapterName: chapter?.name || '未知章节',
+                downloadStatus: record?.learning_status === 2 ? 'completed' : 'pending'
+              };
+            });
+
+            this.ssMaterialsStats = {
+              fileCount: totalMaterials,
+              completedCount: completedMaterials,
+              learnCount: learnCount,
+              progress: Math.round(materialRatio * 100),
+              status: materialStatus
+            };
+
+            // console.log('视频数据:', this.ssVideoList);
+            // console.log('资料数据:', this.ssMaterials);
+          } catch (e) {
+            console.error('获取资料失败', e);
+            this.ssMaterials = [];
+            this.ssVideoList = [];
+            this.ssMaterialsStats = { fileCount: 0, completedCount: 0, learnCount: 0, progress: 0, status: '暂无' };
+            this.ssVideo = { fileCount: 0, duration: 0, watchedDuration: 0, progress: 0, status: '暂无' };
+          }
+        },
+        async getMateriralRelation(sp_course_id) {
+          const res = await G.get('/api/model/sp_chapter_material_relation', { sp_course_id });
+          return res || [];
+        },
+        async getList12(sp_course_id) {
+          const res = await G.get('/api/model/sp_chapter_material', { sp_course_id });
+          return res || [];
+        },
+        async getAllMaterialRecord(sp_students_id) {
+          const res = await G.get(`/api/model/sp_students_material_record?sp_students_id=${sp_students_id}`);
+          return res || [];
+        },
+        async ensureCurrentVideoRecord() {
+          if (!this.currentVideo) return null;
+          if (this.currentVideoRecord && this.currentVideoRecord.sp_chapter_material_id === this.currentVideo.id) {
+            return this.currentVideoRecord;
+          }
+
+          const { sp_course_id, sp_students_id } = this.getSessionContext();
+          if (!sp_course_id || !sp_students_id) return null;
+
+          const params = {
+            sp_students_id,
+            sp_chapter_material_id: this.currentVideo.id,
+            sp_course_id
+          };
+
+          try {
+            const existingRecords = await G.get('/api/model/sp_students_material_record', params, null, {
+              loading: false
+            });
+
+            if (existingRecords && existingRecords.length > 0) {
+              this.currentVideoRecord = existingRecords[0];
+              return this.currentVideoRecord;
+            }
+
+            if (!this.selectedChapterId) {
+              console.warn('缺少 selectedChapterId，无法创建学习记录');
+              return null;
+            }
+
+            const createParam = {
+              ...params,
+              sp_chapter_id: this.selectedChapterId,
+              progress: 0,
+              last_watch_time: 0,
+              learning_status: 0,
+              learn_count: 0,
+              createTime: Date.now()
+            };
+            const newRecord = await G.post('/api/model/sp_students_material_record', createParam, null, {
+              loading: false
+            });
+            this.currentVideoRecord = newRecord;
+            return newRecord;
+          } catch (error) {
+            console.error('获取学习记录失败', error);
+            return null;
+          }
+        },
+        // 获取视频URL（优先 Node，失败回退 Python）
+        getVideoUrl(video) {
+          if (!video) {
+            console.error('视频信息缺失', video);
+            return '';
+          }
+          // 优先使用 Node 的文件路径
+          const urlCandidates = [
+            video.file_url,
+            video.filePath,
+            video.url
+          ];
+          const directUrl = urlCandidates.find(u => typeof u === 'string' && u.startsWith('/file/'));
+          if (directUrl) return directUrl;
+
+          // 其次使用文件ID构造 Node 路径
+          const idCandidates = [
+            video.file_id,
+            video.doclist,
+            video.id // 若后端直接提供文件记录ID
+          ].filter(Boolean);
+          if (idCandidates.length > 0) {
+            return `/file/${idCandidates[0]}`;
+          }
+
+          // 如果没有 Node 路径，返回空字符串（将在 loadVideo 中回退到 Python）
+          console.warn('无法构建 Node 视频URL，将尝试 Python 方式', video);
+          return '';
+        },
+
+        // (Python 视频回退已移除)
+        // 切换视频选择菜单
+        toggleVideoMenu() {
+          this.showVideoMenu = !this.showVideoMenu;
+          // 点击其他地方关闭菜单
+          if (this.showVideoMenu) {
+            this.$nextTick(() => {
+              document.addEventListener('click', this.closeVideoMenu);
+            });
+          } else {
+            document.removeEventListener('click', this.closeVideoMenu);
+          }
+        },
+        // 关闭视频选择菜单
+        closeVideoMenu() {
+          this.showVideoMenu = false;
+          document.removeEventListener('click', this.closeVideoMenu);
+        },
+        // 选择视频
+        async selectVideo(video) {
+          // console.log('🎦 选择视频:', video.name);
+          this.currentVideo = video;
+          this.resetVideoProgressSync();
+          this.clearCurrentVideoRecord();
+          this.showVideoMenu = false;
+          document.removeEventListener('click', this.closeVideoMenu);
+
+          // 如果正在播放，切换视频
+          if (this.isVideoPlaying) {
+            await this.ensureCurrentVideoRecord();
+            await this.loadVideo();
+          }
+        },
+        // 开始播放视频
+        async startVideoPlay() {
+          if (!this.currentVideo) {
+            console.warn('没有选择视频');
+            return;
+          }
+
+          // console.log('🎦 开始播放视频:', this.currentVideo.name);
+          this.isVideoPlaying = true;
+          this.resetVideoProgressSync();
+
+          await this.ensureCurrentVideoRecord();
+          // 加载视频
+          await this.loadVideo();
+        },
+        // 暂停并清理视频，避免在页面切换后继续播放
+        pauseAndCleanupVideo(reason = 'manual') {
+          const player = this.$refs.videoPlayer;
+          const currentTime = player ? (player.currentTime || 0) : 0;
+          const duration = player ? (player.duration || 0) : 0;
+
+          if (player && !player.paused) {
+            try {
+              player.pause();
+            } catch (err) {
+              console.warn('暂停视频失败', err);
+            }
+          }
+
+          if (this.currentVideo && (currentTime > 0 || duration > 0)) {
+            this.saveVideoProgress(currentTime, duration);
+          }
+
+          if (this.currentVideoUrl) {
+            try {
+              if (this.currentVideoUrl.startsWith && this.currentVideoUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(this.currentVideoUrl);
+              }
+            } catch (e) { /* ignore */ }
+            this.currentVideoUrl = '';
+          }
+
+          if (this.isVideoPlaying) {
+            // console.log(`视频因 ${reason} 已暂停`);
+          }
+
+          this.isVideoPlaying = false;
+          this.resetVideoProgressSync();
+        },
+        // 加载视频（直接设置 video.src，让浏览器处理 Range/流式播放）
+        async loadVideo() {
+          if (!this.currentVideo) return;
+
+          try {
+            // 如果之前使用过 blob URL，清理
+            if (this.currentVideoUrl) {
+              try {
+                if (this.currentVideoUrl.startsWith && this.currentVideoUrl.startsWith('blob:')) {
+                  URL.revokeObjectURL(this.currentVideoUrl);
+                }
+              } catch (e) { /* ignore */ }
+              this.currentVideoUrl = '';
+            }
+
+            const videoUrl = this.getVideoUrl(this.currentVideo);
+            if (!videoUrl) {
+              this.$message?.error('暂无可用的视频地址，请稍后重试');
+              this.isVideoPlaying = false;
+              return;
+            }
+
+            // 先设置 currentVideoUrl 以触发模板渲染 video 元素，然后在 nextTick 中恢复进度并播放
+            this.currentVideoUrl = videoUrl;
+            // 等待 video 元素渲染到 DOM，再设置播放位置并尝试播放
+            this.$nextTick(() => {
+              try {
+                if (this.$refs.videoPlayer) {
+                  try { this.$refs.videoPlayer.pause(); } catch (e) { /* ignore */ }
+                  try { this.$refs.videoPlayer.load(); } catch (e) { /* ignore */ }
+                  if (this.currentVideo && this.currentVideo.lastWatchTime > 0) {
+                    try { this.$refs.videoPlayer.currentTime = this.currentVideo.lastWatchTime; } catch (err) { /* ignore */ }
+                  }
+                  this.$refs.videoPlayer.play().catch(playErr => {
+                    console.warn('自动播放被阻止或中断:', playErr);
+                  });
+                } else {
+                  console.warn('videoPlayer ref 未找到，无法自动播放');
+                }
+              } catch (err) {
+                console.warn('恢复播放位置或自动播放失败', err);
+              }
+            });
+            // console.log('➡ 使用浏览器直接播放 URL:', videoUrl);
+          } catch (error) {
+            console.error('❗ 视频加载失败（直接 src 方式）:', error);
+            this.$message?.error('视频加载失败：' + (error.message || '未知错误'));
+            this.isVideoPlaying = false;
+          }
+        },
+        // 视频事件处理
+        onVideoLoadStart() {
+          // console.log('🔄 视频开始加载');
+        },
+        onVideoLoadedMetadata() {
+          // console.log('ℹ️ 视频元数据加载完成');
+          if (this.$refs.videoPlayer) {
+            this.videoDuration = this.$refs.videoPlayer.duration;
+          }
+        },
+        onVideoTimeUpdate() {
+          if (this.$refs.videoPlayer && this.currentVideo) {
+            const currentTime = this.$refs.videoPlayer.currentTime;
+            const duration = this.$refs.videoPlayer.duration;
+
+            if (duration > 0) {
+              this.videoProgress = currentTime / duration;
+              const currentSecond = Math.floor(currentTime);
+              const lastSecond = this.lastVideoProgressSyncSecond;
+              const shouldSync =
+                      lastSecond === null ||
+                      currentSecond < lastSecond ||
+                      currentSecond - lastSecond >= this.videoProgressSyncInterval;
+
+              // 检查是否达到完成标准（进度>=98%）
+              const isCompleted = this.videoProgress >= 0.98;
+
+              if (shouldSync) {
+                this.lastVideoProgressSyncSecond = currentSecond;
+                this.saveVideoProgress(currentTime, duration, isCompleted);
+                // 如果达到完成标准，更新当前视频状态
+                if (isCompleted) {
+                  this.currentVideo.status = 'completed';
+                  this.currentVideo.progress = 1;
+                  // 立即更新统计信息
+                  this.updateVideoStats();
+                }
+              }
+            }
+          }
+        },
+        onVideoEnded() {
+          // console.log('✅ 视频播放完成');
+          if (this.currentVideo) {
+            this.saveVideoProgress(this.videoDuration, this.videoDuration, true);
+            this.resetVideoProgressSync();
+            // 更新视频状态
+            this.currentVideo.status = 'completed';
+            this.currentVideo.progress = 1;
+            // 立即更新统计信息
+            this.updateVideoStats();
+          }
+        },
+        onVideoError(e) {
+          this.isLoadingVideo = false;
+          try {
+            const target = e && e.target;
+            const mediaError = target && target.error;
+            const code = mediaError && mediaError.code;
+            console.error('❗ 视频播放错误 event:', e, 'mediaError:', mediaError);
+            const msg = code ? `播放错误（代码 ${code}）` : '播放错误';
+            this.$message?.error(msg);
+
+            // 不再使用 Python 或远程回退，直接记录错误并停止播放
+            this.loadError = (mediaError && mediaError.message) ? mediaError.message : '播放错误';
+            // 清理本地 blob URL，避免后续复用导致错误
+            try {
+              if (this.currentVideoUrl && this.currentVideoUrl.startsWith && this.currentVideoUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(this.currentVideoUrl);
+              }
+            } catch (revErr) { /* ignore */ }
+            this.currentVideoUrl = '';
+            this.isVideoPlaying = false;
+          } catch (err) {
+            console.error('onVideoError 处理失败:', err);
+            this.$message?.error('视频播放出错，请稍后重试');
+          }
+        },
+        handleVisibilityChange() {
+          if (typeof document !== 'undefined' && document.hidden) {
+            this.pauseAndCleanupVideo('visibilitychange');
+          }
+        },
+
+        // 更新视频统计信息
+        updateVideoStats() {
+          // 重新计算已完成视频数量和状态
+          const completedVideos = this.ssVideoList.filter(v => v.status === 'completed').length;
+          const totalVideos = this.ssVideoList.length;
+          const videoRatio = totalVideos > 0 ? completedVideos / totalVideos : 0;
+          const videoStatus = totalVideos > 0 ?
+                  (videoRatio === 1 ? '已完成' :
+                          videoRatio > 0 ? '进行中' : '待完成') : '无视频';
+
+          // 更新ssVideo对象，确保watchedDuration与completedVideos一致
+          this.ssVideo = {
+            fileCount: totalVideos,
+            duration: totalVideos, // 暂时用文件数占位
+            watchedDuration: completedVideos,
+            progress: Math.round(videoRatio * 100),
+            status: videoStatus
+          };
+        },
+        handlePageHide() {
+          this.pauseAndCleanupVideo('pagehide');
+          this.resetPracticeGenerationState();
+          this.clearSelectedChapterCache();
+        },
+        // 保存视频播放进度
+        async saveVideoProgress(currentTime, duration, isCompleted = false) {
+          if (!this.currentVideo) return;
+
+          try {
+            const record = await this.ensureCurrentVideoRecord();
+            if (!record) return;
+
+            const progress = duration > 0 ? currentTime / duration : 0;
+            // 即使视频没有标记为完成，如果进度达到98%以上，也应该标记为已完成
+            const shouldMarkCompleted = isCompleted || progress >= 0.98;
+            const previousLearnCount = Number(record.learn_count) || 0;
+            const isCurrentlyCompleted = Number(record.learning_status) === 2;
+            const nextLearningStatus = shouldMarkCompleted ? 2 : (isCurrentlyCompleted ? 2 : 1);
+            const nextProgress = nextLearningStatus === 2
+                    ? 1
+                    : progress;
+            const updateParam = {
+              id: record.id,
+              progress: nextProgress,
+              last_watch_time: currentTime,
+              learning_status: nextLearningStatus,
+              learn_count: previousLearnCount + (shouldMarkCompleted && !isCurrentlyCompleted ? 1 : 0),
+              updateTime: Date.now()
+            };
+            await G.put('/api/model/sp_students_material_record', updateParam, null, {
+              loading: false
+            });
+            Object.assign(record, {
+              progress: nextProgress,
+              last_watch_time: currentTime,
+              learning_status: updateParam.learning_status,
+              learn_count: updateParam.learn_count,
+              updateTime: updateParam.updateTime
+            });
+            // 更新本地数据
+            this.currentVideo.progress = nextProgress;
+            this.currentVideo.lastWatchTime = currentTime;
+            this.currentVideo.status = nextLearningStatus === 2 ? 'completed' : 'playing';
+
+          } catch (error) {
+            console.error('保存视频进度失败:', error);
+          }
+        },
+        // 下载文件（优先 Node，失败回退 Python）
+        async downloadFile(material) {
+          try {
+            // console.log('💾 准备下载文件:', material.name);
+            if (!material || !material.name) {
+              this.$message?.warning('未找到可下载的文件');
+              return;
+            }
+
+            const course = JSON.parse(sessionStorage.getItem('course')) || {};
+            const courseId = course?.sp_course_id || course?.id;
+
+            // 优先尝试 Node 方式
+            const urlCandidates = [material.file_url, material.filePath, material.url].filter(u => typeof u === 'string');
+            let downloadUrl = urlCandidates.find(u => u.startsWith('/file/'));
+
+            if (!downloadUrl) {
+              const idCandidates = [material.file_id, material.doclist, material.fileId].filter(Boolean);
+              if (idCandidates.length > 0) {
+                downloadUrl = `/file/${idCandidates[0]}?download`;
+              }
+            } else {
+              // 加上 ?download 触发附件下载
+              if (!/\?/.test(downloadUrl)) downloadUrl = downloadUrl + '?download';
+            }
+
+            // 如果有 Node URL，先检测文件是否存在
+            if (downloadUrl) {
+              try {
+                const checkUrl = downloadUrl.replace('?download', '');
+                const checkResponse = await fetch(checkUrl, { method: 'HEAD', cache: 'no-cache' });
+                if (!checkResponse.ok) {
+                  // Node 文件不存在，回退到 Python 方式
+                  console.warn('Node 文件不存在，回退到 Python 方式');
+                  downloadUrl = null;
+                }
+              } catch (checkError) {
+                // 检测失败，尝试直接下载，如果失败再回退
+                console.warn('Node 文件检测失败，尝试直接下载:', checkError);
+              }
+            }
+
+            // 如果没有 Node URL 或检测失败，直接提示错误（不再回退到 Python 方式）
+            if (!downloadUrl) {
+              this.$message?.error('该资料缺少文件ID或路径，无法下载（已禁用 Python 回退）');
+              return;
+            }
+
+            // Node 方式下载
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = material.name;
+            link.target = '_blank';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            // 更新下载状态
+            await this.updateMaterialRecord(material.id, 'download');
+
+            // console.log('✅ 文件下载成功（Node方式）:', material.name);
+          } catch (error) {
+            console.error('❗ 文件下载失败:', error);
+            this.$message?.error('下载失败：' + (error.message || '未知错误'));
+          }
+        },
+        // 更新资料学习记录
+        async updateMaterialRecord(materialId, action = 'download') {
+          try {
+            const userInfo = JSON.parse(sessionStorage.getItem('user'));
+            const course = JSON.parse(sessionStorage.getItem('course'));
+            const sp_students_id = userInfo?.stu?.student_id;
+            const sp_course_id = course?.sp_course_id;
+
+            if (!sp_students_id || !sp_course_id) {
+              console.warn('缺少必要的用户或课程信息');
+              return;
+            }
+
+            const params = {
+              sp_students_id,
+              sp_chapter_material_id: materialId,
+              sp_course_id
+            };
+
+            // 查询是否有记录
+            const existingRecords = await G.get('/api/model/sp_students_material_record', params);
+
+            if (existingRecords && existingRecords.length > 0) {
+              // 更新现有记录
+              const record = existingRecords[0];
+              const previousLearnCount = Number(record.learn_count) || 0;
+              const updateParam = {
+                id: record.id,
+                learning_status: action === 'download' ? 2 : 1, // 2=已完成, 1=进行中
+                learn_count: previousLearnCount + 1,
+                updateTime: Date.now()
+              };
+              await G.put('/api/model/sp_students_material_record', updateParam, null, { loading: false });
+            } else {
+              // 创建新记录
+              const createParam = {
+                ...params,
+                sp_chapter_id: this.selectedChapterId,
+                progress: action === 'download' ? 1 : 0,
+                learning_status: action === 'download' ? 2 : 1,
+                learn_count: 1,
+                createTime: Date.now()
+              };
+              await G.post('/api/model/sp_students_material_record', createParam, null, { loading: false });
+            }
+
+            // console.log('学习记录已更新:', materialId, action);
+          } catch (error) {
+            console.error('更新学习记录失败:', error);
+          }
+        },
+        // 作业概览（调用后端接口）
+        async fetchHomeworkSummary(sp_course_id, chapterId, sp_students_id) {
+          try {
+            // console.log('[前端] 调用作业概览接口:', { sp_course_id, chapterId, sp_students_id });
+
+            // 调用后端接口
+            const response = await G.get('/api/chapter/homework/summary', {
+              sp_course_id,
+              chapterId,
+              sp_students_id
+            });
+
+            if (response.errorMsg) {
+              console.error('[前端] 接口返回错误:', response.errorMsg);
+              throw new Error(response.errorMsg);
+            }
+
+            // console.log('[前端] 接口返回数据:', response);
+
+            // 设置数据
+            if (response.summary) {
+              this.ssHomeworkSummary = response.summary;
+            } else {
+              this.ssHomeworkSummary = { total: 0, totalAnswered: 0, totalUnanswered: 0, totalClosed: 0, status: '暂无' };
+            }
+
+            if (response.homeworkList) {
+              this.ssHomeworkListAll = response.homeworkList;
+              this.ssHomeworkList = response.homeworkList;
+            } else {
+              this.ssHomeworkListAll = [];
+              this.ssHomeworkList = [];
+            }
+
+            // 输出调试信息（如果有）
+            if (response.debug) {
+              // console.log('[前端] 调试信息:', response.debug);
+            }
+
+          } catch (e) {
+            console.error('[前端] 获取作业失败', e);
+            this.ssHomeworkSummary = { total: 0, totalAnswered: 0, totalUnanswered: 0, totalClosed: 0, status: '暂无' };
+            this.ssHomeworkList = [];
+            this.ssHomeworkListAll = [];
+          }
+        },
+        // 自主练习概览
+        async fetchPracticeSummary(sp_course_id, chapterId, sp_students_id) {
+          try {
+            if (!chapterId || !sp_students_id) {
+              this.practiceStages = [];
+              this.practiceStageMeta = { highestUnlockedLevel: 1 };
+              this.ssPracticeSummary = { count: 0, completedCount: 0, requiredCount: 0, progress: 0, status: '暂无' };
+              return;
+            }
+
+            this.practiceStageError = '';
+
+            // 获取阶段数据
+            const response = await G.get('/api/chapter/practice/stages', {
+              chapterId,
+              sp_students_id
+            });
+
+            // 获取课程自主练习配置
+            const configResponse = await G.get(`/api/course/${sp_course_id}/practice_config`);
+            let practiceConfigs = {};
+            if (configResponse && configResponse.status === 'success' && configResponse.data) {
+              practiceConfigs = configResponse.data;
+              this.practiceConfigs = practiceConfigs; // 保存到组件状态中
+            }
+
+            // 检查L1是否有启用的题型
+            let hasEnabledQuestionTypes = false;
+            if (practiceConfigs.L1) {
+              for (let i = 1; i <= 5; i++) {
+                const countKey = `type_${i}_count`;
+                if (practiceConfigs.L1[countKey] > 0) {
+                  hasEnabledQuestionTypes = true;
+                  break;
+                }
+              }
+            }
+
+            // 如果L1没有启用题型，锁定自主练习
+            if (!hasEnabledQuestionTypes) {
+              this.practiceStages = [];
+              this.practiceStageMeta = { highestUnlockedLevel: 1, unlockedLevels: [] };
+              this.practiceStageError = '自主练习未开启';
+              this.ssPracticeSummary = { count: 0, completedCount: 0, requiredCount: 0, progress: 0, status: '未解锁' };
+              return;
+            }
+
+            const stagesRaw = Array.isArray(response?.stages) ? response.stages : [];
+            const decoratedStages = stagesRaw.map(stage => this.decoratePracticeStage(stage, practiceConfigs));
+            this.practiceStages = decoratedStages;
+            this.practiceStageMeta = {
+              highestUnlockedLevel: response?.highestUnlockedLevel || 1,
+              unlockedLevels: response?.unlockedLevels || []
+            };
+
+            // 检查是否有正在生成的练习，如果有则恢复监听
+            // 注意：这里会检查所有阶段，如果有多个阶段都在生成，会恢复所有监听
+            decoratedStages.forEach(stage => {
+              if (stage.generatingPracticeId && stage.level) {
+                const practiceId = stage.generatingPracticeId;
+                const level = stage.level;
+                // 检查是否已经在监听（避免重复监听），并避免在已展示过确认的任务上恢复监听
+                if (!this.practiceStagePollingTimers[practiceId] && !this.practiceConfirmLock[practiceId]) {
+                  // console.log(`[恢复监听] 检测到章节 ${chapterId} 的阶段 ${level} 有正在生成的练习 ${practiceId}，恢复监听`);
+                  // 如果当前没有正在生成的阶段，或者当前阶段就是当前阶段，则设置生成中状态
+                  if (!this.practiceStageGeneratingLevel || this.practiceStageGeneratingLevel === level) {
+                    this.practiceStageGeneratingLevel = level;
+                  }
+                  this.pollPracticeStatus(practiceId, level, 0);
+                } else {
+                  // console.log(`[跳过监听] 练习 ${practiceId} 已在监听中`);
+                }
+              }
+            });
+
+            const totalAttempts = decoratedStages.reduce((sum, stage) => sum + (stage.attemptCount || 0), 0);
+            const completedAttempts = decoratedStages.reduce((sum, stage) => {
+              const attempts = Array.isArray(stage.attempts) ? stage.attempts : [];
+              return sum + attempts.filter(a => a.completed).length;
+            }, 0);
+            const unlockedStages = decoratedStages.filter(stage => stage.unlocked).length;
+
+            this.ssPracticeSummary = {
+              count: totalAttempts,
+              completedCount: completedAttempts,
+              requiredCount: decoratedStages.length,
+              progress: decoratedStages.length ? Math.round(unlockedStages / decoratedStages.length * 100) : 0,
+              status: decoratedStages.length ? (unlockedStages === decoratedStages.length ? '全部解锁' : '进行中') : '暂无'
+            };
+          } catch (e) {
+            console.error('获取自主练习阶段失败', e);
+            this.practiceStages = [];
+            this.practiceStageError = e?.message || '获取自主练习阶段失败';
+            this.ssPracticeSummary = { count: 0, completedCount: 0, requiredCount: 0, progress: 0, status: '异常' };
+          } finally {
+            // no loading overlay, but we leave hook for future cleanup if needed
+          }
+        },
+        openSelfPracticeModal() {
+          this.selfPracticeModalVisible = true;
+          this.selfPracticeCurrentPage = 1;
+          this.fetchSelfPracticeList();
+        },
+        closeSelfPracticeModal() {
+          this.selfPracticeModalVisible = false;
+        },
+        async fetchSelfPracticeList() {
+          const { sp_course_id, sp_students_id } = this.getSessionContext();
+          if (!sp_course_id || !sp_students_id) {
+            this.$message?.warning?.('缺少课程或学生信息');
+            return;
+          }
+          this.selfPracticeModalLoading = true;
+          try {
+            const res = await G.get('/api/selfStudy/practice/list', {
+              sp_course_id,
+              sp_students_id,
+              chapterId: this.selectedChapterId || undefined,
+              pageNum: this.selfPracticeCurrentPage,
+              pageSize: this.selfPracticePageSize,
+              sortField: this.selfPracticeSortField,
+              sortOrder: this.selfPracticeSortOrder,
+              difficulty: this.selfPracticeDifficulty || undefined
+            });
+            if (!res || !res.success) {
+              throw new Error(res?.errorMsg || '获取自主练习列表失败');
+            }
+            const data = res.data || {};
+            this.selfPracticeTableData = data.list || [];
+            this.selfPracticeTotal = Number(data.total || 0);
+            this.selfPracticeSummaryInfo = data.summary || { total: 0, completed: 0, pending: 0 };
+          } catch (error) {
+            console.error('获取自主练习列表失败:', error);
+            this.$message?.error?.(error.message || '获取自主练习列表失败');
+          } finally {
+            this.selfPracticeModalLoading = false;
+          }
+        },
+        handleSelfPracticeSortChange(payload) {
+          if (!payload) return;
+          this.selfPracticeSortField = payload.field || 'createTime';
+          this.selfPracticeSortOrder = payload.order || 'desc';
+          this.selfPracticeCurrentPage = 1;
+          this.fetchSelfPracticeList();
+        },
+        handleSelfPracticeDifficultyChange(value) {
+          this.selfPracticeDifficulty = value || '';
+          this.selfPracticeCurrentPage = 1;
+          this.fetchSelfPracticeList();
+        },
+        handleSelfPracticePageChange(page) {
+          this.selfPracticeCurrentPage = page;
+          this.fetchSelfPracticeList();
+        },
+        handleSelfPracticePageSizeChange(size) {
+          this.selfPracticePageSize = size || this.selfPracticePageSize;
+          this.selfPracticeCurrentPage = 1;
+          this.fetchSelfPracticeList();
+        },
+        handleSelfPracticeStart(practice) {
+          if (!practice || !practice.id) {
+            this.$message?.warning?.('无法获取练习信息');
+            return;
+          }
+          this.selfPracticeModalVisible = false;
+          G.$go(`/pages/StudyCareerBridge/practice/exercises?practiceId=${practice.id}`, false, true);
+        },
+        handleSelfPracticeView(practice) {
+          if (!practice || !practice.id) {
+            this.$message?.warning?.('无法获取练习信息');
+            return;
+          }
+          const recordId = practice.recordId || practice.record_id;
+          if (!recordId) {
+            this.$message?.warning?.('暂无练习记录');
+            return;
+          }
+          this.selfPracticeModalVisible = false;
+          const query = [`practiceId=${practice.id}`, `recordId=${recordId}`].join('&');
+          G.$go(`/pages/StudyCareerBridge/practice/detail?${query}`, false, true);
+        },
+        decoratePracticeStage(stage = {}, practiceConfigs = {}) {
+          const level = Number(stage.level) || 1;
+          const definition = this.practiceStageDefinitions[level] || {};
+          const accuracyRaw = Number(stage.bestAccuracy || 0);
+          const bestAccuracy = Math.max(0, Math.min(100, Math.round(accuracyRaw)));
+          const attempts = Array.isArray(stage.attempts) ? stage.attempts : [];
+          const unlocked = Boolean(stage.unlocked);
+          const color = definition.color || stage.color || 'purple';
+
+          // 从配置中获取解锁阈值，默认为80%
+          const levelKey = `L${level}`;
+          const unlockThreshold = practiceConfigs[levelKey]?.unlock_threshold ?? 80;
+
+          return {
+            ...stage,
+            level,
+            title: stage.title || definition.title || `阶段${level}`,
+            subtitle: stage.subtitle || definition.subtitle || '',
+            color,
+            badgeClass: `ss-stage-badge ${color}`,
+            progressWidth: `${bestAccuracy}%`,
+            bestAccuracy,
+            attempts,
+            hasAttempts: attempts.length > 0,
+            unlocked,
+            lockedReason: unlocked ? '' : `达到${unlockThreshold}%解锁下一阶段`,
+            generating: Boolean(stage.generatingPracticeId),
+            generatingPracticeId: stage.generatingPracticeId || null,
+            openPracticeId: stage.openPracticeId || null,
+            bestAttempt: stage.bestAttempt || null,
+            latestPracticeId: stage.latestPracticeId || null,
+            latestAccuracy: Math.max(0, Math.min(100, Math.round(Number(stage.latestAccuracy || 0))))
+          };
+        },
+        getStagePrimaryLabel(stage) {
+          if (!stage) return '开始练习';
+          if (!stage.unlocked) return '未解锁';
+          if (stage.generating || this.practiceStageGeneratingLevel === stage.level) return '生成中...';
+          // 如果有未完成的练习（有 openPracticeId 且有尝试记录），显示"继续练习"
+          if (stage.openPracticeId && stage.hasAttempts) {
+            return '继续练习';
+          }
+          // 如果已经练习过（有 hasAttempts），显示"重新练习"
+          if (stage.hasAttempts) {
+            return '重新练习';
+          }
+          // 如果还没有练习过，显示"开始练习"
+          return '开始练习';
+        },
+        getUnlockThresholdText(level) {
+          // 从practiceConfigs中获取解锁阈值，默认为80%
+          const levelKey = `L${level}`;
+          const configs = this.getPracticeConfigs();
+          const threshold = configs[levelKey]?.unlock_threshold ?? 80;
+          return `${threshold}%`;
+        },
+        getPracticeConfigs() {
+          return this.practiceConfigs || {};
+        },
+        isStagePrimaryDisabled(stage) {
+          if (!stage) return true;
+          if (!stage.unlocked) return true;
+          if (stage.generating || this.practiceStageGeneratingLevel === stage.level) return true;
+          return false;
+        },
+        async handleStagePrimary(stage) {
+          if (!stage) return;
+          if (stage.generating || this.practiceStageGeneratingLevel === stage.level) {
+            this.$message?.info('练习正在生成中，请稍后重试');
+            return;
+          }
+          if (!stage.unlocked) {
+            const tip = stage.lockedReason || '请先完成前一阶段并达到80%的正确率';
+            this.$message?.warning(tip);
+            return;
+          }
+          // 如果有未完成的练习（有 openPracticeId 且有尝试记录），继续练习
+          if (stage.openPracticeId && stage.hasAttempts) {
+            this.openPractice(stage.openPracticeId);
+            return;
+          }
+          // 如果有 openPracticeId 但没有尝试记录，开始练习（打开现有练习）
+          if (stage.openPracticeId) {
+            this.openPractice(stage.openPracticeId);
+            return;
+          }
+          // 如果已经练习过（有 hasAttempts），重新练习（需要确认后生成新练习）
+          if (stage.hasAttempts) {
+            try {
+              if (this.$confirm) {
+                await this.$confirm('将生成新的自主练习，用于巩固当前阶段。是否继续？', '提示', {
+                  confirmButtonText: '确定',
+                  cancelButtonText: '取消',
+                  type: 'warning'
+                });
+              }
+            } catch (e) {
+              return;
+            }
+            this.startPracticeStage(stage.level);
+            return;
+          }
+          // 如果还没有练习过，开始练习（生成新练习）
+          this.startPracticeStage(stage.level);
+        },
+        getSessionContext() {
+          const course = JSON.parse(sessionStorage.getItem('course') || '{}');
+          const userInfo = JSON.parse(sessionStorage.getItem('user') || '{}');
+          return {
+            sp_course_id: course?.sp_course_id,
+            sp_students_id: userInfo?.stu?.student_id
+          };
+        },
+        // getResourceBaseConfig was removed because Python fallback URLs are no longer used
+        async startPracticeStage(level) {
+          const chapterId = this.selectedChapterId;
+          const { sp_course_id, sp_students_id } = this.getSessionContext();
+          if (!chapterId) {
+            this.$message?.warning('请先选择章节');
+            return;
+          }
+          if (!sp_students_id) {
+            this.$message?.error('无法获取学生信息');
+            return;
+          }
+          let practiceId = null;
+          try {
+            this.practiceStageGeneratingLevel = level;
+            const res = await G.post('/v1/practice/auto_generate_async', {
+              chapterId,
+              studentId: sp_students_id,
+              level
+            }, null, {
+              loading: false,
+              timeout: 10000
+            });
+
+            if (res?.status === 'success' && res.practiceId) {
+              practiceId = res.practiceId;
+              this.$message?.success('已开始生成练习，请稍候...');
+              await this.fetchPracticeSummary(sp_course_id, chapterId, sp_students_id);
+            } else {
+              this.practiceStageGeneratingLevel = null;
+              this.$message?.error('生成失败：' + (res?.errorMsg || '未知错误'));
+              await this.fetchPracticeSummary(sp_course_id, chapterId, sp_students_id);
+              return;
+            }
+          } catch (error) {
+            console.error('生成自主练习失败', error);
+            this.practiceStageGeneratingLevel = null;
+            this.$message?.error('生成失败：' + (error?.message || '网络错误'));
+            await this.refreshPracticeStages();
+            return;
+          }
+
+          if (practiceId) {
+            this.pollPracticeStatus(practiceId, level, 0);
+          }
+        },
+        clearPracticePolling(practiceId) {
+          if (!practiceId) return;
+          const timer = this.practiceStagePollingTimers[practiceId];
+          if (timer) {
+            clearTimeout(timer);
+            delete this.practiceStagePollingTimers[practiceId];
+          }
+        },
+        resetPracticeGenerationState() {
+          // 清理所有正在监听的练习（切换章节时调用）
+          if (this.practiceStagePollingTimers && typeof this.practiceStagePollingTimers === 'object') {
+            Object.keys(this.practiceStagePollingTimers).forEach(practiceId => {
+              this.clearPracticePolling(practiceId);
+            });
+          }
+          this.practiceStageGeneratingLevel = null;
+          this.practiceStagePollingTimers = {};
+        },
+        async pollPracticeStatus(practiceId, level, attempt = 0) {
+          if (!practiceId) return;
+          this.clearPracticePolling(practiceId);
+          const maxAttempts = 600;
+          const maxConsecutiveErrors = 5; // 最多连续5次网络错误
+          let consecutiveErrors = 0; // 连续网络错误次数
+          const pollInterval = 1000;
+          // 记录开始监听时的章节ID，用于检查是否还在当前章节
+          const chapterIdWhenStarted = this.selectedChapterId;
+
+          const poll = async () => {
+            // 检查是否已经切换了章节，如果切换了则停止监听
+            if (this.selectedChapterId !== chapterIdWhenStarted) {
+              // console.log(`[停止监听] 章节已切换，停止监听练习 ${practiceId}`);
+              this.clearPracticePolling(practiceId);
+              // 如果这是当前正在生成的阶段，清除生成中状态
+              if (this.practiceStageGeneratingLevel === level) {
+                this.practiceStageGeneratingLevel = null;
+              }
+              return;
+            }
+
+            try {
+              const res = await G.get(`/v1/practice/generation_status/${practiceId}`);
+              // console.log('poll response', res);
+              const data = res?.data || {};
+
+              // 兼容多种错误返回：
+              // - 业务错误（{status:'error', errorMsg:...}）
+              // - 顶层错误（{errorMsg: 'Not Found', xhr: ...}）
+              // - 包装层错误（res.status !== 'success'）
+              const isBusinessError = (data && (data.status === 'error' || data.errorMsg))
+                      || (res && (res.errorMsg || (res.xhr && res.xhr.status && res.xhr.status === 404)));
+              const isWrapperError = res && res.status && res.status !== 'success';
+
+              if (isBusinessError || isWrapperError) {
+                this.clearPracticePolling(practiceId);
+                // 如果这是当前正在生成的阶段，清除生成中状态
+                if (this.practiceStageGeneratingLevel === level) {
+                  this.practiceStageGeneratingLevel = null;
+                }
+
+                const msg = (data && data.errorMsg) || '练习生成失败或已被清理';
+                this.$message?.warning(msg);
+                await this.refreshPracticeStages();
+                return;
+              }
+
+              const status = Number(data.status);
+              if (status === 1) {
+                // 生成完成
+                this.clearPracticePolling(practiceId);
+                // 如果这是当前正在生成的阶段，清除生成中状态
+                if (this.practiceStageGeneratingLevel === level) {
+                  this.practiceStageGeneratingLevel = null;
+                }
+                await this.refreshPracticeStages();
+                // 只有在当前章节时才提示并询问是否跳转
+                if (this.selectedChapterId === chapterIdWhenStarted) {
+                  // 获取章节名称和阶段名称
+                  const chapterName = this.selectedChapterName || '当前章节';
+                  const stageDefinition = this.practiceStageDefinitions[level] || {};
+                  const stageName = stageDefinition.title || `阶段${level}`;
+                  const confirmMessage = `${chapterName}的${stageName}自主练习生成完毕，是否跳转到答题页面？`;
+
+                  try {
+                    // 防止在刷新阶段列表后被重复提示：设置确认锁
+                    this.practiceConfirmLock[practiceId] = true;
+                    if (this.$confirm) {
+                      await this.$confirm(confirmMessage, '提示', {
+                        confirmButtonText: '确定',
+                        cancelButtonText: '取消',
+                        type: 'success'
+                      });
+                      // 用户确认，跳转到答题页面
+                      this.openPractice(practiceId);
+                    } else {
+                      // 如果没有 $confirm，使用原生 confirm
+                      if (window.confirm(confirmMessage)) {
+                        this.openPractice(practiceId);
+                      }
+                    }
+                  } catch (e) {
+                    // 用户取消，不跳转
+                    // console.log('用户取消跳转到答题页面');
+                  }
+                }
+                return;
+              }
+              if (status === 3) {
+                // 生成失败
+                this.clearPracticePolling(practiceId);
+                // 如果这是当前正在生成的阶段，清除生成中状态
+                if (this.practiceStageGeneratingLevel === level) {
+                  this.practiceStageGeneratingLevel = null;
+                }
+                this.$message?.error(data.message || '练习生成失败，请稍后重试');
+                await this.refreshPracticeStages();
+                return;
+              }
+            } catch (err) {
+              // console.warn('轮询练习生成状态失败', err);
+
+              // 检查是否是404错误（作业已被清理）
+              if (err.response && err.response.status === 404) {
+                // 生成超时，作业已被清理
+                this.clearPracticePolling(practiceId);
+                // 如果这是当前正在生成的阶段，清除生成中状态
+                if (this.practiceStageGeneratingLevel === level) {
+                  this.practiceStageGeneratingLevel = null;
+                }
+
+                this.$message?.warning('题目生成时间过长，系统已自动清理该任务。您可以重新生成练习。');
+                await this.refreshPracticeStages();
+                return;
+              }
+
+              // 检查是否是网络错误
+              const isNetworkError = !err.response || err.code === 'NETWORK_ERROR' || err.code === 'ECONNREFUSED';
+
+              if (isNetworkError) {
+                consecutiveErrors++;
+                // console.warn(`网络错误 ${consecutiveErrors}/${maxConsecutiveErrors}:`, err.message);
+
+                // 如果连续网络错误太多，停止轮询
+                if (consecutiveErrors >= maxConsecutiveErrors) {
+                  this.clearPracticePolling(practiceId);
+                  // 如果这是当前正在生成的阶段，清除生成中状态
+                  if (this.practiceStageGeneratingLevel === level) {
+                    this.practiceStageGeneratingLevel = null;
+                  }
+
+                  this.$message?.error(`连续${maxConsecutiveErrors}次网络连接失败，请检查网络连接后重试`);
+                  await this.refreshPracticeStages();
+                  return;
+                }
+              } else {
+                // 非网络错误，重置连续错误计数
+                consecutiveErrors = 0;
+              }
+            }
+
+            if (attempt + 1 >= maxAttempts) {
+              // 达到最大尝试次数
+              this.clearPracticePolling(practiceId);
+              // 如果这是当前正在生成的阶段，清除生成中状态
+              if (this.practiceStageGeneratingLevel === level) {
+                this.practiceStageGeneratingLevel = null;
+              }
+              // this.$message?.info('练习仍在生成中，可稍后在练习列表查看');
+              await this.refreshPracticeStages();
+              return;
+            }
+
+            // 使用闭包中的 poll 继续调度，确保 consecutiveErrors 在多次重试中保持累积
+            this.practiceStagePollingTimers[practiceId] = setTimeout(() => {
+              poll();
+            }, pollInterval);
+          };
+
+          poll();
+        },
+        async refreshPracticeStages() {
+          const { sp_course_id, sp_students_id } = this.getSessionContext();
+          if (!this.selectedChapterId || !sp_students_id) return;
+          await this.fetchPracticeSummary(sp_course_id, this.selectedChapterId, sp_students_id);
+        },
+        openPractice(practiceId) {
+          if (!practiceId) return;
+          // ============ 修改：传递章节ID而不是返回URL ============
+          const chapterId = this.selectedChapterId;
+          G.$go('/pages/StudyCareerBridge/practice/exercises?practiceId=' + practiceId + '&entry=study&chapterId=' + chapterId);
+          // ============ 修改结束 ============
+        },
+        // 视频概览已在fetchMaterials中处理，这里保留占位
+        async fetchVideoSummary(sp_course_id, chapterId, sp_students_id) {
+          // 视频统计已在fetchMaterials中计算，这里不需要额外处理
+        },
+        // 获取章节名称
+        async updateSelectedChapterName(chapterId) {
+          try {
+            const course = JSON.parse(sessionStorage.getItem('course')) || {};
+            const sp_course_id = course?.sp_course_id;
+            if (!sp_course_id || !chapterId) return;
+            const chapterRes = await G.get('/api/model/sp_chapter', { sp_course_id });
+            const all = Array.isArray(chapterRes) ? chapterRes : [];
+            const chapter = all.find(ch => String(ch.id) === String(chapterId));
+            this.selectedChapterName = chapter?.name || '未知章节';
+          } catch (e) {
+            console.error('获取章节名称失败', e);
+          }
+        },
+        // 格式化文件大小
+        formatFileSize(size) {
+          if (!size) return '0 B';
+          const units = ['B', 'KB', 'MB', 'GB'];
+          let index = 0;
+          let fileSize = parseFloat(size);
+          while (fileSize >= 1024 && index < units.length - 1) {
+            fileSize /= 1024;
+            index++;
+          }
+          return fileSize.toFixed(1) + ' ' + units[index];
+        },
+        // 格式化日期
+        formatDate(dateStr) {
+          if (!dateStr) return '未知';
+          try {
+            // 处理时间戳
+            let date;
+            if (typeof dateStr === 'number' || /^\d+$/.test(String(dateStr))) {
+              date = new Date(Number(dateStr));
+            } else {
+              date = new Date(dateStr);
+            }
+            // 检查日期是否有效
+            if (isNaN(date.getTime())) {
+              return '未知';
+            }
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+          } catch (e) {
+            console.warn('日期格式化失败:', dateStr, e);
+            return '未知';
+          }
+        },
+        // 获取文件图标类型
+        getFileIconClass(type) {
+          if (!type) return 'doc';
+          const lowerType = type.toLowerCase();
+          if (lowerType.includes('pdf')) return 'pdf';
+          if (lowerType.includes('ppt') || lowerType.includes('pptx')) return 'ppt';
+          if (lowerType.includes('doc') || lowerType.includes('docx')) return 'doc';
+          return 'doc';
+        },
+        // 获取文件类型标签
+        getFileTypeLabel(type) {
+          if (!type) return 'FILE';
+          const lowerType = type.toLowerCase();
+          if (lowerType.includes('pdf')) return 'PDF';
+          if (lowerType.includes('ppt')) return 'PPT';
+          if (lowerType.includes('doc')) return 'DOC';
+          return type.toUpperCase().substring(0, 3);
+        },
+        // 查看作业
+        viewHomework(hw) {
+          if (!hw || !hw.id) return;
+          const name = encodeURIComponent(hw.title || hw.name || '');
+          const recordId = hw.recordId || hw.record_id;
+          const query = [`practiceId=${hw.id}`, `practiceName=${name}`];
+          if (recordId) {
+            query.push(`recordId=${recordId}`);
+          }
+          const queryString = query.join('&');
+          G.$go(`/pages/StudyCareerBridge/practice/detail?${queryString}`, false, true);
+        },
+        // 开始作业
+        startHomework(hw) {
+          // 如果正在批改中，不允许再次答题
+          if (hw.status === 'grading' || hw.isGrading) {
+            this.$message?.warning('作业正在批改中，请等待批改完成');
+            return;
+          }
+          // 跳转到作业答题页面
+          // ============ 修改：传递章节ID ============
+          const chapterId = this.selectedChapterId;
+          G.$go('/pages/StudyCareerBridge/practice/exercises?practiceId=' + hw.id + '&entry=study&chapterId=' + chapterId);
+          // ============ 修改结束 ============
+        },
+        // 错题集
+        async fetchWrongSet(sp_course_id, chapterId, sp_students_id) {
+          try {
+            if (!sp_students_id || !sp_course_id) {
+              this.ssWrongListAll = [];
+              this.ssWrongList = [];
+              this.wrongQuestionsTotalCount = 0;
+              this.wrongQuestionsTotalPages = 1;
+              this.wrongQuestionsCurrentPage = 1;
+              return;
+            }
+
+            // 使用新的错题接口
+            const params = {
+              sp_course_id: sp_course_id,
+              sp_students_id: sp_students_id,
+              pageNum: 1,
+              pageSize: 10000, // 获取所有数据，客户端分页
+              questionType: 'all',
+              timeRange: 'all'
+            };
+
+            // 如果传入了章节ID，添加章节筛选
+            if (chapterId) {
+              params.sp_chapter_id = chapterId;
+            }
+
+            const res = await G.get('/api/wrong-questions/list', params);
+
+            if (res && res.success && res.data) {
+              const list = res.data.rows || [];
+              this.ssWrongListAll = list;
+              this.wrongQuestionsTotalCount = res.data.total || 0;
+              this.wrongQuestionsTotalPages = Math.ceil(this.wrongQuestionsTotalCount / this.wrongQuestionsPageSize);
+              this.wrongQuestionsCurrentPage = 1;
+
+              // console.log('[错题集] 数据加载:', {
+              //   total: this.wrongQuestionsTotalCount,
+              //   totalPages: this.wrongQuestionsTotalPages,
+              //   pageSize: this.wrongQuestionsPageSize,
+              //   listLength: list.length
+              // });
+
+              // 更新显示的列表（通过computed自动更新）
+              this.ssWrongList = this.paginatedWrongQuestions;
+              this.$nextTick(() => {
+                this.layoutWaterfall();
+              });
+            } else {
+              this.ssWrongListAll = [];
+              this.ssWrongList = [];
+              this.wrongQuestionsTotalCount = 0;
+              this.wrongQuestionsTotalPages = 1;
+            }
+          } catch (e) {
+            console.error('获取错题集失败', e);
+            this.ssWrongListAll = [];
+            this.ssWrongList = [];
+            this.wrongQuestionsTotalCount = 0;
+            this.wrongQuestionsTotalPages = 1;
+          }
+        },
+        // 将题干中可能包含的冗长内容裁切
+        formatTopicTitle(html) {
+          try {
+            if (!html) return '（空题干）';
+            const tmp = document.createElement('div');
+            tmp.innerHTML = String(html);
+            const text = tmp.textContent || tmp.innerText || '';
+            return text.length > 80 ? text.slice(0, 80) + '…' : text;
+          } catch (e) {
+            return typeof html === 'string' ? (html.length > 80 ? html.slice(0, 80) + '…' : html) : '（空题干）';
+          }
+        },
+        // 题型显示
+        getTopicType(t) {
+          const n = Number(t);
+          return n === 1 ? '单选' : n === 2 ? '判断' : n === 3 ? '多选' : n === 4 ? '填空' : n === 5 ? '简答' : '未知';
+        },
+        // 解析选项（从 options_lev 字段解析）
+        parseOptions(topic) {
+          if (!topic) return [];
+
+          // 判断题固定返回两个选项
+          const type = Number(topic.type);
+          if (type === 2) {
+            return ['A、正确', 'B、错误'];
+          }
+
+          // 获取选项数据
+          let optionsData = [];
+          if (topic.options_lev) {
+            try {
+              if (Array.isArray(topic.options_lev)) {
+                optionsData = topic.options_lev;
+              } else if (typeof topic.options_lev === 'string') {
+                // 尝试解析JSON字符串
+                try {
+                  optionsData = JSON.parse(topic.options_lev);
+                } catch (e) {
+                  // 如果不是JSON，尝试用正则表达式解析
+                  const regex = /(['"])(.*?)\1/g;
+                  const matches = [];
+                  let match;
+                  while ((match = regex.exec(topic.options_lev)) !== null) {
+                    matches.push(match[2]);
+                  }
+                  optionsData = matches.length > 0 ? matches : topic.options_lev.split(',').map(opt => opt.trim());
+                }
+              }
+            } catch (e) {
+              console.warn('解析选项失败:', e);
+              optionsData = [];
+            }
+          }
+
+          // 确保返回数组，且每个选项格式为 "A、选项内容"
+          return optionsData.map((opt, idx) => {
+            if (!opt) return '';
+            const letter = String.fromCharCode(65 + idx);
+            // 如果已经包含字母前缀，直接返回；否则添加前缀
+            if (opt.match(/^[A-Z][、.]/)) {
+              return opt;
+            }
+            return `${letter}、${opt}`;
+          });
+        },
+        // 判断选项是否是学生选择的答案
+        isStudentSelected(option, studentAnswer, type) {
+          if (!studentAnswer) return false;
+
+          const optionKey = option.split('、')[0].trim();
+          const optionText = option.split('、')[1] ? option.split('、')[1].trim() : '';
+          const typeNum = Number(type);
+
+          // 多选题（type 3）
+          if (typeNum === 3) {
+            if (Array.isArray(studentAnswer)) {
+              return studentAnswer.includes(optionKey);
+            }
+            return studentAnswer.split(/[;,，]/).map(s => s.trim()).includes(optionKey);
+          }
+
+          // 单选题（type 1）
+          if (typeNum === 1) {
+            // 处理 "A、选项内容" 格式
+            if (option.indexOf('、') > -1) {
+              return option.startsWith(studentAnswer.trim() + '、');
+            }
+            return option.trim() === studentAnswer.trim();
+          }
+
+          // 判断题（type 2）
+          if (typeNum === 2) {
+            const answer = String(studentAnswer).trim();
+            // 如果答案是"A"或"B"，匹配选项前缀
+            if (answer === 'A' || answer === 'B') {
+              return optionKey === answer;
+            }
+            // 如果答案是"正确"或"错误"，匹配选项内容
+            if (answer === '正确' || answer === '错误') {
+              return optionText === answer;
+            }
+            // 兼容其他格式
+            if (option.indexOf('、') > -1) {
+              return option.startsWith(answer + '、') || optionKey === answer;
+            }
+            return option.trim() === answer || optionText === answer;
+          }
+
+          return false;
+        },
+        // 判断选项是否是正确答案
+        isCorrectAnswer(option, correctAnswer, type) {
+          if (!correctAnswer) return false;
+
+          const optionKey = option.split('、')[0].trim();
+          const optionText = option.split('、')[1] ? option.split('、')[1].trim() : '';
+          const typeNum = Number(type);
+
+          // 多选题（type 3）
+          if (typeNum === 3) {
+            if (Array.isArray(correctAnswer)) {
+              return correctAnswer.includes(optionKey);
+            }
+            return correctAnswer.split(/[;,，]/).map(s => s.trim()).includes(optionKey);
+          }
+
+          // 单选题（type 1）
+          if (typeNum === 1) {
+            // 处理 "A、选项内容" 格式
+            if (option.indexOf('、') > -1) {
+              return option.startsWith(correctAnswer.trim() + '、');
+            }
+            return option.trim() === correctAnswer.trim();
+          }
+
+          // 判断题（type 2）
+          if (typeNum === 2) {
+            const answer = String(correctAnswer).trim();
+            // 如果答案是"A"或"B"，匹配选项前缀
+            if (answer === 'A' || answer === 'B') {
+              return optionKey === answer;
+            }
+            // 如果答案是"正确"或"错误"，匹配选项内容
+            if (answer === '正确' || answer === '错误') {
+              return optionText === answer;
+            }
+            // 兼容其他格式
+            if (option.indexOf('、') > -1) {
+              return option.startsWith(answer + '、') || optionKey === answer;
+            }
+            return option.trim() === answer || optionText === answer;
+          }
+
+          return false;
+        },
+        // 切换问题展开/收起状态
+        toggleQuestion(id) {
+          this.$set(this.expandedQuestions, id, !this.expandedQuestions[id]);
+          // 展开/收起后重新布局
+          setTimeout(() => {
+            this.layoutWaterfall();
+          }, 100);
+        },
+        // 切换解析展开/收起状态
+        toggleAnalysis(id) {
+          this.$set(this.expandedAnalysis, id, !this.expandedAnalysis[id]);
+        },
+        // 重新做题
+        retryQuestion(topic) {
+          // 跳转到做题页面，传入题目ID
+          const topicId = topic.id || topic.sp_topic_id;
+          if (topicId) {
+            G.$go(`/pages/indexWork/index?topic_ids=${topicId}`, false, true);
+          } else {
+            this.$message.warning('题目ID不存在，无法重新做题');
+          }
+        },
+        // 错题集分页方法
+        wrongQuestionsPrevPage() {
+          if (this.wrongQuestionsCurrentPage > 1) {
+            this.wrongQuestionsCurrentPage--;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        },
+        wrongQuestionsNextPage() {
+          if (this.wrongQuestionsCurrentPage < this.wrongQuestionsTotalPages) {
+            this.wrongQuestionsCurrentPage++;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        },
+        wrongQuestionsHandlePageClick(num) {
+          if (num && num !== '...' && !isNaN(parseInt(num))) {
+            this.wrongQuestionsGoToPage(parseInt(num));
+          }
+        },
+        wrongQuestionsGoToPage(page) {
+          if (page && !isNaN(page)) {
+            this.wrongQuestionsCurrentPage = page;
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        },
+        // 显示错题详情弹窗
+        showWrongQuestionDetail(item) {
+          this.selectedWrongQuestion = item;
+          this.showWrongQuestionDetailModal = true;
+          document.body.style.overflow = 'hidden';
+        },
+        // 关闭错题详情弹窗
+        closeWrongQuestionDetail() {
+          this.showWrongQuestionDetailModal = false;
+          this.selectedWrongQuestion = null;
+          document.body.style.overflow = '';
+        },
+        // 获取题型（用于弹窗）
+        getQuestionTypeForDetail(type) {
+          const types = {
+            "1": "单选题",
+            "2": "判断题",
+            "3": "多选题",
+            "4": "填空题",
+            "5": "简答题",
+            "6": "编程题"
+          };
+          return types[String(type)] || types[type] || "未知类型";
+        },
+        // 格式化编程题答案（用于弹窗）
+        formatProgrammingAnswerForDetail(answer) {
+          if (!answer) return '';
+          if (typeof answer === 'object') {
+            if (answer.code) {
+              return answer.code;
+            }
+            return JSON.stringify(answer, null, 2);
+          }
+          if (typeof answer === 'string') {
+            try {
+              const parsed = JSON.parse(answer);
+              if (parsed && typeof parsed === 'object') {
+                if (parsed.code) {
+                  return parsed.code;
+                }
+                return JSON.stringify(parsed, null, 2);
+              }
+            } catch (e) {
+              return answer;
+            }
+          }
+          return String(answer || '');
+        },
+        // 查看解析（保留原方法，但改为显示弹窗）
+        viewAnalysis(topic) {
+          this.showWrongQuestionDetail(topic);
+        },
+        // 瀑布流布局计算
+        layoutWaterfall() {
+          this.$nextTick(() => {
+            const grid = this.$refs.wrongGrid;
+            if (!grid) return;
+
+            const container = grid;
+            const cards = container.querySelectorAll('.ss-wrong-card');
+            if (cards.length === 0) {
+              container.style.height = 'auto';
+              return;
+            }
+
+            // 获取容器宽度和列数
+            const containerWidth = container.offsetWidth;
+            let columnCount = 3;
+            let gap = 16;
+
+            if (window.innerWidth <= 768) {
+              // 移动端单列
+              cards.forEach(card => {
+                card.style.position = 'relative';
+                card.style.left = 'auto';
+                card.style.top = 'auto';
+                card.style.width = '100%';
+              });
+              container.style.height = 'auto';
+              return;
+            } else if (window.innerWidth <= 1200) {
+              columnCount = 2;
+            }
+
+            // 获取第一个卡片的计算样式，确定box-sizing和padding/border值
+            const firstCard = cards[0];
+            const computedStyle = window.getComputedStyle(firstCard);
+            const boxSizing = computedStyle.boxSizing;
+            const paddingLeft = parseFloat(computedStyle.paddingLeft) || 0;
+            const paddingRight = parseFloat(computedStyle.paddingRight) || 0;
+            const borderLeft = parseFloat(computedStyle.borderLeftWidth) || 0;
+            const borderRight = parseFloat(computedStyle.borderRightWidth) || 0;
+
+            // 计算每列可用宽度（总宽度减去列间距）
+            const availableWidth = containerWidth - gap * (columnCount - 1);
+            const columnWidth = availableWidth / columnCount;
+
+            // 根据box-sizing计算卡片应该设置的宽度
+            let cardWidth;
+            if (boxSizing === 'border-box') {
+              // border-box: width包含padding和border，直接使用列宽度
+              cardWidth = columnWidth;
+            } else {
+              // content-box: width只是内容宽度，需要减去padding和border
+              cardWidth = columnWidth - paddingLeft - paddingRight - borderLeft - borderRight;
+            }
+
+            // 先重置所有卡片位置，让它们自然排列以获取准确高度
+            cards.forEach(card => {
+              card.style.position = 'static';
+              card.style.width = cardWidth + 'px';
+            });
+
+            // 等待一帧，确保高度计算准确
+            requestAnimationFrame(() => {
+              // 初始化列高度数组
+              const columnHeights = new Array(columnCount).fill(0);
+
+              // 遍历每个卡片，计算位置
+              cards.forEach((card, index) => {
+                // 找到最短的列
+                const shortestColumnIndex = columnHeights.indexOf(Math.min(...columnHeights));
+
+                // 计算位置（使用列宽度+间距来计算left值）
+                const left = shortestColumnIndex * (columnWidth + gap);
+                const top = columnHeights[shortestColumnIndex];
+
+                // 设置卡片位置和宽度
+                card.style.position = 'absolute';
+                card.style.left = left + 'px';
+                card.style.top = top + 'px';
+                card.style.width = cardWidth + 'px';
+
+                // 更新列高度（卡片高度 + 间距）
+                columnHeights[shortestColumnIndex] += card.offsetHeight + gap;
+              });
+
+              // 设置容器高度
+              const maxHeight = Math.max(...columnHeights);
+              container.style.height = maxHeight + 'px';
+            });
+          });
+        },
+        // 窗口大小改变时重新布局
+        handleResize() {
+          clearTimeout(this.resizeTimer);
+          this.resizeTimer = setTimeout(() => {
+            this.layoutWaterfall();
+          }, 300);
+        },
+        // 作业筛选
+        filterHomework(filterType) {
+          this.homeworkFilter = filterType;
+          // console.log('筛选作业类型:', filterType);
+        }
+      },
+      computed: {
+        // 错题集分页
+        paginatedWrongQuestions() {
+          const start = (this.wrongQuestionsCurrentPage - 1) * this.wrongQuestionsPageSize;
+          const end = start + this.wrongQuestionsPageSize;
+          return this.ssWrongListAll.slice(start, end);
+        },
+        wrongQuestionsDisplayPageNumbers() {
+          const current = this.wrongQuestionsCurrentPage;
+          const total = this.wrongQuestionsTotalPages;
+          const delta = 2;
+          const range = [];
+          for (let i = Math.max(2, current - delta); i <= Math.min(total - 1, current + delta); i++) {
+            range.push(i);
+          }
+          if (current - delta > 2) {
+            range.unshift('...');
+          }
+          if (current + delta < total - 1) {
+            range.push('...');
+          }
+          range.unshift(1);
+          if (total !== 1) {
+            range.push(total);
+          }
+          return range;
+        },
+        // 获取资料总页数
+        materialsTotalPages() {
+          if (!this.ssMaterials || !Array.isArray(this.ssMaterials) || this.ssMaterials.length === 0) {
+            return 0;
+          }
+          return Math.ceil(this.ssMaterials.length / this.materialsPerPage);
+        },
+        // 获取当前页的资料数据
+        paginatedMaterials() {
+          if (!this.ssMaterials || !Array.isArray(this.ssMaterials)) {
+            return [];
+          }
+          const startIndex = (this.materialsPage - 1) * this.materialsPerPage;
+          const endIndex = startIndex + this.materialsPerPage;
+          return this.ssMaterials.slice(startIndex, endIndex);
+        },
+        // 筛选后的作业列表
+        filteredHomeworkList() {
+          if (!this.ssHomeworkListAll || this.ssHomeworkListAll.length === 0) {
+            return [];
+          }
+
+          if (this.homeworkFilter === 'all') {
+            return this.ssHomeworkListAll;
+          }
+
+          return this.ssHomeworkListAll.filter(hw => {
+            if (this.homeworkFilter === 'todo') {
+              return hw.status !== 'done' && hw.status !== 'grading' && !hw.isGrading;
+            } else if (this.homeworkFilter === 'done') {
+              return hw.status === 'done';
+            }
+            return true;
+          });
+        }
+      },
+      watch: {
+        // 监听错题列表变化，重新布局
+        paginatedWrongQuestions: {
+          handler(newVal) {
+            this.ssWrongList = newVal;
+            this.$nextTick(() => {
+              this.layoutWaterfall();
+            });
+          },
+          immediate: true
+        },
+        // 监听题目展开状态变化，重新布局
+        expandedQuestions: {
+          handler() {
+            this.layoutWaterfall();
+          },
+          deep: true
+        }
+      },
+      mounted() {
+        // 先初始化章节数据，然后处理URL参数
+        this.initChaptersAndProgress().then(() => {
+          // ============ 修改：章节数据加载完成后解析URL参数 ============
+          this.$nextTick(() => {
+            const urlParams = new URLSearchParams(window.location.hash.split('?')[1] || '');
+            const urlChapterId = urlParams.get('chapterId');
+
+            if (urlChapterId) {
+              // console.log('检测到URL章节参数:', urlChapterId);
+
+              // 如果还没有选中章节，或者URL中的章节ID不同，则自动选择
+              if (!this.selectedChapterId || this.selectedChapterId !== urlChapterId) {
+                this.autoSelectChapterFromUrl(urlChapterId);
+              }
+
+              // 清理URL参数，避免浏览器历史记录中残留
+              const newHash = window.location.hash.split('?')[0];
+              if (window.location.hash.includes('?')) {
+                window.history.replaceState(null, null, newHash);
+              }
+            }
+          });
+          // ============ 修改结束 ============
+        });
+
+        // 如果课程选择页传递了学习计划提醒数据（通过 sessionStorage），在此展示并移除缓存
+        try {
+          const warningsRaw = sessionStorage.getItem('learningPlanWarnings');
+          if (warningsRaw) {
+            const warnings = JSON.parse(warningsRaw);
+            if (Array.isArray(warnings) && warnings.length > 0) {
+              let messageHtml = '';
+              if (warnings.length === 1) {
+                messageHtml = warnings[0].text;
+              } else {
+                messageHtml = '<div style="text-align: left; line-height: 1.8;">';
+                warnings.forEach((warning, index) => {
+                  messageHtml += `<div style="margin-bottom: 8px;">${index + 1}. ${warning.text}</div>`;
+                });
+                messageHtml += '</div>';
+              }
+              if (this.$notify) {
+                // 先关闭可能存在的旧通知，避免多次切换课程时叠加显示
+                if (typeof this.$notify.closeAll === 'function') {
+                  try {
+                    this.$notify.closeAll();
+                  } catch (err) {
+                    console.warn('关闭旧通知失败:', err);
+                  }
+                }
+                this.$notify({
+                  title: '学习计划提醒',
+                  message: messageHtml,
+                  duration: 180000,
+                  dangerouslyUseHTMLString: true,
+                  type: 'warning'
+                });
+              }
+            }
+            sessionStorage.removeItem('learningPlanWarnings');
+          }
+        } catch (e) {
+          console.error('读取或展示学习计划提醒失败:', e);
+        }
+
+        // 预留：加载本页新增模块的数据（可参考章节列表页接口）
+        // this.initSelfStudyExtra();
+        // 初始化：读取选中章节缓存
+        try {
+          const cache = JSON.parse(sessionStorage.getItem('selectedChapter'));
+          if (cache && cache.id) {
+            this.selectedChapterId = cache.id;
+            this.selectedChapterLevel = cache.level;
+            // 收起章节列表
+            this.$nextTick(() => {
+              if (this.$refs.chapterList) {
+                this.$refs.chapterList.showChapterList = false;
+              }
+            });
+            this.fetchAllForChapter(cache.id);
+          }
+        } catch (e) { console.error('读取章节缓存失败', e); }
+
+        // 监听窗口大小改变
+        window.addEventListener('resize', this.handleResize);
+        // 页面可见性与离开事件，确保切换页面时视频不会继续播放
+        document.addEventListener('visibilitychange', this.handleVisibilityChange);
+        window.addEventListener('pagehide', this.handlePageHide);
+        window.addEventListener('beforeunload', this.handlePageHide);
+        window.addEventListener('hashchange', this.handleRouteChange);
+        window.addEventListener('popstate', this.handleRouteChange);
+      },
+      beforeDestroy() {
+        // 移除窗口大小监听
+        window.removeEventListener('resize', this.handleResize);
+        // 移除视频菜单关闭监听
+        document.removeEventListener('click', this.closeVideoMenu);
+        if (this.resizeTimer) {
+          clearTimeout(this.resizeTimer);
+        }
+        this.resetPracticeGenerationState();
+        document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+        window.removeEventListener('pagehide', this.handlePageHide);
+        window.removeEventListener('beforeunload', this.handlePageHide);
+        window.removeEventListener('hashchange', this.handleRouteChange);
+        window.removeEventListener('popstate', this.handleRouteChange);
+        // 清理视频相关资源
+        this.pauseAndCleanupVideo('destroy');
+        this.clearSelectedChapterCache();
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  .self-study-page {
+    min-height: 100vh;
+    background-color: #F8F9FA;
+  }
+
+  .self-study-container {
+    display: flex;
+    flex-direction: column;
+    /* gap: 20px; */
+    padding: 44px 0 20px 0;
+    background-color: #F8F9FA !important;
+    justify-content: center !important;
+    width: 100%;
+    max-width: 1152px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+
+  .tab-content-item {
+    width: 100%;
+  }
+
+  .content-placeholder {
+    color: #6b7280;
+    text-align: center;
+    margin: 40px 0;
+    font-size: 14px;
+  }
+
+  /* 响应式设计 */
+  @media (max-width: 768px) {
+    .self-study-container {
+      padding: 44px 16px 16px 16px;
+    }
+  }
+
+  /* ===== SelfStudy 下方新增模块样式 ===== */
+  .ss-wrapper {
+    max-width: 1152px;
+    margin: 16px 0 0 0;
+  }
+
+  .ss-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .ss-header-icon {
+    width: 32px;
+    height: 40px;
+    border-radius: 9999px;
+    background: #FFFFFF;
+    box-shadow: 0px 2px 4px -2px rgba(0, 0, 0, 0.1), 0px 4px 6px -1px rgba(0, 0, 0, 0.1), 0px 0px 0px 0px rgba(0, 0, 0, 0), 0px 0px 0px 0px rgba(0, 0, 0, 0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 12px;
+    cursor: pointer;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+  }
+
+  .ss-header-icon:hover {
+    box-shadow: 0px 6px 15px rgba(0, 0, 0, 0.15);
+    transform: translateY(-1px);
+  }
+
+  .ss-header-title {
+
+    font-family: Inter;
+    font-size: 24px;
+    font-weight: bold;
+    line-height: 32px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #1F2937;
+  }
+
+  .ss-header-desc {
+    padding: 16px;
+    background: #F3F4F6;
+    color: #6b7280;
+    margin: 0 0 16px 0;
+    font-size: 14px;
+  }
+
+  .ss-header-desc-text {
+    font-family: Inter;
+    font-size: 16px;
+    font-weight: normal;
+    line-height: 26px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #4B5563;
+  }
+
+  .ss-grid-2 {
+    display: grid;
+    grid-template-columns: 408px 1fr;
+    gap: 16px;
+    /* margin-bottom: 16px; */
+  }
+
+  .ss-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .ss-mb-16 {
+    margin-bottom: 16px;
+  }
+
+  .ss-card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 24px 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    overflow: visible;
+  }
+
+  .ss-card-video {
+    width: 408px;
+    height: 352px;
+    box-sizing: border-box;
+  }
+
+  .ss-card-head {
+    display: flex;
+    align-items: center;
+    margin-bottom: 16px;
+    flex-shrink: 0;
+  }
+
+  .ss-card-head-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ss-icon {
+    width: 5px;
+    height: 16px;
+    border-radius: 50px;
+    opacity: 1;
+    background: linear-gradient(180deg, #9481FF 0%, #3374F5 96%);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .ss-card-title {
+    margin: 0;
+    font-size: 16px;
+    color: #1f2937;
+  }
+
+  .ss-meta {
+    margin-left: auto;
+    font-family: Inter;
+    font-size: 14px;
+    font-weight: normal;
+    line-height: 20px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #6B7280;
+  }
+
+  .ss-video {
+    position: relative;
+    /* background: #e5e7eb; */
+    border-radius: 8px;
+    overflow: hidden;
+    padding-bottom: 8px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .ss-video-cover {
+    width: 100%;
+    flex: 1;
+    min-height: 0;
+    background: #d1d5db;
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+    margin-bottom: 8px;
+  }
+
+  .ss-video-cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .ss-btn {
+    border: none;
+    border-radius: 6px;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+
+  .ss-btn.sm {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .ss-btn-primary {
+    background: #7C3AED;
+    color: #fff;
+    margin-top: 8px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+  }
+
+  .ss-btn-blue {
+    background: #2563eb;
+    color: #fff;
+  }
+
+  .ss-btn-gray {
+    background: #6b7280;
+    color: #fff;
+    cursor: not-allowed;
+  }
+
+  .ss-video-controls {
+    flex-shrink: 0;
+    margin-top: 8px;
+  }
+
+  .ss-video-controls-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #F0F0F0;
+    border-radius: 8px;
+    padding: 0 8px 0 0;
+  }
+
+  .ss-btn-play {
+    height: 40px;
+    border-radius: 8px;
+    opacity: 1;
+    background: linear-gradient(180deg, #4A61E1 0%, #522FEE 100%);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-shrink: 0;
+    padding: 0 16px;
+  }
+
+  .ss-play-icon {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+    filter: brightness(0) invert(1);
+  }
+
+  .ss-play-text {
+    font-family: Inter;
+    font-size: 16px;
+    font-weight: normal;
+    line-height: 24px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #FFFFFF;
+  }
+
+  .ss-progress-container {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ss-progress-track {
+    width: 100%;
+    height: 4px;
+    background: #cbd5e1;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .ss-progress-fill {
+    height: 100%;
+    background: #7C3AED;
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  .ss-video-time-text {
+    font-size: 12px;
+    color: #4B5563;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .ss-btn-fullscreen {
+    width: 24px;
+    height: 24px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0;
+  }
+
+  .ss-fullscreen-icon {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+  }
+
+  .ss-video-duration {
+    margin-top: 8px;
+    font-family: Inter;
+    font-size: 14px;
+    font-weight: normal;
+    line-height: 20px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #4B5563;
+    text-align: left;
+  }
+
+  .ss-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .ss-row.between {
+    justify-content: space-between;
+  }
+
+
+  .ss-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .ss-list-item {
+    border: 1px solid #EAEAEA;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    /* padding: 8px; */
+    border-radius: 6px;
+    /* min-height: 80px; */
+  }
+
+  .ss-list-item:hover {
+    background: #f9fafb;
+  }
+
+  .ss-list-item-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+  }
+
+  .ss-file-icon-container {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* PDF - 蓝色背景 */
+  .ss-file-icon-container.pdf {
+    background-color: #EBECFF;
+  }
+
+  .ss-file-icon-container.pdf .ss-file-icon {
+    filter: brightness(0) saturate(100%) invert(40%) sepia(95%) saturate(2000%) hue-rotate(220deg) brightness(0.85) contrast(1.3);
+  }
+
+  .ss-file-icon-container.pdf .ss-file-icon-text {
+    color: #4F46E5;
+  }
+
+  /* PPT - 绿色背景 */
+  .ss-file-icon-container.ppt,
+  .ss-file-icon-container.pptx {
+    background-color: #E6F7EF;
+  }
+
+  .ss-file-icon-container.pptx .ss-file-icon {
+    filter: brightness(0) saturate(100%) invert(55%) sepia(85%) saturate(600%) hue-rotate(110deg) brightness(0.9) contrast(1.2);
+  }
+
+  .ss-file-icon-container.pptx .ss-file-icon-text {
+    color: #059669;
+  }
+
+  /* DOC - 红色背景 */
+  .ss-file-icon-container.doc,
+  .ss-file-icon-container.docx {
+    background-color: #FFEBEE;
+  }
+
+  .ss-file-icon-container.docx .ss-file-icon {
+    filter: brightness(0) saturate(100%) invert(25%) sepia(95%) saturate(5000%) hue-rotate(340deg) brightness(0.9) contrast(1.2);
+  }
+
+  .ss-file-icon-container.docx .ss-file-icon-text {
+    color: #DC2626;
+  }
+
+  /* XLSX - 绿色背景（Excel） */
+  .ss-file-icon-container.xlsx {
+    background-color: #ECFDF5;
+  }
+
+  .ss-file-icon-container.xlsx .ss-file-icon-text {
+    color: #10B981;
+  }
+
+  /* TXT - 灰色背景 */
+  .ss-file-icon-container.txt {
+    background-color: #F3F4F6;
+  }
+
+  .ss-file-icon-container.txt .ss-file-icon-text {
+    color: #6B7280;
+  }
+
+  /* ZIP - 橙色背景 */
+  .ss-file-icon-container.zip {
+    background-color: #FFF7ED;
+  }
+
+  .ss-file-icon-container.zip .ss-file-icon-text {
+    color: #F97316;
+  }
+
+  /* JSON - 紫色背景 */
+  .ss-file-icon-container.json {
+    background-color: #F5F3FF;
+  }
+
+  .ss-file-icon-container.json .ss-file-icon-text {
+    color: #7C3AED;
+  }
+
+  /* XML - 蓝色背景 */
+  .ss-file-icon-container.xml {
+    background-color: #EFF6FF;
+  }
+
+  .ss-file-icon-container.xml .ss-file-icon-text {
+    color: #2563EB;
+  }
+
+  /* HTML - 橙色背景 */
+  .ss-file-icon-container.html {
+    background-color: #FFF4E6;
+  }
+
+  .ss-file-icon-container.html .ss-file-icon-text {
+    color: #EA580C;
+  }
+
+  /* CSS - 蓝色背景 */
+  .ss-file-icon-container.css {
+    background-color: #E0F2FE;
+  }
+
+  .ss-file-icon-container.css .ss-file-icon-text {
+    color: #0284C7;
+  }
+
+  /* JS - 黄色背景 */
+  .ss-file-icon-container.js {
+    background-color: #FEFCE8;
+  }
+
+  .ss-file-icon-container.js .ss-file-icon-text {
+    color: #CA8A04;
+  }
+
+  /* 其他类型 - 默认灰色背景 */
+  .ss-file-icon-container.other {
+    background-color: #F3F4F6;
+  }
+
+  .ss-file-icon-container.other .ss-file-icon-text {
+    color: #6B7280;
+  }
+
+  .ss-file-icon {
+    width: 20px;
+    height: 24px;
+    object-fit: contain;
+  }
+
+  .ss-file-icon-text {
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    text-align: center;
+  }
+
+  .ss-download-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .ss-list-content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .ss-file-name {
+    font-family: Inter;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #1F2937;
+  }
+
+  .ss-file-sub {
+    font-size: 12px;
+    color: #6b7280;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ss-link {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+  }
+
+  .ss-empty {
+    min-height: 100px;
+    background: #f3f4f6;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+  }
+
+  .ss-stat {
+    padding: 12px;
+    text-align: center;
+    border-radius: 8px;
+  }
+
+  .ss-stat .num {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  .ss-stat .sub {
+    margin: 2px 0 0 0;
+    font-size: 12px;
+    color: #6b7280;
+  }
+
+  .ss-stat.blue {
+    background: #eff6ff;
+    color: #2563eb;
+  }
+
+  .ss-stat.green {
+    background: #ecfdf5;
+    color: #059669;
+  }
+
+  .ss-stat.amber {
+    background: #fffbeb;
+    color: #d97706;
+  }
+
+  .ss-stat.red {
+    background: #fef2f2;
+    color: #dc2626;
+  }
+
+  .ss-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ss-tags .tag {
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: none;
+    background: #f3f4f6;
+    color: #6b7280;
+    cursor: pointer;
+    position: relative;
+    padding-left: 36px;
+    background-repeat: no-repeat;
+    background-position: 8px center;
+    background-size: 14px 14px;
+    transition: all 0.2s ease;
+  }
+
+  .ss-tags .tag::before {
+    content: '';
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 14px;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: contain;
+    transition: all 0.2s ease;
+  }
+
+  /* 作业标签图标 */
+  .ss-tags .tag-all::before {
+    background-image: url('images/version2/SelfStudy/Assignments.png');
+  }
+
+  .ss-tags .tag-todo::before {
+    background-image: url('images/version2/SelfStudy/Unfinished.png');
+  }
+
+  .ss-tags .tag-done::before {
+    background-image: url('images/version2/SelfStudy/Completed.png');
+  }
+
+  /* 未选中态让图标与文字更弱一些 */
+  .ss-tags .tag:not(.active)::before {
+    filter: grayscale(100%) opacity(0.6);
+  }
+
+  .ss-tags .tag:not(.active) {
+    background-image: none;
+  }
+
+  /* 各标签选中态颜色 - 图标使用mask-image来匹配文字颜色 */
+  .ss-tags .tag-all.active {
+    background-color: #FDEAD0;
+    color: #E24E14;
+    background-image: none;
+  }
+
+  .ss-tags .tag-all.active::before {
+    filter: brightness(0) saturate(100%) invert(38%) sepia(95%) saturate(2000%) hue-rotate(350deg) brightness(0.9) contrast(1.2);
+  }
+
+  .ss-tags .tag-todo.active {
+    background-color: #fffbeb;
+    color: #d97706;
+    background-image: none;
+  }
+
+  .ss-tags .tag-todo.active::before {
+    filter: brightness(0) saturate(100%) invert(60%) sepia(95%) saturate(2000%) hue-rotate(15deg) brightness(0.9) contrast(1.2);
+  }
+
+  .ss-tags .tag-done.active {
+    background-color: #ecfdf5;
+    color: #059669;
+    background-image: none;
+  }
+
+  .ss-tags .tag-done.active::before {
+    filter: brightness(0) saturate(100%) invert(55%) sepia(85%) saturate(600%) hue-rotate(110deg) brightness(0.9) contrast(1.2);
+  }
+
+  .ss-homework-list {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .ss-homework-item {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ss-card-head-right {
+    font-family: Inter;
+    font-size: 14px;
+    font-weight: normal;
+    line-height: 20px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #6B7280;
+    margin-left: auto;
+  }
+
+  .ss-text-muted {
+    color: #6b7280;
+  }
+
+  .ss-alert {
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+
+  .ss-alert.error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+  }
+
+  /* .ss-loading {
+    text-align: center;
+    padding: 32px 12px;
+    color: #6b7280;
+    font-size: 14px;
+  } */
+
+  .ss-stage-container {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 50px;
+    flex-wrap: wrap;
+  }
+
+  .ss-stage-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    /* flex: 1 1 0; */
+    min-width: 179px;
+    max-width: 300px;
+  }
+
+  .ss-stage-card.locked {
+    opacity: 0.85;
+  }
+
+  .ss-stage-bg {
+    position: relative;
+    width: 179px;
+    height: 136px;
+    margin-bottom: 12px;
+  }
+
+  .ss-stage-bg-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .ss-stage-accuracy-badge {
+    position: absolute;
+    top: -12px;
+    left: -16px;
+    width: 70px;
+    height: 54px;
+    background-image: url('images/version2/SelfStudy/Accuracy-background.png');
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    /* padding: 4px 0; */
+  }
+
+  .ss-stage-accuracy-badge .rate {
+    font-family: 'Inria Sans', sans-serif;
+    font-size: 24px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-variation-settings: "opsz" auto;
+    font-feature-settings: "kern" on;
+    color: #FFFFFF;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ss-stage-accuracy-badge .label {
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #FFFFFF;
+    margin: 4px 0 0 0;
+    padding: 0;
+  }
+
+  .ss-stage-lock-badge-wrapper {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ss-stage-lock-badge-white-bg {
+    top: -14px;
+    right: -14px;
+    position: absolute;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    z-index: 1;
+  }
+
+  .ss-stage-lock-badge {
+    top: -14px;
+    right: -14px;
+    position: relative;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+  }
+
+  .ss-stage-card.locked .ss-stage-lock-badge {
+    background: #D1D1D1;
+  }
+
+  .ss-stage-card.level-1:not(.locked) .ss-stage-lock-badge {
+    background: #D1D1D1;
+  }
+
+  .ss-stage-card.level-2:not(.locked) .ss-stage-lock-badge {
+    background: #00bfff;
+  }
+
+  .ss-stage-card.level-3:not(.locked) .ss-stage-lock-badge {
+    background: #00ff9a;
+  }
+
+  .ss-stage-lock-badge img {
+    width: 12px;
+    height: 12px;
+    object-fit: contain;
+  }
+
+  .ss-stage-title-overlay {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    width: 100%;
+    padding: 0 8px;
+  }
+
+  .ss-stage-title-text {
+    margin: 0 0 2px 0;
+    font-size: 28px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 6px 14px;
+    border-radius: 8px;
+    background: #FFFFFF;
+    display: inline-block;
+  }
+
+  .ss-stage-card.level-1 .ss-stage-title-text {
+
+    color: #7E22CE;
+  }
+
+  .ss-stage-card.level-2 .ss-stage-title-text {
+    color: #3662EC;
+  }
+
+  .ss-stage-card.level-3 .ss-stage-title-text {
+    color: #00B578;
+  }
+
+  .ss-stage-title-overlay .subtitle {
+    font-size: 12px;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: Inter;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+  }
+
+  .ss-stage-card.level-1 .ss-stage-title-overlay .subtitle {
+    color: #7E22CE;
+  }
+
+  .ss-stage-card.level-2 .ss-stage-title-overlay .subtitle {
+    color: #3662EC;
+  }
+
+  .ss-stage-card.level-3 .ss-stage-title-overlay .subtitle {
+    color: #00B578;
+  }
+
+  .ss-stage-arrow {
+    width: auto;
+    height: 40px;
+    object-fit: contain;
+    margin-top: 48px;
+    flex-shrink: 0;
+  }
+
+  .ss-stage-progress {
+    width: 100%;
+    max-width: 179px;
+    height: 8px;
+    border-radius: 999px;
+    background: #e5e7eb;
+    overflow: hidden;
+    /* margin-bottom: 12px; */
+  }
+
+  .ss-stage-progress .fill {
+    height: 100%;
+    background: #7c3aed;
+    transition: width 0.4s ease;
+  }
+
+  .ss-stage-card.level-2 .ss-stage-progress .fill {
+    background: #2563eb;
+  }
+
+  .ss-stage-card.level-3 .ss-stage-progress .fill {
+    background: #059669;
+  }
+
+  .ss-stage-footer {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+  }
+
+  .ss-stage-footer-content {
+    width: 179px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ss-stage-unlock-tip {
+    font-family: Inter;
+    font-size: 16px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #4B5563;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ss-stage-btn {
+    width: 100%;
+    height: 34px;
+    border-radius: 8px;
+    border: none;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .ss-stage-btn.primary {
+    background: linear-gradient(135deg, #7c3aed 0%, #9333ea 100%);
+    color: #fff;
+  }
+
+  .ss-stage-card.level-2 .ss-stage-btn.primary {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  }
+
+  .ss-stage-card.level-3 .ss-stage-btn.primary {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  }
+
+  .ss-stage-btn.primary:disabled,
+  .ss-stage-btn.ghost:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .ss-stage-btn.ghost {
+    background: rgba(124, 58, 237, 0.08);
+    color: #6b21a8;
+  }
+
+  .ss-stage-card.level-2 .ss-stage-btn.ghost {
+    background: rgba(37, 99, 235, 0.12);
+    color: #1d4ed8;
+  }
+
+  .ss-stage-card.level-3 .ss-stage-btn.ghost {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+  }
+
+  .ss-homework-item:hover {
+    border-color: rgba(124, 58, 237, 0.3);
+  }
+
+  .ss-homework-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 8px;
+  }
+
+  .ss-homework-top .title {
+    margin: 0;
+    font-size: 14px;
+    color: #111827;
+  }
+
+  .badge {
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+
+  .badge.done {
+    background: #dcfce7;
+    color: #16a34a;
+  }
+
+  .badge.todo {
+    background: #fffbeb;
+    color: #d97706;
+  }
+
+  .badge.grading {
+    background: rgba(255, 193, 7, 0.1);
+    color: #FFC107;
+  }
+
+  .ss-homework-item .meta {
+    color: #6b7280;
+    font-size: 12px;
+    margin: 0 0 6px 0;
+  }
+
+  .ss-homework-item .desc {
+    color: #4b5563;
+    font-size: 12px;
+    margin: 0 0 8px 0;
+  }
+
+  .ss-homework-bottom {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    margin-top: auto;
+  }
+
+  .ss-fab {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #7C3AED;
+    color: #fff;
+    border: none;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+  }
+
+  /* 错题集卡片瀑布流样式 */
+  .ss-wrong-grid {
+    position: relative;
+    padding: 0;
+  }
+
+  .ss-wrong-card {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 16px;
+    transition: all 0.3s ease;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    position: absolute;
+    width: calc(30% - 11px);
+    margin-bottom: 16px;
+  }
+
+  .ss-wrong-card:hover {
+    border-color: rgba(124, 58, 237, 0.3);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    transform: translateY(-2px);
+  }
+
+  /* 卡片头部 */
+  .ss-wrong-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    /* margin-bottom: 12px; */
+    padding-bottom: 8px;
+    /* border-bottom: 1px solid #f3f4f6; */
+  }
+
+  .ss-wrong-card-type {
+    background: #e6f4ff;
+    color: #1890ff;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .ss-wrong-card-date {
+    color: #6b7280;
+    font-size: 11px;
+  }
+
+  /* 题目内容 */
+  .ss-wrong-card-question {
+    position: relative;
+    /* margin-bottom: 12px; */
+    flex: 1;
+    min-height: 60px;
+    padding-right: 50px;
+  }
+
+  .ss-wrong-card-question-text {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #333;
+    font-weight: 500;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    transition: all 0.3s;
+  }
+
+  .ss-wrong-card-question-text.expanded {
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .ss-wrong-card-expand {
+    position: absolute;
+    top: 0;
+    right: 0;
+    font-size: 11px;
+    color: #1890ff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    background-color: #f0f8ff;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid #e6f4ff;
+    white-space: nowrap;
+  }
+
+  .ss-wrong-card-expand:hover {
+    background-color: #e6f7ff;
+  }
+
+  .ss-dropdown-arrow {
+    display: inline-block;
+    margin-left: 3px;
+    border-left: 3px solid transparent;
+    border-right: 3px solid transparent;
+    border-top: 3px solid #1890ff;
+    transition: transform 0.3s;
+  }
+
+  .ss-dropdown-arrow.is-reverse {
+    transform: rotate(180deg);
+  }
+
+  /* 答案对比 */
+  .ss-wrong-card-answers {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .ss-wrong-card-answer-item {
+    padding: 8px;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+
+  .ss-wrong-card-answer-item.wrong {
+    background: #FFF2F0;
+    border: 1px solid #FFCCC7;
+  }
+
+  .ss-wrong-card-answer-item.correct {
+    background: #F6FFED;
+    border: 1px solid #B7EB8F;
+  }
+
+  .ss-wrong-card-answer-label {
+    font-size: 11px;
+    margin-bottom: 4px;
+    font-weight: 500;
+  }
+
+  .ss-wrong-card-answer-item.wrong .ss-wrong-card-answer-label {
+    color: #FF4D4F;
+  }
+
+  .ss-wrong-card-answer-item.correct .ss-wrong-card-answer-label {
+    color: #52C41A;
+  }
+
+  .ss-wrong-card-answer-value {
+    font-size: 12px;
+    color: #666;
+    word-break: break-all;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* 选项列表 */
+  .ss-wrong-card-option-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ss-wrong-card-option-item {
+    padding: 10px 12px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #606266;
+    transition: all 0.3s;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background-color: #fff;
+  }
+
+  .ss-option-content {
+    flex: 1;
+    line-height: 1.5;
+  }
+
+  .ss-option-label {
+    margin-left: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .ss-icon-success,
+  .ss-icon-error {
+    font-size: 14px;
+    font-weight: bold;
+    font-style: normal;
+  }
+
+  .ss-option-label-correct {
+    color: #67c23a;
+  }
+
+  .ss-option-label-wrong {
+    color: #f56c6c;
+  }
+
+  .ss-option-label-answer {
+    color: #e6a23c;
+  }
+
+  .ss-option-selected {
+    border-color: #f56c6c;
+    background-color: #fef0f0;
+  }
+
+  .ss-option-correct {
+    border-color: #e6a23c;
+    background-color: #fdf6ec;
+  }
+
+  .ss-option-student-correct {
+    border-color: #67c23a;
+    background-color: #f0f9eb;
+  }
+
+  /* 解析 */
+  .ss-wrong-card-analysis {
+    /* margin-top: 8px;
+    border-top: 1px solid #f3f4f6; */
+    padding-top: 8px;
+  }
+
+  .ss-wrong-card-analysis-header {
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+    color: #666;
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+
+  .ss-wrong-card-analysis-content {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #666;
+    word-break: break-all;
+  }
+
+  /* 底部章节 */
+  /* .ss-wrong-card-footer {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid #f3f4f6;
+  } */
+
+  .ss-wrong-card-chapter {
+    font-size: 11px;
+    color: #1E88E5;
+    background: #EFF6FF;
+    padding: 4px 8px;
+    border-radius: 12px;
+    display: inline-block;
+  }
+
+  /* 底部按钮区域 */
+  .ss-wrong-card-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+    /* padding-top: 12px; */
+    /* border-top: 1px solid #f3f4f6; */
+  }
+
+  .ss-wrong-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    font-size: 12px;
+    color: #fff;
+    transition: all 0.2s ease;
+    opacity: 1;
+  }
+
+  .ss-wrong-btn:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+  }
+
+  .ss-wrong-btn:active {
+    transform: translateY(0);
+  }
+
+  .ss-wrong-btn-retry {
+    /* width: 47.76%; */
+    padding: 12px;
+    background: #16A34A;
+  }
+
+  .ss-wrong-btn-analysis {
+    /* width: 48.26%; */
+    background: #2563EB;
+    padding: 12px;
+  }
+
+  .ss-wrong-btn-icon {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+  }
+
+  /* 响应式 */
+  @media (max-width: 1200px) {
+    .ss-wrong-card {
+      width: calc(50% - 8px);
+    }
+  }
+
+  @media (max-width: 768px) {
+    .ss-grid-2 {
+      grid-template-columns: 1fr;
+    }
+
+    .ss-card-video {
+      width: 100%;
+    }
+
+    .ss-grid-4 {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .ss-homework-list {
+      grid-template-columns: 1fr;
+    }
+
+    .ss-stage-container {
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .ss-stage-arrow {
+      transform: rotate(90deg);
+      margin: 8px 0;
+    }
+
+    .ss-wrong-card {
+      width: 100%;
+      position: relative !important;
+    }
+
+    .ss-wrong-grid {
+      position: relative;
+    }
+  }
+
+  @media (min-width: 769px) and (max-width: 1200px) {
+    .ss-homework-list {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .ss-stage-container {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  }
+
+  .ss-header-icon img {
+    width: 50%;
+    height: 50%;
+    object-fit: contain;
+  }
+
+  /* 视频卡片头部样式 */
+  .ss-card-head-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ss-stage-list-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid #c7d2fe;
+    background: #eef2ff;
+    color: #4f46e5;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .ss-stage-list-btn:hover {
+    background: #e0e7ff;
+  }
+
+  .ss-stage-list-btn i {
+    font-size: 14px;
+  }
+
+  /* 视频选择器样式 */
+  .ss-video-selector {
+    position: relative;
+  }
+
+  .ss-video-menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    color: #6b7280;
+  }
+
+  .ss-video-menu-btn:hover,
+  .ss-video-menu-btn.active {
+    border-color: #7c3aed;
+    color: #7c3aed;
+    background: #f3f4f6;
+  }
+
+  .ss-video-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 4px;
+    min-width: 280px;
+    max-height: 300px;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    overflow: hidden;
+  }
+
+  .ss-video-menu-header {
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #1f2937;
+    border-bottom: 1px solid #e5e7eb;
+    background: #f9fafb;
+  }
+
+  .ss-video-menu-list {
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  .ss-video-menu-item {
+    padding: 12px 16px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    border-bottom: 1px solid #f3f4f6;
+  }
+
+  .ss-video-menu-item:last-child {
+    border-bottom: none;
+  }
+
+  .ss-video-menu-item:hover {
+    background: #f9fafb;
+  }
+
+  .ss-video-menu-item.active {
+    background: #ede9fe;
+    border-left: 3px solid #7c3aed;
+  }
+
+  .ss-video-menu-item.completed {
+    background: #f0f9ff;
+  }
+
+  .ss-video-menu-item-content {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ss-video-menu-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    color: #6b7280;
+  }
+
+  .ss-video-menu-item.active .ss-video-menu-icon {
+    color: #7c3aed;
+  }
+
+  .ss-video-menu-item.completed .ss-video-menu-icon {
+    color: #16a34a;
+  }
+
+  .ss-video-menu-info {
+    flex: 1;
+  }
+
+  .ss-video-menu-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: #1f2937;
+    margin-bottom: 2px;
+    line-height: 1.4;
+  }
+
+  .ss-video-menu-progress {
+    font-size: 11px;
+    color: #6b7280;
+  }
+
+  /* 视频播放器样式 */
+  .ss-video-player {
+    position: relative;
+  }
+
+  .ss-video-cover {
+    position: relative;
+    width: 100%;
+    height: 200px;
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+    background: #000;
+  }
+
+  .ss-video-cover-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .ss-video-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+  }
+
+  .ss-video-cover:hover .ss-video-overlay {
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  .ss-btn-play-large {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.9);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    margin-bottom: 12px;
+  }
+
+  .ss-btn-play-large:hover {
+    background: #fff;
+    transform: scale(1.1);
+  }
+
+  .ss-play-icon-large {
+    width: 24px;
+    height: 24px;
+    margin-left: 3px;
+  }
+
+  .ss-video-title {
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    max-width: 80%;
+    line-height: 1.4;
+  }
+
+  .ss-video-container {
+    width: 100%;
+    height: 200px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #000;
+  }
+
+  .ss-video-element {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .ss-video-info-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0 0 0;
+    gap: 12px;
+  }
+
+  .ss-video-current-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .ss-video-current-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #1f2937;
+    line-height: 1.4;
+  }
+
+  .ss-video-current-status .status {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+  }
+
+  .ss-video-current-status .status.completed {
+    background: #dcfce7;
+    color: #16a34a;
+  }
+
+  .ss-video-current-status .status.progress {
+    background: #dbeafe;
+    color: #2563eb;
+  }
+
+  .ss-video-current-status .status.pending {
+    background: #fef3c7;
+    color: #d97706;
+  }
+
+  .ss-video-stats {
+    font-size: 12px;
+    color: #6b7280;
+  }
+
+  .ss-list-item.completed {
+    background-color: rgba(103, 194, 58, 0.05);
+  }
+
+  .ss-list-item.completed .ss-list-item-box {
+    border-left: 3px solid #67c23a;
+  }
+
+  .ss-file-status-icon {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 24px;
+    height: 24px;
+    background-color: #67c23a;
+    color: white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+
+  .ss-file-icon-container {
+    position: relative;
+  }
+
+  .ss-file-status {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .ss-file-status.completed {
+    background-color: rgba(103, 194, 58, 0.1);
+    color: #67c23a;
+  }
+
+  .ss-file-status.pending {
+    background-color: rgba(144, 147, 153, 0.1);
+    color: #909399;
+  }
+
+  .pagination-controls {
+    display: inline-block;
+    margin-right: 10px;
+  }
+
+  .pagination-btn {
+    width: 28px;
+    height: 28px;
+    border: 1px solid #dcdfe6;
+    background: #fff;
+    cursor: pointer;
+    margin-left: 5px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s;
+  }
+
+  .pagination-btn:hover:not(:disabled) {
+    border-color: #409eff;
+    color: #409eff;
+  }
+
+  .pagination-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  .pagination-btn i {
+    font-size: 14px;
+  }
+
+  /* 错题集分页样式 */
+  .ss-wrong-pagination {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    align-items: center;
+    margin-top: 20px;
+    padding: 20px 0;
+  }
+
+  .ss-page-btn {
+    height: 32px;
+    min-width: 32px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background-color: #fff;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0 8px;
+    transition: all 0.3s;
+  }
+
+  .ss-page-btn:hover:not(:disabled) {
+    border-color: #667fff;
+    color: #667fff;
+  }
+
+  .ss-page-btn.ss-page-current {
+    background-color: #667fff;
+    color: #fff;
+    border-color: #667fff;
+  }
+
+  .ss-page-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .ss-page-btn.ss-page-ellipsis {
+    border: none;
+    cursor: default;
+  }
+
+  .ss-page-btn.ss-page-prev,
+  .ss-page-btn.ss-page-next {
+    width: auto;
+    padding: 0 12px;
+  }
+
+  /* 错题详情弹窗样式 */
+  .ss-wrong-detail-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+  }
+
+  .ss-modal-content {
+    background-color: #fff;
+    border-radius: 8px;
+    max-width: 800px;
+    width: 100%;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  }
+
+  .ss-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    border-bottom: 1px solid #eee;
+  }
+
+  .ss-modal-header h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+  }
+
+  .ss-modal-close {
+    background: none;
+    border: none;
+    font-size: 28px;
+    color: #999;
+    cursor: pointer;
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: all 0.3s;
+  }
+
+  .ss-modal-close:hover {
+    background-color: #f5f5f5;
+    color: #333;
+  }
+
+  .ss-modal-body {
+    padding: 20px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .ss-detail-section {
+    margin-bottom: 24px;
+  }
+
+  .ss-detail-section:last-child {
+    margin-bottom: 0;
+  }
+
+  .ss-detail-section h4 {
+    margin: 0 0 12px 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #333;
+  }
+
+  .ss-detail-tags {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .ss-detail-tag {
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .ss-detail-tag:first-child {
+    background-color: #DCFCE7;
+    color: #166534;
+  }
+
+  .ss-detail-tag:last-child {
+    background-color: #DBEAFE;
+    color: #1E40AF;
+  }
+
+  .ss-detail-question p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #333;
+  }
+
+  .ss-detail-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .ss-detail-option-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid #e0e0e0;
+    background-color: #fff;
+  }
+
+  .ss-detail-option-item.ss-option-student-correct {
+    background-color: #f6ffed;
+    border-color: #b7eb8f;
+  }
+
+  .ss-detail-option-item.ss-option-selected {
+    background-color: #fff2f0;
+    border-color: #ffccc7;
+  }
+
+  .ss-detail-option-item.ss-option-correct {
+    background-color: #f6ffed;
+    border-color: #b7eb8f;
+  }
+
+  .ss-detail-answer-group {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .ss-detail-answer-item {
+    padding: 16px;
+    border-radius: 6px;
+  }
+
+  .ss-detail-answer-item.wrong {
+    background-color: #fff2f0;
+    border: 1px solid #ffccc7;
+  }
+
+  .ss-detail-answer-item.correct {
+    background-color: #f6ffed;
+    border: 1px solid #b7eb8f;
+  }
+
+  .ss-detail-answer-item h4 {
+    margin: 0 0 12px 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .ss-detail-answer-item.wrong h4 {
+    color: #ff4d4f;
+  }
+
+  .ss-detail-answer-item.correct h4 {
+    color: #52c41a;
+  }
+
+  .ss-detail-answer-text {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #333;
+    word-break: break-word;
+  }
+
+  .ss-detail-code-block {
+    background-color: #f5f5f5;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    padding: 16px;
+    overflow-x: auto;
+  }
+
+  .ss-detail-code-block pre {
+    margin: 0;
+    padding: 0;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #333;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+
+  .ss-detail-code-block code {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 13px;
+    color: #333;
+  }
+
+  .ss-detail-analysis {
+    padding: 16px;
+    background-color: #f9f9f9;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #666;
+    word-break: break-word;
+  }
+
+  /* 响应式 */
+  @media (max-width: 768px) {
+    .ss-modal-content {
+      max-width: 100%;
+      max-height: 100vh;
+      border-radius: 0;
+    }
+
+    .ss-modal-header,
+    .ss-modal-body {
+      padding: 16px;
+    }
+
+    .ss-detail-answer-group {
+      flex-direction: column;
+    }
+  }
+</style>

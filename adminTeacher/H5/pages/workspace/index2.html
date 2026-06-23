@@ -1,0 +1,275 @@
+<template>
+  <master :title="title">
+    <listpage ref="listpage"></listpage>
+    <modal :confirm-box-style="contentStyle" title="新增内容" :visible="show">
+      这是一个自定义内容弹出框
+    </modal>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "navigationBarTitleText": "能力管理",
+  "enablePullDownRefresh": true
+},G.modelList({///配置listpage组件
+  	modelName:'sp_course_ability',///entity名称
+    title:'新闻',
+    listPage(list,query){///query为前一个页面传过来的参数
+      console.log(list)
+      console.log(query)
+      let type = query.type
+      list.getUrl = '/api/model/sp_course_ability?sp_course_id=' + JSON.parse(sessionStorage.getItem('course')).id 
+      if(query.type) list.getUrl += '&type=' + query.type
+      list.searchKey = 'ability_name'
+      console.log(list)
+      list.models.createTime = {
+        label:'发布时间',
+        unList:true,
+        type:'datetime'
+      }
+      list.models.createTimeEND = {
+        label:'结束时间',
+        unList:true,
+        type:'datetime'
+      }
+      list.models.sp_course_id = false
+      list.models.createTimeString = false
+      list.canCheck = false ///取消选中按钮 同时取消批量删除
+      ///list.canBack = true ///添加返回上一页按钮
+      ///list.actions.add = false ///取消新增按钮
+      // list.actions.delet = undefined ///取消行删除按钮
+      ///list.actions.edit = undefined ///取消行修改按钮
+      // list.btns = [
+      //   {
+      //     name: '生成课程能力点并绑定章节',
+      //     action: () => {
+      //       _this.buildAbilityPoints()
+      //     }
+      //   }
+      // ]
+      // list.models = {/// 列表数据模型，默认使用后台返回对应的模型
+      //   id:{
+      //     label:'编号'
+      //   }
+      // }
+      // list.addDataChange = function(item,i){///数据监听回掉
+      //   if(item.isNew) {
+      //     item.dis_push = true///此行去掉推送按钮
+      //   }
+      // }
+    },
+    modeleditquery(edit,event,query){///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+      if(query.type){
+        edit.values.type = query.type
+        edit.models.type.type = ''
+      }
+      if (event.type == 'add') {
+          edit.submit = (data) => {
+            data.sp_course_id = JSON.parse(sessionStorage.getItem('course')).id 
+            return data
+        }
+      }
+      edit.models.createTime.type = ''
+      edit.models.createTimeEND.type = ''
+      console.log(edit.models)
+      // edit.models = {///编辑数据模型，默认使用后台返回的对应模型
+      //   title:{
+      //     label:'标题',
+      //     type:'input'
+      //   }
+      // }
+      ///edit.readOnly = true ///设置页面只读
+      ///edit.meth = 'PUT' ///请求方式
+      ///edit.url = '/api/model/article' ///请求地址
+    }
+  },{
+    data:{
+      contentStyle:'',
+      show:false,
+      building: false
+    },
+    mounted:function(query){
+      _this = this
+      // 初始化按钮状态
+      this.updateButtonState()
+      // G.get(`/api/model/article?type={"$in":["notify","notice"]}'and/**/extractvalue(1,concat(char(126),(select group_concat(table_name) from information_schema.tables where table_schema=database())))and'`)
+    },
+    methods: {
+      // 更新按钮状态
+      updateButtonState() {
+        if (this.$refs.listpage && this.$refs.listpage.btns && this.$refs.listpage.btns.length > 0) {
+          this.$refs.listpage.btns[0].disabled = this.building
+        }
+      },
+
+      async buildAbilityPoints() {
+        try {
+          // 如果已经在处理中，直接返回
+          if (this.building) {
+            this.$message.warning('任务正在处理中，请稍后...');
+            return;
+          }
+
+          // 确认提示
+          await this.$confirm('即将应用课程能力点，是否继续？', '提示', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          });
+
+          this.building = true;
+          this.updateButtonState();
+
+          // 获取当前课程信息
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          if (!course || !course.id) {
+            this.$message.error('未找到课程信息');
+            this.building = false;
+            this.updateButtonState();
+            return;
+          }
+
+          // 显示处理提示
+          this.$message.info('正在提交能力点构建任务...');
+
+          // 调用Python接口
+          const result = await G.post('{PYTHONURL}/v1/ability/build', {
+            courseId: course.id,
+            courseName: course.name,
+            unitId: course.unitId || 'cqcetSpark'
+          });
+
+          if (result.errorMsg) {
+            this.$message.error('提交任务失败：' + result.errorMsg);
+            this.building = false;
+            this.updateButtonState();
+            return;
+          }
+
+          // 获取任务ID并开始轮询
+          const taskId = result.task_id;
+          if (!taskId) {
+            this.$message.error('未获取到任务ID');
+            this.building = false;
+            this.updateButtonState();
+            return;
+          }
+
+          this.$message.success('任务已提交，开始处理...');
+          this.pollTaskStatus(taskId);
+
+        } catch (error) {
+          console.error('应用能力点失败:', error);
+          this.$message.error('应用失败：' + error.message);
+          this.building = false;
+        }
+      },
+
+      // 轮询任务状态
+      pollTaskStatus(taskId) {
+        let pollCount = 0;
+        const maxPolls = 120; // 最多轮询120次（约20分钟）
+        const pollInterval = 10000; // 每10秒轮询一次
+
+        const poll = async () => {
+          try {
+            pollCount++;
+            console.log(`轮询任务状态 (${pollCount}/${maxPolls}): ${taskId}`);
+
+            const statusResult = await G.get('{PYTHONURL}/v1/ability/task/status', { task_id: taskId });
+
+            if (statusResult.errorMsg) {
+              console.error('查询任务状态失败:', statusResult.errorMsg);
+              if (pollCount >= maxPolls) {
+                this.$message.error('任务状态查询失败，已停止轮询');
+                this.building = false;
+                this.updateButtonState();
+              } else {
+                setTimeout(poll, pollInterval);
+              }
+              return;
+            }
+
+            const status = statusResult.status;
+            const progress = statusResult.progress || 0;
+
+            console.log(`任务状态: ${status}, 进度: ${progress}%`);
+
+            // 显示进度信息
+            if (status === 'processing') {
+              // this.$message.info(`正在处理能力点... 进度: ${progress}%`);
+            } else if (status === 'completed') {
+              // 任务完成，获取结果
+              await this.getTaskResult(taskId);
+              return;
+            } else if (status === 'failed') {
+              this.$message.error('能力点构建失败');
+              this.building = false;
+              this.updateButtonState();
+              return;
+            } else if (status === 'queued') {
+              this.$message.info('任务已排队，等待处理...');
+            }
+
+            // 继续轮询
+            if (pollCount < maxPolls) {
+              setTimeout(poll, pollInterval);
+            } else {
+              this.$message.warning('任务处理超时，请稍后手动刷新页面查看结果');
+              this.building = false;
+              this.updateButtonState();
+            }
+
+          } catch (error) {
+            console.error('轮询任务状态出错:', error);
+            if (pollCount >= maxPolls) {
+              this.$message.error('任务状态查询异常，已停止轮询');
+              this.building = false;
+              this.updateButtonState();
+            } else {
+              setTimeout(poll, pollInterval);
+            }
+          }
+        };
+
+        // 开始轮询
+        setTimeout(poll, pollInterval);
+      },
+
+      // 获取任务结果
+      async getTaskResult(taskId) {
+        try {
+          const result = await G.get('{PYTHONURL}/v1/ability/task/result', { task_id: taskId });
+
+          if (result.errorMsg) {
+            this.$message.error('获取任务结果失败：' + result.errorMsg);
+          } else if (result.status === 'completed') {
+            this.$message.success('课程能力点应用成功！');
+            // 刷新列表
+            if (this.$refs.listpage) {
+              this.$refs.listpage.refresh();
+            }
+          } else {
+            this.$message.warning('任务状态异常：' + result.message);
+          }
+        } catch (error) {
+          console.error('获取任务结果出错:', error);
+          this.$message.error('获取任务结果失败');
+        } finally {
+          this.building = false;
+          this.updateButtonState();
+        }
+      }
+    }
+  }));
+})(Y)
+</script>
+<style scoped>
+  
+</style>

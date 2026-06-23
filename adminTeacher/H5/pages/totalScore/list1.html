@@ -1,0 +1,947 @@
+<template>
+  <master :active-path="'/pages/totalScore/list1'">
+    <!-- <listpage ref="listpage"></listpage> -->
+    <div class="content">
+      <div class="content-box">
+        <div class="box-container">
+          <!-- 第一个框 -->
+          <div class="box box-1">
+            <div class="course-title">
+              <div class="course-name">
+                {{item.course_name}}
+              </div>
+              <div class="course-data">
+                 任课老师：{{item.teacher_name}} | 开课学期：{{item.introduce}}
+              </div>
+            </div>
+
+            <div class="course-title-button">
+              <el-button type="primary" size="mini" icon="el-icon-download"
+                @click="createGradeAnalysis">生成课程试卷分析表</el-button>
+
+              <el-button type="primary" size="mini" icon="el-icon-download"
+                @click="createGradeRegistration">生成成绩登记表</el-button>
+
+              <el-button type="primary" size="mini" icon="el-icon-download" @click="exportExcel">导出期末成绩</el-button>
+            </div>
+          </div>
+          <!-- 第二个框 -->
+          <div class="box box-2">
+            <div class="score-title">
+              <div class="score-title-item">
+                成绩组成
+              </div>
+              <div class="score-title-button">
+                <el-button type="text" icon="el-icon-edit" @click="toggleTheme">编辑</el-button>
+              </div>
+            </div>
+            <div class="score-data">
+              <!-- 动态生成两行三列的盒子 -->
+              <div class="total-score-row" v-for="(row, rowIndex) in rows" :key="rowIndex">
+                <div class="score-box" v-for="(box, boxIndex) in row" :key="boxIndex">
+                  <!-- 动态生成盒子内容 -->
+                  <div class="box-content">
+                    <div class="total-box-title">
+                      <div class="title-main">{{ box.title.main }}</div>
+                      <div class="title-sub">{{ box.title.sub }}</div>
+                    </div>
+                    <div class="box-value">{{ box.value }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="box box-3">
+            <div class="header-container">
+              <h2>学生成绩表</h2>
+              <div class="statistics-container">
+                <div class="statistic-item">
+                  <span>卷面分不及格率：</span>
+                  <span id="finalExamFailRate">{{ failRate }}%</span>
+                </div>
+                <div class="statistic-item">
+                  <span>总分不及格率：</span>
+                  <span id="totalScoreFailRate">{{ totalScoreFailRate }}%</span>
+                </div>
+              </div>
+            </div>
+
+            <el-table :data="scores" row-key="id" @row-dblclick="dbclick" :row-style="{ height: '40px' }"
+              style="width: 100%" border>
+              <!-- 学号 -->
+              <el-table-column prop="spStudentsId" label="学号">
+                <template slot-scope="{ row, $index }">
+                  <div
+                    v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'spStudentsId'">
+                    <el-input v-model="row.spStudentsId" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.spStudentsId }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 姓名 -->
+              <el-table-column prop="spStudentsName" label="姓名">
+                <template slot-scope="{ row, $index }">
+                  <div
+                    v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'spStudentsName'">
+                    <el-input v-model="row.spStudentsName" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.spStudentsName }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 视频分数 -->
+              <el-table-column prop="videoScore" label="视频分数">
+                <template slot-scope="{ row, $index }">
+                  <div v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'videoScore'">
+                    <el-input v-model="row.videoScore" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.videoScore }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 其他列类似 -->
+              <!-- 作业分数 -->
+              <el-table-column prop="practiceScore" label="作业分数">
+                <template slot-scope="{ row, $index }">
+                  <div
+                    v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'practiceScore'">
+                    <el-input v-model="row.practiceScore" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.practiceScore }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 课堂分数 -->
+              <el-table-column prop="classroomScore" label="课堂分数">
+                <template slot-scope="{ row, $index }">
+                  <div
+                    v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'classroomScore'">
+                    <el-input v-model="row.classroomScore" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.classroomScore }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 期末考试分数 -->
+              <el-table-column prop="finalExamScore" label="期末考试分数">
+                <template slot-scope="{ row, $index }">
+                  <div
+                    v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'finalExamScore'">
+                    <el-input v-model="row.finalExamScore" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.finalExamScore }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 报告分数 -->
+              <el-table-column prop="reportScore" label="报告分数">
+                <template slot-scope="{ row, $index }">
+                  <div v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'reportScore'">
+                    <el-input v-model="row.reportScore" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.reportScore }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 考勤分数 -->
+              <el-table-column prop="attendanceScore" label="考勤分数">
+                <template slot-scope="{ row, $index }">
+                  <div
+                    v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'attendanceScore'">
+                    <el-input v-model="row.attendanceScore" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.attendanceScore }}
+                  </div>
+                </template>
+              </el-table-column>
+
+              <!-- 总分 -->
+              <el-table-column prop="totalScore" label="总分">
+                <template slot-scope="{ row, $index }">
+                  <div v-if="editingCell && editingCell.rowIndex === $index && editingCell.columnKey === 'totalScore'">
+                    <el-input v-model="row.totalScore" @blur="saveEdit(row)" />
+                  </div>
+                  <div v-else>
+                    {{ row.totalScore }}
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination @size-change="handleSizeChange" @current-change="handleCurrentChange"
+              :current-page="currentPage" :page-sizes="[10, 20, 50]" :page-size="pageSize"
+              layout="total, sizes, prev, pager, next" :total="total" style="margin-top: 15px;" />
+          </div>
+          <!-- 第四个框 -->
+          <div class="box box-4">
+            <div class="header-container">
+              <h2>综合分析</h2>
+            </div>
+            <!-- <h2>Box 4</h2>
+            <p>This is the content for the fourth box. Customize it as needed.</p> -->
+            <!-- ECharts 容器 -->
+            <div ref="chart" style="width: 100%; height: 400px;"></div>
+            <!-- 成绩分析文本描述 -->
+            <div id="score-analysis" style="margin-top: 20px;">
+              <h3>成绩分析</h3>
+              <p style="margin-bottom: 20px;">全班共{{ totalStudents }}名学生，成绩分布情况如下：</p>
+              <ul>
+                <li v-for="item in scoreData" :key="item.range">
+                  {{ item.range }}分：{{ item.count }}人，占比{{ item.percentage }}%，
+                  • <span v-if="item.range === '90-100'">成绩优秀，掌握程度全面</span>
+                  • <span v-else-if="item.range === '80-89'">成绩良好，基本要点掌握扎实</span>
+                  • <span v-else-if="item.range === '70-79'">成绩中等，存在部分知识点理解不够深入</span>
+                  • <span v-else-if="item.range === '60-69'">成绩及格，需要加强基础知识的巩固</span>
+                  • <span v-else-if="item.range === '0-59'">成绩不及格，需要重点关注和辅导</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master"///母版组件
+      },
+      "enablePullDownRefresh": true
+    }, {
+      data: {
+        contentStyle: '',
+        show: false,
+        item: {
+          course_name: '',
+          classGrade: '',
+          className: '',
+          teacher_name: '',
+          introduce: '',
+        },
+        rows: [],
+        // 动态生成两行三列的盒子数据
+        // rows: [
+        //   [
+        //     { title: { main: "视频", sub: "课程视频学习完成度" }, value: "9%" },
+        //     { title: { main: "作业", sub: "课后作业完成情况" }, value: "12%" },
+        //     { title: { main: "课堂", sub: "课堂互动与表现" }, value: "6%" },
+        //   ],
+        //   [
+        //     { title: { main: "期末考试", sub: "理论知识考核" }, value: "40%" },
+        //     { title: { main: "实训报告", sub: "实验操作与报告" }, value: "30%" },
+        //     { title: { main: "考勤", sub: "课堂出勤率" }, value: "3%" },
+        //   ],
+        // ],
+        searchQuery: "", // 搜索框输入的值
+        sortBy: "", // 当前排序方式
+        scores: [], // 表格数据
+        currentPage: 1, // 当前页码
+        pageSize: 10, // 每页条数
+        total: 0, // 总条数
+        editingCell: null, // 当前编辑的单元格 { rowIndex, columnKey }
+        fieldNameMap: {
+          practiceScore: "作业分数",
+          attendanceScore: "考勤分数",
+          finalExamScore: "期末考试分数",
+          classroomScore: "课堂分数",
+          videoScore: "视频分数",
+          reportScore: "报告分数",
+        },
+        chartData: {
+          xAxisData: [], // X 轴数据（成绩区间）
+          seriesData: [] // Y 轴数据（人数）
+        },
+        scoreData: [], // 成绩分析数据
+        totalStudents: 0, // 总学生人数
+        failRate: 0, // 卷面分不及格率
+        totalScoreFailRate: 0, // 总分不及格率
+        courseId: sessionStorage.getItem('courseId')
+      },
+      computed: {
+
+      },
+      methods: {
+        // 初始化 ECharts 图表
+        initChart() {
+          const chartDom = this.$refs.chart;
+          const myChart = echarts.init(chartDom);
+
+          const option = {
+            title: {
+              text: '学生成绩分布', // 图表标题
+              left: 'center'
+            },
+            tooltip: {
+              trigger: 'axis',
+              axisPointer: {
+                type: 'shadow'
+              }
+            },
+            xAxis: {
+              type: 'category',
+              data: this.chartData.xAxisData, // 动态绑定 X 轴数据
+              name: '成绩区间', // X 轴名称
+              // axisLabel: {
+              //   rotate: 45 // 如果标签过长，可以旋转 45 度
+              // }
+            },
+            yAxis: {
+              type: 'value',
+              name: '人数', // Y 轴名称
+              minInterval: 1 // Y 轴最小间隔为 1
+            },
+            series: [
+              {
+                name: '人数',
+                type: 'bar', // 柱状图
+                data: this.chartData.seriesData, // 动态绑定 Y 轴数据
+                barWidth: '30%', // 设置柱子宽度为容器宽度的 30%
+                itemStyle: {
+                  color: '#3176fe' // 柱状图颜色
+                }
+              }
+            ]
+          };
+
+          // 设置配置项并渲染图表
+          myChart.setOption(option);
+
+          // 窗口大小变化时，调整图表大小
+          window.addEventListener('resize', () => {
+            myChart.resize();
+          });
+        },
+        async fetchScoreDistribution() {
+          try {
+            // 调用后端接口，获取课程列表
+            const response = await G.get('{JAVAURL}/sp-students-scores/score-distribution', { courseId: sessionStorage.getItem('courseId') }, null, { errNotify: false });
+
+            const data = response.data; // 解析响应数据
+            console.log('scoreDistribution:', data);
+            // 过滤掉分数为0的数据
+            // const filteredData = data.filter(item => item.score_range !== '未知');
+
+            // 处理数据，绑定到 chartData
+            this.chartData.xAxisData = data.map(item => item.score_range); // X 轴数据
+            this.chartData.seriesData = data.map(item => item.count); // Y 轴数据
+            console.log('chartData:', this.chartData);
+
+            // 计算总学生人数
+            const totalStudents = data.reduce((sum, item) => sum + Number(item.count), 0);
+            console.log('totalStudents:', totalStudents);
+
+            // 处理数据，生成分析用的 scoreData
+            this.totalStudents = totalStudents; // 保存总人数
+            this.scoreData = data.map(item => ({
+              range: item.score_range,
+              count: Number(item.count), // 确保 count 是数字
+              percentage: totalStudents > 0 ? ((Number(item.count) / totalStudents) * 100).toFixed(2) : "0.00" // 百分比保留两位小数
+            }));
+            // 计算总分不及格率
+            const totalScoreFailCount = data.find(item => item.score_range === '0-59')?.count || 0;
+            console.log('totalScoreFailCount:', totalScoreFailCount);
+
+            this.totalScoreFailRate = ((totalScoreFailCount / totalStudents) * 100).toFixed(2); // 计算不及格率
+            console.log('totalScoreFailRate:', this.totalScoreFailRate);
+            // 重新渲染图表
+            this.initChart();
+          } catch (error) {
+            console.error('获取成绩分布数据失败:', error);
+          }
+        },
+        // 双击事件
+        dbclick(row, column, event) {
+          this.editingCell = {
+            rowIndex: this.scores.indexOf(row), // 行索引
+            columnKey: column.property, // 列属性
+          };
+        },
+        // 保存编辑内容
+        saveEdit(row) {
+          const { columnKey } = this.editingCell;
+
+          // 校验逻辑
+          if (columnKey.endsWith("Score")) {
+            const percentageKey = `${columnKey}Percentage`; // 对应的百分比字段
+            const maxValue = row[percentageKey]; // 最大允许值
+
+            if (row[columnKey] > maxValue) {
+              const fieldName = this.fieldNameMap[columnKey] || columnKey; // 获取中文名称
+              this.$message.error(`${fieldName} 不能大于 ${maxValue} 分`);
+              return; // 校验失败，不保存
+            }
+          }
+
+          this.editingCell = null; // 退出编辑模式
+          console.log("保存编辑内容:", row);
+          // 这里可以调用 API 保存修改后的数据
+        },
+        showNotImplementedAlert() {
+          this.$message({
+            message: '功能尚未开发，敬请期待',
+            type: 'info', // 提示类型（可选：success/warning/info/error）
+            duration: 3000, // 显示时长（毫秒）
+          });
+        },
+        // 切换主题
+        toggleTheme() {
+          this.showNotImplementedAlert(); // 提示功能未开发
+        },
+        // 处理搜索
+        handleSearch() {
+          this.currentPage = 1; // 搜索时重置到第一页
+          this.fetchData();
+        },
+        // 清空搜索
+        clearSearch() {
+          this.searchQuery = "";
+          this.fetchData();
+        },
+        // 处理排序
+        handleSortChange() {
+          this.fetchData();
+        },
+        // 每页条数变化
+        handleSizeChange(pageSize) {
+          this.pageSize = pageSize;
+          this.fetchData();
+        },
+        // 当前页码变化
+        handleCurrentChange(currentPage) {
+          this.currentPage = currentPage;
+          this.fetchData();
+        },
+
+        async createGradeRegistration(courseId) {
+          try {
+            console.log('courseId:', sessionStorage.getItem('courseId'));
+
+            // 获取 teacher_name
+            const teacherName = this.item.teacher_name; // 直接从 data 中获取
+            console.log("teacherName", teacherName);
+
+            const courseName = this.item.course_name;
+            const introduce = this.item.introduce;
+
+            // 2. 调用后端接口
+            let JAVAURL = G.Storage.get('JAVAURL')
+            const response = await fetch(
+              `${JAVAURL}/sp-students-scores/export-createGradeRegistration?sp_course_id=${sessionStorage.getItem('courseId')}&teacherName=${teacherName}&courseName=${courseName}&introduce=${introduce}`,
+              {
+                method: 'GET',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+              }
+            );
+
+            // 3. 检查响应状态
+            if (!response.ok) {
+              throw new Error('导出失败，请重试');
+            }
+
+            // 4. 获取二进制数据
+            const blob = await response.blob();
+
+            // 5. 创建下载链接
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+
+            // 6. 从响应头中获取文件名
+            const contentDisposition = response.headers.get('content-disposition');
+            let fileName = '成绩登记表.xlsx'; // 默认文件名
+            if (contentDisposition && contentDisposition.includes('filename*=')) {
+              fileName = decodeURIComponent(
+                contentDisposition
+                  .split('filename*=')[1]
+                  .split("'")[2] // 提取 UTF-8 编码的文件名
+              );
+            }
+            link.setAttribute('download', fileName);
+
+            // 7. 触发下载
+            document.body.appendChild(link);
+            link.click();
+
+            // 8. 清理 URL 对象
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(link);
+          } catch (error) {
+            this.$message.error('导出成绩报告失败，请重试');
+            console.error('导出失败:', error);
+          }
+        },
+        async exportExcel(courseId) {
+          try {
+            console.log('courseId:', sessionStorage.getItem('courseId'));
+
+            // 2. 调用后端接口
+            let JAVAURL = G.Storage.get('JAVAURL')
+            const response = await fetch(
+              `${JAVAURL}/sp-students-scores/export-excel?sp_course_id=${sessionStorage.getItem('courseId')}`,
+              {
+                method: 'GET',
+                headers: {
+                  'Content-Type': 'application/json',
+                },
+              }
+            );
+
+            // 3. 检查响应状态
+            if (!response.ok) {
+              throw new Error('导出失败，请重试');
+            }
+
+            // 4. 获取二进制数据
+            const blob = await response.blob();
+
+            // 5. 创建下载链接
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+
+            // 6. 从响应头中获取文件名
+            const contentDisposition = response.headers.get('content-disposition');
+            let fileName = 'student_scores.xlsx'; // 默认文件名
+            if (contentDisposition && contentDisposition.includes('filename*=')) {
+              fileName = decodeURIComponent(
+                contentDisposition
+                  .split('filename*=')[1]
+                  .split("'")[2] // 提取 UTF-8 编码的文件名
+              );
+            }
+            link.setAttribute('download', fileName);
+
+            // 7. 触发下载
+            document.body.appendChild(link);
+            link.click();
+
+            // 8. 清理 URL 对象
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(link);
+          } catch (error) {
+            this.$message.error('导出成绩报告失败，请重试');
+            console.error('导出失败:', error);
+          }
+        },
+        async createGradeAnalysis(courseId) {
+          console.log("courseId", courseId);
+          this.$message({
+            type: 'success',
+            message: '正在生成成绩分析报告，请耐心等待'
+          });
+          // 获取 teacher_name
+          const teacherName = this.item.teacher_name; // 直接从 data 中获取
+          console.log("teacherName", teacherName);
+
+          const courseName = this.item.course_name;
+          const introduce = this.item.introduce;
+          // 构造请求
+          let JAVAURL = G.Storage.get('JAVAURL')
+          fetch(`${JAVAURL}/sp-course/createGradeAnalysis?courseId=${sessionStorage.getItem('courseId')}&teacherName=${teacherName}&courseName=${courseName}&introduce=${introduce}`,
+            {
+              method: 'GET',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+            })
+            .then(response => {
+              if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+              }
+              return response.blob(); // 获取文件数据
+            })
+            .then(blob => {
+              // 创建 Blob 对象的 URL
+              const url = window.URL.createObjectURL(blob);
+              // 创建一个 <a> 元素用于下载
+              const a = document.createElement('a');
+              a.href = url;
+              // 设置文件名（可以根据后端返回的文件名动态设置）
+              a.download = '试卷分析表.docx'; // 自定义文件名
+              document.body.appendChild(a);
+              // 触发下载
+              a.click();
+              // 移除临时的 <a> 元素
+              document.body.removeChild(a);
+              // 释放 Blob URL
+              window.URL.revokeObjectURL(url);
+              console.log('文件下载成功');
+            })
+            .catch(error => {
+              console.error('发送失败:', error);
+            });
+        },
+        async fetchData() {
+          const baseUrl = '{JAVAURL}/sp-students-scores/list';
+          const requestBody = {
+            pageNum: this.currentPage,
+            pageSize: this.pageSize,
+            courseId: sessionStorage.getItem('courseId'),
+            spStudentsId: this.searchQuery || null // 如果 searchQuery 为空，传递 null
+          };
+
+          try {
+            const res = await G.post(baseUrl, requestBody); // 传递请求体
+            this.scores = res.rows; // 使用 rows 字段
+            this.total = parseInt(res.total); // 使用 total 字段
+
+
+            // 从第一条记录中提取分数占比信息
+            if (this.scores.length > 0) {
+              const firstRecord = this.scores[0];
+              console.log(firstRecord);
+
+              this.rows = [
+                [
+                  { title: { main: "视频", sub: "课程视频学习完成度" }, value: `${firstRecord.videoScorePercentage}%` },
+                  { title: { main: "作业", sub: "课后作业完成情况" }, value: `${firstRecord.practiceScorePercentage}%` },
+                  { title: { main: "课堂", sub: "课堂互动与表现" }, value: `${firstRecord.classroomScorePercentage}%` },
+                ],
+                [
+                  { title: { main: "期末考试", sub: "理论知识考核" }, value: `${firstRecord.finalExamScorePercentage}%` },
+                  { title: { main: "实训报告", sub: "实验操作与报告" }, value: `${firstRecord.reportScorePercentage}%` },
+                  { title: { main: "考勤", sub: "课堂出勤率" }, value: `${firstRecord.attendanceScorePercentage}%` },
+                ],
+              ];
+            }
+          } catch (error) {
+            console.error("获取数据失败:", error);
+          }
+        },
+        // 获取学生成绩数据
+        async fetchScoreData() {
+          const baseUrl = '{JAVAURL}/sp-practice-record/page';
+          const requestBody = {
+            courseId: sessionStorage.getItem('courseId'), // 考试 ID
+            pageNum: 1, // 页码
+            pageSize: 10, // 每页大小（假设不超过 1000 条记录）
+          };
+
+          try {
+            const res = await G.post(baseUrl, requestBody); // 传递请求体
+            this.scores = res.rows; // 使用 rows 字段
+            this.total = parseInt(res.total); // 使用 total 字段
+
+            console.log('fetchScoreData:', res);
+
+
+          } catch (error) {
+            console.error('请求失败:', error);
+          }
+        },
+        // 获取学生成绩数据
+        async fetchScoreData() {
+          const baseUrl = '{JAVAURL}/sp-practice/final-exam-failure-rate';
+          const requestParams = {
+            courseId: sessionStorage.getItem('courseId'), // 考试 ID
+          };
+
+          try {
+            const res = await G.get(baseUrl, requestParams, null, {errNotify:false}); // 传递请求体
+            console.log('fetchScoreData:', res);
+            ;
+
+            if (res.status === "200") {
+              const data = res.data; // 解析响应数据
+              console.log('data:', data)
+              const numericData = Number(data); // 确保 data 是数字
+              const roundedData = parseFloat(numericData.toFixed(2)); // 转换为数字并保留两位小数
+              console.log(roundedData); // 输出结果
+
+              this.failRate = roundedData; // 保存不及格率
+              // 将不及格率显示在页面上
+              // const failRateElement = document.getElementById('finalExamFailRate');
+            } else {
+              console.error('获取数据失败:', data.message);
+            }
+          } catch (error) {
+            console.error('请求失败:', error);
+          }
+        }
+
+      },
+      mounted: function (query) {
+        // _this = this
+        // this.fetchScoreData('1325854307211280384'); // 假设考试 ID 为 1313921323726012416
+        this.fetchScoreData();
+        this.fetchData(); // 初始化时加载数据
+        this.fetchScoreDistribution(); // 初始化时加载成绩分布数据
+        // this.getScoreDistribution(this.courseId); // 获取课程数据
+        // G.get(`/api/model/article?type={"$in":["notify","notice"]}'and/**/extractvalue(1,concat(char(126),(select group_concat(table_name) from information_schema.tables where table_schema=database())))and'`)
+        console.log('Storage values:', {
+          courseName: sessionStorage.getItem('courseName'),
+          classGrade: G.Storage.get('classGrade'),
+          className: G.Storage.get('className'),
+          userInfo: G.Storage.get('userInfo'),
+          courseIntroduce: sessionStorage.getItem('courseIntroduce')
+        });
+
+        const item = {
+          course_name: sessionStorage.getItem('courseName') || '未设置课程名称',
+          classGrade: sessionStorage.getItem('classGrade') || '未设置班级年级',
+          className: sessionStorage.getItem('className') || '未设置班级名称',
+          // classGrade: G.Storage.get('classGrade', {type: 2}) || '', // 使用持久化存储
+          // className: G.Storage.get('className', {type: 2}) || '', // 使用持久化存储
+          teacher_name: (G.Storage.get('userInfo')?.teacher?.name) || '未设置教师姓名',
+          introduce: sessionStorage.getItem('courseIntroduce') || '未设置课程介绍',
+        };
+        console.log('Initialized item:', item);
+        this.item = item; // 确保赋值给组件数据
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  .content {
+    background-color: #f0f2f5;
+    margin-top: 65px;
+  }
+
+  .box-container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    /* 框之间的间距 */
+    padding: 20px;
+    /* 容器内边距 */
+  }
+
+  .box {
+    width: 97%;
+    /* 宽度占满 */
+    height: auto;
+    /* 固定高度 */
+    border-radius: 15px;
+    /* 圆角 */
+    padding: 20px;
+    /* 内边距 */
+    /* box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);  */
+    /* 阴影 */
+
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+  }
+
+  .course-name {
+    text-align: left;
+    font-size: 22px;
+    /* 更改字体大小，根据需要调整 */
+    font-weight: bold;
+    /* 加粗字体 */
+    margin-bottom: 20px;
+    /* 间距 */
+  }
+
+  .course-title-button {
+    margin-left: auto;
+  }
+
+  /* 为每个框设置不同的背景颜色 */
+  .box-1 {
+    background-color: #ffffff;
+    /* 浅红色 */
+    display: flex;
+  }
+
+  .box-2 {
+    background-color: #ffffff;
+    /* 浅绿色 */
+  }
+
+  .box-3 {
+    background-color: #ffffff;
+    /* 浅蓝色 */
+  }
+
+  .box-4 {
+    background-color: #ffffff;
+    /* 浅粉色 */
+  }
+
+  .score-data {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    /* 行之间的间距 */
+  }
+
+  .total-score-row {
+    display: flex;
+    gap: 20px;
+    /* 列之间的间距 */
+  }
+
+  .score-box {
+    flex: 1;
+    /* 每个盒子宽度均分 */
+    /* height: 75px;  */
+    /* 固定高度 */
+    background-color: #f0f0f0;
+    /* 背景颜色 */
+    border-radius: 15px;
+    /* 圆角 */
+    display: flex;
+    align-items: center;
+    /* 垂直居中 */
+    font-size: 18px;
+    color: #333;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    /* 阴影 */
+    padding: 20px;
+    /* 内边距 */
+  }
+
+  .score-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    font-size: 20px;
+    font-weight: bold;
+  }
+
+
+  .box-content {
+    display: flex;
+    align-items: center;
+    /* 垂直居中 */
+    justify-content: space-between;
+    /* box-title 和 box-value 分别靠左和靠右 */
+    width: 100%;
+    /* 占满父容器宽度 */
+  }
+
+  .total-box-title {
+    text-align: left;
+    /* 左对齐 */
+  }
+
+  .title-main {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 5px;
+    /* 主标题和副标题之间的间距 */
+  }
+
+  .title-sub {
+    font-size: 14px;
+    color: #666;
+  }
+
+  .box-value {
+    font-size: 24px;
+    /* 值部分字体较大 */
+    font-weight: bold;
+    color: #333;
+  }
+
+  .warning-cell {
+    background-color: #fff3e0;
+    /* 浅橙色背景 */
+    color: #ff6f00;
+    /* 橙色文字 */
+  }
+
+  .header-container {
+    width: 100%;
+    /* 占满宽度 */
+    display: flex;
+    /* 使用 flex 布局 */
+    align-items: center;
+    /* 垂直居中 */
+    justify-content: flex-start;
+    /* 内容靠左 */
+    margin-bottom: 20px;
+    /* 间距 */
+  }
+
+  #score-analysis {
+    margin-top: 20px;
+    text-align: left;
+    /* 确保文本靠左对齐 */
+    font-size: 22px;
+  }
+
+  #score-analysis h3 {
+    margin: 0 0 20px 0;
+    /* 调整标题的外边距 */
+  }
+
+  #score-analysis p {
+    margin: 0 0 20px 0;
+    /* 调整段落的外边距 */
+    font-size: 16px;
+  }
+
+  #score-analysis ul {
+    list-style-type: none;
+    /* 移除默认的列表样式 */
+    padding: 0;
+    /* 移除默认的内边距 */
+  }
+
+  #score-analysis li {
+    margin-bottom: 10px;
+    /* 为每个列表项添加适当的间距 */
+    text-align: left;
+    /* 确保文本靠左 */
+    font-size: 14px;
+  }
+
+  .score-analysis {
+    display: block;
+    /* 不使用 flex 布局 */
+    width: 100%;
+    /* 占满宽度 */
+    margin-bottom: 20px;
+  }
+
+  .header-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+
+  .statistics-container {
+    display: flex;
+    gap: 20px;
+    /* 两个统计项之间的间距 */
+  }
+
+  .statistic-item {
+    font-size: 16px;
+    color: #333;
+  }
+
+  .course-data {
+    font-size: 14px;
+  }
+
+  .header-container h2 {
+    font-size: 22px;
+  }
+
+  .loading {}
+</style>

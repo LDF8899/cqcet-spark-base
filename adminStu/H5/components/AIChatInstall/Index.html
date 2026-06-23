@@ -1,0 +1,78 @@
+<div class="components_AIChatInstall_Index">
+
+    <navbar title="项目详情" showBack="true"></navbar>
+    <div class="aa1">
+
+        <div class="ai-assistant-page">
+            <!-- 滚动到顶部/底部按钮 -->
+            <!-- <div class="scroll-buttons">
+                <button class="scroll-btn scroll-top" @click="scrollToTop" title="回到顶部">↑</button>
+                <button class="scroll-btn scroll-bottom" @click="scrollToBottom" title="到底部">↓</button>
+            </div> -->
+            <!-- 标题区域 -->
+            <div class="header-title">
+                <div class="title-text1">AI</div>
+                <div class="title-text2">问答</div>
+            </div>
+
+            <!-- AI问答内容区域 - 使用ElementUI卡片 -->
+            <el-card class="chat-container" shadow="never" :body-style="{ padding: '30px' }">
+
+
+                <div v-for="(msg, index) in currentChat" :key="index"
+                    :class="[msg.sender == 'user' ? 'user-message' : 'ai-message']">
+
+                    <div :class="[msg.sender == 'user' ? 'user-avatar' : 'avatar-circle']">
+                        <span class="avatar-text">{{ msg.sender == 'user' ? 'U' : 'AI' }}</span>
+                    </div>
+                    <div :class="[msg.sender == 'user' ? 'message-content user-content' : 'message-content']">
+                        <div class="message-text" v-html="renderWithToolbars(msg.content)">
+                        </div>
+                    </div>
+
+                </div>
+
+            </el-card>
+
+            <!-- 操作按钮区域 - 使用ElementUI按钮 -->
+            <div class="action-buttons">
+                <el-button :type="activeButton === 'guide' ? 'primary' : ''" class="action-btn"
+                    @click="handleButtonClick('guide', copyLink)">项目指南</el-button>
+                <el-button :type="activeButton === 'setup' ? 'primary' : ''" class="action-btn"
+                    @click="handleButtonClick('setup', setupEnvironment)">环境搭建</el-button>
+                <el-button :type="activeButton === 'install' ? 'primary' : ''" class="action-btn"
+                    @click="handleButtonClick('install', directInstall)">检测项目安装</el-button>
+            </div>
+
+            <!-- 评论输入区域 - 使用ElementUI组件 -->
+            <el-card class="comment-section" shadow="never" :body-style="{ padding: '0px' }">
+                <!-- <el-input type="textarea" class="comment-input" placeholder="写下你的评论..." v-model="inputMessage"
+                    @keyup.enter="handleInputEnter" :rows="4"></el-input> -->
+                <textarea ref="chatInput" class="comment-input" v-model="inputMessage" :placeholder="placeholderText"
+                    @keyup.enter="handleInputEnter" rows="4" class="tipText"></textarea>
+                <div class="sendStyle">
+                    <div class="flex"></div>
+                    <el-button type="primary" class="submit-btn" @click="sendMessage">发送</el-button>
+                </div>
+            </el-card>
+
+            <!-- 附件资料下载 - 使用ElementUI组件 -->
+            <el-card class="attachment-section" shadow="never" :body-style="{ padding: '0px' }">
+                <div class="section-header">
+                    <span class="section-title">附件资料下载</span>
+                </div>
+                <el-row :gutter="20" class="attachment-list">
+                    <el-col :span="8" v-for="(attachment, index) in attachments" :key="index">
+                        <div class="attachment-item" @click="downloadAttachment(attachment.type)">
+                            <img class="attachment-icon" :src="attachment.icon" alt="图标">
+                            </img>
+                            <span class="attachment-name">{{ attachment.name }}</span>
+                            <el-button size="small" class="download-btn"
+                                :style="{ backgroundColor: '#4D43C8', borderColor: '#4D43C8', color: '#fff' }">立即下载</el-button>
+                        </div>
+                    </el-col>
+                </el-row>
+            </el-card>
+        </div>
+    </div>
+</div>

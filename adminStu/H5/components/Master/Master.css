@@ -1,0 +1,282 @@
+.components_Master_Master {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  background: linear-gradient(145deg, #F3F4F6 0%, #EDE9FE 100%), rgba(0, 0, 0, 0);
+  border-radius: 0px 0px 0px 0px;
+}
+.connnt{
+  width: calc(100vw - 300px);
+}
+.connntFull{
+  width: 100vw;
+}
+.master_left {
+  width: 270px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF rgba(0, 0, 0, 0.001);
+  box-shadow: 0px 10px 15px -3px rgba(0, 0, 0, 0.1), 0px 4px 6px -4px rgba(0, 0, 0, 0.1);
+  border-radius: 16px 16px 16px 16px;
+}
+
+.width24 {
+  width: 24px;
+  height: 100%;
+  opacity: 0;
+}
+
+.height24 {
+  height: 24px;
+  width: 100%;
+  opacity: 0;
+}
+
+.masterleft1 {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+
+  box-shadow: 0px 10px 15px -3px rgba(0, 0, 0, 0.1), 0px 4px 6px -4px rgba(0, 0, 0, 0.1);
+  border-radius: 16px 16px 16px 16px;
+  background: #FFFFFF;
+}
+
+.masterleft1_1 {
+  margin: 0 25px 0 25px;
+  display: flex;
+  align-items: center; /* 垂直居中对齐 */
+  height: 88px; /* 设置容器高度 */
+  border-bottom: 1px solid #EAECEF;
+}
+
+.matserleft_userLogo {
+  width: 48px;
+  height: 48px;
+  background: rgba(0, 0, 0, 0);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.matserleft_userName {
+  margin-left: 12px; /* 设置名字距离左侧图片12px */
+  flex: 1;
+  display: flex; /* 添加flex布局 */
+  align-items: center; /* 垂直居中 */
+}
+
+.matserleft_userName span {
+  font-family: Roboto, Roboto;
+  font-weight: 500;
+  font-size: 16px;
+  color: #000000;
+  line-height: 24px;
+  text-align: left;
+  font-style: normal;
+  text-transform: none;
+}
+
+.masterleft1_1_1_img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* 确保图片正确填充容器 */
+}
+
+.masterleft1_1_2 {
+  margin-left: 12px;
+  margin-top: 56px;
+  height: 24px;
+  flex: 1;
+  font-family: Roboto, Roboto;
+  font-weight: 500;
+  font-size: 16px;
+  color: #000000;
+  line-height: 24px;
+  text-align: left;
+  font-style: normal;
+  text-transform: none;
+}
+
+.masterleft1_1_3 {
+  margin-right: 23px;
+  width: 20px;
+  height: 20px;
+  border-radius: 0px 0px 0px 0px;
+
+}
+
+.masterleft1_1_3_img {
+  width: 20px;
+  height: 20px;
+}
+
+.masterleft1_2 {
+  width: 220px;
+  height: 1px;
+  background-color: #EAECEF;
+  margin-top: 20px;
+  margin-left: 25px;
+}
+
+.masterleft1_3 {
+  /* border-top: 1px solid #EAECEF; */
+  margin-left: 25px;
+  /* margin-top: 3px; */
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.masterleft1_4 {
+  width: 220px;
+  height: 48px;
+  margin-left: 25px;
+  margin-bottom: 18px;
+  background: #6366F1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 8px 8px 8px 8px;
+}
+.masterleft1_4:hover {
+  cursor: pointer;
+}
+
+.masterleft1_41 {
+  /* margin: 20px 0; */
+  color: #fff;
+
+}
+
+.masterleft1_42 {
+  margin-left: 20px;
+  width: 20px;
+}
+
+.masterleft1_42_img {
+  width: 100%;
+}
+
+.masterleft1_31 {
+  margin-top: 12px;
+  width: 220px;
+  height: 48px;
+  background: rgba(0, 0, 0, 0);
+  border-radius: 8px 8px 8px 8px;
+  display: flex;
+  align-items: center;
+}
+
+.activeback1 {
+  margin-top: 12px;
+  width: 220px;
+  height: 48px;
+  background: #6366F1;
+  color: #fff;
+  border-radius: 8px 8px 8px 8px;
+  display: flex;
+  align-items: center;
+}
+
+.activeback1:hover {
+  cursor: pointer;
+}
+
+.masterleft1_31:hover {
+  cursor: pointer;
+}
+
+.masterleft1_311 {
+  margin-left: 24px;
+  width: 20px;
+  height: 20px;
+  background: rgba(0, 0, 0, 0);
+  border-radius: 0px 0px 0px 0px;
+}
+
+.masterleft1_311_img {
+  width: 100%;
+  height: 100%;
+}
+
+.masterleft1_312 {
+  margin-left: 12px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.masterleft1_0 {
+  display: flex;
+  align-items: center;
+  margin-top: 24px;
+}
+
+.masterleft1_01 {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  margin-left: 25px;
+  width: 158px;
+  height: 26px;
+  font-family: Roboto, Roboto;
+  font-weight: 700;
+  font-size: 22px;
+  color: #000000;
+  line-height: 26px;
+  text-align: left;
+  font-style: normal;
+  text-transform: none;
+}
+
+/* .components_Master_Master .el-button { 
+  padding:0;
+} */
+
+/* AI按钮样式 */
+.master-ai-btn {
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+  transition: all 0.3s ease;
+  z-index: 1000;
+  color: white;
+  font-weight: bold;
+}
+
+.master-ai-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 35px rgba(102, 126, 234, 0.6);
+}
+
+.master-ai-btn:active {
+  transform: translateY(-1px);
+}
+
+.master-ai-btn i {
+  font-size: 18px;
+  margin-bottom: 2px;
+}
+
+.master-ai-btn span {
+  font-size: 12px;
+  font-weight: 600;
+}
+

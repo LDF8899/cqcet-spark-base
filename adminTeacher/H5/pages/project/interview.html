@@ -1,0 +1,738 @@
+﻿<template>
+    <master title="AI面试官助手-面试" :active-path="'/pages/project/evaluate'">
+        <div class="project--interview-page">
+            <el-row>
+                <el-col :span="8">
+                    <div class="resumeContent" style="display: flex; flex-direction: column; height: 88vh;">
+                        <div
+                            style="padding: 10px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
+                            <span style="font-weight: bold; font-size: 16px;">学生简历</span>
+                            <div>
+                                <el-button size="mini" icon="el-icon-zoom-out" @click="zoomOut">缩小</el-button>
+                                <el-button size="mini" icon="el-icon-refresh" @click="zoomReset">复原</el-button>
+                                <el-button size="mini" icon="el-icon-zoom-in" @click="zoomIn">放大</el-button>
+                            </div>
+                        </div>
+                        <div :style="{ overflowY: 'auto', flex: 1, padding: '10px' }">
+                            <div v-for="(imgUrl, index) in resumeImgArray" :key="index"
+                                style="width: 100%; margin-bottom: 10px;">
+                                <img :src="APIURL + '/file/' + imgUrl"
+                                    :style="{ width: resumeZoom + '%', height: 'auto', display: 'block', margin: '0 auto' }" />
+                            </div>
+                        </div>
+                    </div>
+                </el-col>
+                <el-col :span="12">
+                    <div class="viewContent">
+                        <ResumeChat ref="chat"></ResumeChat>
+                    </div>
+                </el-col>
+                <el-col :span="4">
+                    <div
+                        style="width: 100%;height: 88vh; padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; overflow-y: auto;">
+                        <div class="device-section">
+                            <div class="device-header">
+                                <span class="device-title">📷 摄像头</span>
+                            </div>
+                            <div class="device-control">
+                                <el-select v-model="selectedCamera"
+                                    :placeholder="cameraDevices.length === 1 ? '已自动选择默认摄像头' : '选择摄像头'" style="flex: 1;"
+                                    :disabled="cameraDevices.length <= 1">
+                                    <el-option v-for="(device, index) in cameraDevices" :key="device.deviceId"
+                                        :label="device.label || ('摄像头 ' + (index + 1))" :value="device.deviceId">
+                                    </el-option>
+                                </el-select>
+                                <el-button type="primary" @click="toggleCamera"
+                                    :disabled="cameraDevices.length === 0 || isRecording"
+                                    :type="isCameraOpen ? 'danger' : 'primary'">
+                                    {{ isCameraOpen ? '关闭摄像头' : '打开摄像头' }}
+                                </el-button>
+                            </div>
+                            <div v-if="cameraDevices.length === 0" class="device-error">未检测到摄像头设备</div>
+                            <div class="camera-preview-area" :class="{ 'active': isCameraOpen }">
+                                <video v-show="isCameraOpen" ref="cameraVideo" autoplay playsinline muted
+                                    class="camera-video"></video>
+                                <div v-show="!isCameraOpen" class="camera-placeholder">
+                                    <i class="el-icon-video-camera"></i>
+                                    <span>摄像头未启动</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="record-section">
+                            <div v-if="isRecording" class="recording-status">
+                                <span class="recording-dot"></span>
+                                <span>录制中... {{ formatRecordTime(recordTime) }}</span>
+                            </div>
+                            <el-button :type="isRecording ? 'danger' : 'primary'" size="small" @click="toggleRecording"
+                                :loading="recordLoading" :disabled="interviewFinished"
+                                style="width: 100%; height: 50px; font-size: 16px;">
+                                <i :class="isRecording ? 'el-icon-video-pause' : 'el-icon-video-camera'"></i>
+                                {{ isRecording ? '停止录制' : '开始录制' }}
+                            </el-button>
+                            <div v-if="recordedBlob && !isRecording" class="recorded-player">
+                                <video :src="recordedUrl" controls class="recorded-video"></video>
+                                <div class="recorded-actions">
+                                    <el-button type="success" size="small" @click="uploadRecording"
+                                        :loading="uploadingRecording">
+                                        <i class="el-icon-upload"></i> 上传
+                                    </el-button>
+                                    <el-button type="primary" size="small" @click="downloadRecording">
+                                        <i class="el-icon-download"></i> 下载
+                                    </el-button>
+                                    <el-button size="small" @click="clearRecording">
+                                        <i class="el-icon-delete"></i> 清除
+                                    </el-button>
+                                </div>
+                            </div>
+                        </div>
+                        <el-button v-if="interviewCompleted" type="success" size="small"
+                            @click="handleInterviewCompletedAuto" :disabled="interviewFinished"
+                            :loading="interviewFinished" style="width: 100%; height: 50px; font-size: 16px;">
+                            <i class="el-icon-check"></i> 面试已完成
+                        </el-button>
+                    </div>
+                </el-col>
+            </el-row>
+        </div>
+    </master>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master",
+                "ResumeChat": "/components/ResumeChat/Index"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "AI面试官助手-面试"
+        }, {
+            data: {
+                project_resume_interview: {},
+                project_stu_score_Id: '',
+                APIURL: G.Storage.get("APIURL"),
+                resumeImgArray: [],
+                resumeZoom: 100,
+                cameraDevices: [],
+                selectedCamera: '',
+                isCameraOpen: false,
+                cameraStream: null,
+                isRecording: false,
+                recordLoading: false,
+                mediaRecorder: null,
+                recordedChunks: [],
+                recordedBlob: null,
+                recordedUrl: '',
+                recordTime: 0,
+                recordTimer: null,
+                recordStream: null,
+                uploadingRecording: false,
+                interviewCompleted: false,
+                interviewFinished: false,
+                recordFileExt: 'webm',
+            },
+            computed: {
+            },
+            methods: {
+                // 简历放大：每次增加20%缩放比例，最大200%
+                zoomIn() {
+                    if (this.resumeZoom < 200) this.resumeZoom += 20;
+                },
+                // 简历缩小：每次减少20%缩放比例，最小40%
+                zoomOut() {
+                    if (this.resumeZoom > 40) this.resumeZoom -= 20;
+                },
+                // 简历缩放复原：重置为100%
+                zoomReset() {
+                    this.resumeZoom = 100;
+                },
+                // 获取摄像头设备列表：枚举所有媒体设备，筛选出视频输入设备
+                async listCameraDevices() {
+                    try {
+                        const devices = await navigator.mediaDevices.enumerateDevices();
+                        const videoDevices = devices.filter(device => device.kind === 'videoinput');
+                        this.cameraDevices = videoDevices;
+                        if (videoDevices.length === 1) {
+                            this.selectedCamera = videoDevices[0].deviceId || '';
+                        } else if (videoDevices.length > 0 && !this.selectedCamera) {
+                            this.selectedCamera = videoDevices[0].deviceId;
+                        }
+                    } catch (error) {
+                        console.error('获取摄像头设备列表失败:', error);
+                    }
+                },
+                // 获取摄像头设备列表
+                async getMediaDevices() {
+                    await this.listCameraDevices();
+                },
+                // 切换摄像头开关：根据当前状态打开或关闭摄像头
+                async toggleCamera() {
+                    if (this.isCameraOpen) {
+                        this.closeCamera();
+                    } else {
+                        await this.openCamera();
+                    }
+                },
+                // 打开摄像头：获取用户媒体视频流并显示在video元素中
+                async openCamera() {
+                    try {
+                        if (!this.selectedCamera) {
+                            await this.listCameraDevices();
+                        }
+                        if (!this.selectedCamera && this.cameraDevices.length === 0) {
+                            this.$message && this.$message.warning('未检测到摄像头设备');
+                            return;
+                        }
+                        const constraints = {
+                            video: this.selectedCamera ? {
+                                deviceId: { exact: this.selectedCamera }
+                            } : true,
+                            audio: false
+                        };
+                        this.cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+                        const videoTrack = this.cameraStream && this.cameraStream.getVideoTracks
+                            ? this.cameraStream.getVideoTracks()[0]
+                            : null;
+                        if (!this.selectedCamera && videoTrack && typeof videoTrack.getSettings === 'function') {
+                            const trackSettings = videoTrack.getSettings();
+                            if (trackSettings && trackSettings.deviceId) {
+                                this.selectedCamera = trackSettings.deviceId;
+                            }
+                        }
+                        await this.listCameraDevices();
+                        this.isCameraOpen = true;
+                        this.$nextTick(() => {
+                            if (this.$refs.cameraVideo && this.cameraStream) {
+                                this.$refs.cameraVideo.muted = true;
+                                this.$refs.cameraVideo.volume = 0;
+                                this.$refs.cameraVideo.srcObject = this.cameraStream;
+                            }
+                        });
+                    } catch (error) {
+                        console.error('打开摄像头失败:', error);
+                        this.isCameraOpen = false;
+                        if (error.name === 'NotAllowedError') {
+                            this.$message && this.$message.error('摄像头访问被拒绝，请在浏览器设置中允许访问摄像头');
+                        } else if (error.name === 'NotFoundError') {
+                            this.$message && this.$message.error('未找到摄像头设备');
+                        } else if (error.name === 'NotReadableError') {
+                            this.$message && this.$message.error('摄像头设备不可用，可能已被占用');
+                        } else {
+                            this.$message && this.$message.error('打开摄像头失败: ' + error.message);
+                        }
+                    }
+                },
+                // 关闭摄像头：停止所有视频流轨道并清空video元素
+                closeCamera() {
+                    if (this.cameraStream) {
+                        this.cameraStream.getTracks().forEach(track => track.stop());
+                        this.cameraStream = null;
+                    }
+                    if (this.$refs.cameraVideo) {
+                        this.$refs.cameraVideo.srcObject = null;
+                    }
+                    this.isCameraOpen = false;
+                },
+                // 切换录制状态：根据当前状态开始或停止录制
+                async toggleRecording() {
+                    if (this.isRecording) {
+                        await this.stopRecording();
+                    } else {
+                        await this.startRecording();
+                    }
+                },
+                async handleInterviewCompletedAuto() {
+                    if (this.interviewFinished) return false;
+                    this.interviewFinished = true;
+                    const pythonUrl = G.Storage.get("PYTHONURL") || '';
+                    if (!pythonUrl) {
+                        this.$message && this.$message.error('Python服务地址未配置');
+                        this.interviewFinished = false;
+                        return false;
+                    }
+
+                    const token = G.Storage.get('token', 1);
+                    if (!token) {
+                        this.$message && this.$message.error('未获取到登录token');
+                        this.interviewFinished = false;
+                        return false;
+                    }
+                    const formData = new FormData();
+                    formData.append('id', this.project_resume_interview.id);
+
+                    try {
+                        const response = await fetch(pythonUrl + '/v1/aiautointerview/start', {
+                            method: 'POST',
+                            headers: {
+                                token
+                            },
+                            body: formData
+                        });
+
+                        const result = await response.json();
+                        if (result.type === 'success') {
+                            this.$alert('已成功提交面试记录，AI分析并生成报告中', '提示', {
+                                confirmButtonText: '确定',
+                                callback: () => G.$go('/pages/project/list')
+                            });
+                        } else {
+                            console.error('启动自动面试失败:', result.msg || '未知错误');
+                            this.$message && this.$message.error('启动自动面试失败: ' + (result.msg || '请重试'));
+                            this.interviewFinished = false;
+                        }
+                    } catch (error) {
+                        console.error('启动自动面试请求出错:', error);
+                        this.$message && this.$message.error('启动自动面试请求出错: ' + (error.message || '请重试'));
+                        this.interviewFinished = false;
+                    }
+                },
+                // 开始录制：获取音视频流并使用MediaRecorder进行录制
+                async startRecording() {
+                    this.recordLoading = true;
+                    this.recordedChunks = [];
+                    try {
+                        const constraints = {
+                            video: this.selectedCamera ? { deviceId: { exact: this.selectedCamera } } : true,
+                            audio: true
+                        };
+                        this.recordStream = await navigator.mediaDevices.getUserMedia(constraints);
+                        // 检测浏览器支持的录制格式，优先尝试mp4，不支持则使用webm
+                        let mimeType = 'video/webm;codecs=vp9,opus';
+                        let blobType = 'video/webm';
+                        let fileExt = 'webm';
+                        if (MediaRecorder.isTypeSupported('video/mp4;codecs=h264,aac')) {
+                            mimeType = 'video/mp4;codecs=h264,aac';
+                            blobType = 'video/mp4';
+                            fileExt = 'mp4';
+                        } else if (MediaRecorder.isTypeSupported('video/mp4')) {
+                            mimeType = 'video/mp4';
+                            blobType = 'video/mp4';
+                            fileExt = 'mp4';
+                        }
+                        this.recordFileExt = fileExt;
+                        this.mediaRecorder = new MediaRecorder(this.recordStream, { mimeType });
+                        this.mediaRecorder.ondataavailable = (event) => {
+                            if (event.data && event.data.size > 0) this.recordedChunks.push(event.data);
+                        };
+                        this.mediaRecorder.onstop = () => {
+                            this.recordedBlob = new Blob(this.recordedChunks, { type: blobType });
+                            this.recordedUrl = URL.createObjectURL(this.recordedBlob);
+                            this.recordLoading = false;
+                            this.$nextTick(() => {
+                                this.autoDownloadRecording();
+                            });
+                        };
+                        this.mediaRecorder.onerror = (error) => {
+                            console.error('录制出错:', error);
+                            this.$message && this.$message.error('录制出错');
+                            this.stopRecording();
+                        };
+                        this.mediaRecorder.start(100);
+                        this.isRecording = true;
+                        this.recordTime = 0;
+                        this.recordTimer = setInterval(() => {
+                            this.recordTime++;
+                        }, 1000);
+                        this.cameraStream = this.recordStream;
+                        this.isCameraOpen = true;
+                        this.$nextTick(() => {
+                            if (this.$refs.cameraVideo && this.cameraStream) {
+                                this.$refs.cameraVideo.muted = true;
+                                this.$refs.cameraVideo.volume = 0;
+                                this.$refs.cameraVideo.srcObject = this.cameraStream;
+                            }
+                        });
+                        this.recordLoading = false;
+                    } catch (error) {
+                        console.error('开始录制失败:', error);
+                        this.recordLoading = false;
+                        if (error.name === 'NotAllowedError') {
+                            this.$message && this.$message.error('无法访问摄像头或麦克风，请检查权限设置');
+                        } else if (error.name === 'NotFoundError') {
+                            this.$message && this.$message.error('未找到摄像头或麦克风设备');
+                        } else {
+                            this.$message && this.$message.error('开始录制失败: ' + error.message);
+                        }
+                    }
+                },
+                // 停止录制：停止MediaRecorder和音视频流，清理资源
+                async stopRecording() {
+                    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+                        this.mediaRecorder.stop();
+                    }
+                    if (this.recordTimer) {
+                        clearInterval(this.recordTimer);
+                        this.recordTimer = null;
+                    }
+                    if (this.recordStream) {
+                        this.recordStream.getTracks().forEach(track => track.stop());
+                        this.recordStream = null;
+                    }
+                    this.isRecording = false;
+                    this.cameraStream = null;
+                    this.isCameraOpen = false;
+                    if (this.$refs.cameraVideo) {
+                        this.$refs.cameraVideo.srcObject = null;
+                    }
+                },
+                // 格式化录制时间：将秒数转换为mm:ss格式
+                formatRecordTime(seconds) {
+                    const mins = Math.floor(seconds / 60);
+                    const secs = seconds % 60;
+                    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+                },
+                // 下载录制视频：手动触发录制视频的下载
+                downloadRecording() {
+                    if (!this.recordedBlob) return;
+                    const url = URL.createObjectURL(this.recordedBlob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `录制_${new Date().getTime()}.${this.recordFileExt}`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                },
+                // 自动下载录制视频：录制结束后自动下载，文件名包含学生信息和当前时间
+                autoDownloadRecording() {
+                    if (!this.recordedBlob) return;
+                    const url = URL.createObjectURL(this.recordedBlob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    const studentId = this.project_resume_interview.student_id || '';
+                    const studentName = this.project_resume_interview.name || '';
+                    const timeStr = new Date().Format('yyyyMMdd_hhmmss');
+                    a.download = `录制-${studentId}-${studentName}-${timeStr}.${this.recordFileExt}`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    this.$message && this.$message.success('视频已自动保存到本地');
+                },
+                // 清除录制数据：释放录制视频的URL对象并清空相关数据
+                clearRecording() {
+                    if (this.recordedUrl) {
+                        URL.revokeObjectURL(this.recordedUrl);
+                    }
+                    this.recordedBlob = null;
+                    this.recordedUrl = '';
+                    this.recordedChunks = [];
+                    this.recordTime = 0;
+                },
+                // 上传录制视频：将录制的视频上传到服务器并关联到面试记录
+                async uploadRecording() {
+                    if (!this.recordedBlob) {
+                        this.$message && this.$message.warning('没有可上传的录制视频');
+                        return;
+                    }
+                    this.uploadingRecording = true;
+                    try {
+                        const timeStr = new Date().Format('yyyyMMdd_hhmmss');
+                        const fileName = `录制-${this.project_resume_interview.student_id || ''}-${this.project_resume_interview.name || ''}-${timeStr}.${this.recordFileExt}`;
+                        const formData = new FormData();
+                        formData.append('file', this.recordedBlob, fileName);
+                        const uploadRes = await G.post('/upload', formData);
+                        if (uploadRes && uploadRes.id) {
+                            await G.put('/api/model/project_resume_interview', {
+                                id: this.project_resume_interview.id,
+                                status: '1',
+                                video_url: uploadRes.id
+                            });
+                            this.interviewCompleted = true;
+                            this.$message && this.$message.success('视频上传成功，已关联到面试记录');
+                        } else {
+                            this.$message && this.$message.error('视频上传失败，请重试');
+                        }
+                    } catch (error) {
+                        console.error('上传录制视频失败:', error);
+                        this.$message && this.$message.error('上传失败: ' + (error.message || '请重试'));
+                    } finally {
+                        this.uploadingRecording = false;
+                    }
+                },
+                // 初始化面试agent
+                async initInterviewAgent() {
+                    let user = JSON.parse(sessionStorage.getItem('user'))
+                    let course = JSON.parse(sessionStorage.getItem('course'))
+                    this.agent_info = {
+                        user,
+                        course
+                    }
+                    let agents;
+                    try {
+                        agents = await G.get('{PYTHONURL}/v1/agents', { type: 'teacher' });
+                        if (!agents || (Array.isArray(agents) && agents.length === 0)) {
+                            throw new Error('无可用数据');
+                        }
+                    } catch (error) {
+                        this.$alert('请检查Python服务器是否启动', '提示', {
+                            confirmButtonText: '确定',
+                            callback: () => G.$go('/pages/project/list')
+                        });
+                        return;
+                    }
+                    const agent = agents.find(item => Number(item.index) === 5);
+                    if (!agent) {
+                        this.$alert('未获取到可用的面试助手配置，请稍后重试', '提示', {
+                            confirmButtonText: '确定',
+                            callback: () => G.$go('/pages/project/list')
+                        });
+                        return;
+                    }
+                    agent.chat = G.Storage.get('PYTHONURL') + agent.chat;
+                    let token = G.Storage.get('token', 1);
+                    let headers = { token };
+                    this.$nextTick(() => {
+                        if (this.$refs.chat) {
+                            this.$refs.chat.init({
+                                agent,
+                                headers,
+                                fileFormat(file) {
+                                    file.url = G.Storage.get('APIURL') + '/file/' + file.id;
+                                    return file;
+                                },
+                                body: {
+                                    userId: user.userId || '',
+                                    subjectId: course.id || '',
+                                    hide_message: `
+                                        token:${token}
+                                        sp_course_id:${course.id || ''}
+                                        unitId:${course.unitId || ''}
+                                        courseName:${course.name || ''}
+                                        project_resume_interview_id:${this.project_resume_interview.id || ''}`
+                                }
+                            });
+                        }
+                    });
+                }
+            },
+            async mounted(query) {
+                // 从URL参数中获取项目提交记录ID
+                this.project_stu_score_Id = query.project_stu_score_Id;
+                if (!this.project_stu_score_Id) {
+                    this.$alert('参数错误，请重新进入', '提示', {
+                        confirmButtonText: '确定',
+                        callback: () => G.$go('/pages/project/list')
+                    });
+                    return;
+                }
+                // 加载面试记录
+                try {
+                    let interview = await G.get("/api/model/project_resume_interview", {
+                        stu_score_id: this.project_stu_score_Id,
+                    });
+                    // 验证数据
+                    this.project_resume_interview = interview[0];
+                    // 处理简历图片
+                    const resumeImgs = this.project_resume_interview.resume_file_imgs_id;
+                    if (resumeImgs) {
+                        if (typeof resumeImgs === 'string') {
+                            const parsedImgs = JSON.parse(resumeImgs);
+                            if (!Array.isArray(parsedImgs)) {
+                                throw new Error('resume_file_imgs_id 不是数组格式');
+                            }
+                            this.resumeImgArray = parsedImgs;
+                        } else {
+                            if (!Array.isArray(resumeImgs)) {
+                                throw new Error('resume_file_imgs_id 数据格式错误');
+                            }
+                            this.resumeImgArray = resumeImgs;
+                        }
+                    }
+                } catch (error) {
+                    console.error('加载数据失败：', error);
+                    this.$alert('加载数据失败，请重试', '提示', {
+                        confirmButtonText: '确定',
+                        callback: () => G.$go('/pages/project/list')
+                    });
+                }
+                // 初始化媒体设备
+                await this.getMediaDevices();
+                // 初始化面试agent
+                await this.initInterviewAgent();
+            },
+            beforeDestroy() {
+                this.closeCamera();
+                this.stopRecording();
+                this.clearRecording();
+            }
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    /* 解决消息提示被弹窗遮罩覆盖的问题 */
+    :deep(.el-message) {
+        z-index: 5000 !important;
+    }
+
+    .project--interview-page {
+        background: #f6f7fb;
+    }
+
+    .viewContent {
+        height: 90vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .device-section {
+        background: #fff;
+        border-radius: 8px;
+        padding: 12px;
+        border: 1px solid #e5e9f2;
+    }
+
+    .device-header {
+        margin-bottom: 10px;
+    }
+
+    .device-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: #1a1a1a;
+    }
+
+    .device-control {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .device-control :deep(.el-select) {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .device-control .el-button {
+        flex: 1 1 100%;
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .device-error {
+        margin-top: 8px;
+        padding: 8px;
+        background: #fff2f0;
+        border: 1px solid #ffccc7;
+        border-radius: 4px;
+        color: #ff4d4f;
+        font-size: 12px;
+    }
+
+    .camera-preview-area {
+        margin-top: 12px;
+        width: 100%;
+        height: 150px;
+        background: #f5f5f5;
+        border-radius: 8px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .camera-preview-area.active {
+        background: #000;
+    }
+
+    .camera-video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .camera-placeholder {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #999;
+        gap: 8px;
+    }
+
+    .camera-placeholder i {
+        font-size: 32px;
+    }
+
+    .camera-placeholder span {
+        font-size: 12px;
+    }
+
+    .record-section {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .recording-status {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 8px;
+        background: #fff2f0;
+        border: 1px solid #ffccc7;
+        border-radius: 4px;
+        color: #ff4d4f;
+        font-size: 14px;
+    }
+
+    .recording-dot {
+        width: 10px;
+        height: 10px;
+        background: #ff4d4f;
+        border-radius: 50%;
+        animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+
+        0%,
+        50% {
+            opacity: 1;
+        }
+
+        51%,
+        100% {
+            opacity: 0.3;
+        }
+    }
+
+    .recorded-player {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 12px;
+        background: #f5f5f5;
+        border-radius: 8px;
+    }
+
+    .recorded-video {
+        width: 100%;
+        max-height: 200px;
+        border-radius: 4px;
+        background: #000;
+    }
+
+    .recorded-actions {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+    }
+
+    .viewContent .chat-app {
+        width: 94%;
+        flex: 1;
+        overflow: hidden;
+    }
+
+    .resumeContent {
+        background: #fff;
+        border-radius: 8px;
+        border: 1px solid #e5e9f2;
+        margin: 10px;
+    }
+</style>

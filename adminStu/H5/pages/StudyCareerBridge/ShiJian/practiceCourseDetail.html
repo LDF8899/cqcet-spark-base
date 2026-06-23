@@ -1,0 +1,1574 @@
+<template>
+    <navbar title="项目详情" showBack="true"></navbar>
+    <div class="breadcrumb-container">
+        <el-breadcrumb separator="/">
+            <el-breadcrumb-item>
+                <span  class="breadcrumb-link">首页</span>
+            </el-breadcrumb-item>
+            <el-breadcrumb-item>
+                <span @click="goToProjectList" class="breadcrumb-link">项目列表</span>
+            </el-breadcrumb-item>
+            <el-breadcrumb-item>{{ courseInfo ? courseInfo.name : '项目详情' }}</el-breadcrumb-item>
+        </el-breadcrumb>
+    </div>
+    <div class="project-detail-page1">
+        <!-- 面包屑导航 -->
+
+        <div class="project-detail-page">
+            <!-- 封面图片区域 -->
+            <div class="cover-section">
+                <!-- 视频显示区域 - 只显示一个视频 -->
+                <div v-if="videoResource && videoResource.file_path" class="video-wrapper">
+                    <!-- 视频封面（截取的第一帧或项目封面） -->
+                    <div v-if="videoPosterUrl && !isVideoPlaying" class="video-poster" @click="playVideo">
+                        <img :src="videoPosterUrl" alt="视频封面" class="poster-image">
+                        <div class="play-overlay">
+                            <div class="play-button-icon">▶</div>
+                        </div>
+                    </div>
+                    <!-- 视频元素（隐藏，用于截取第一帧） -->
+                    <video ref="videoElement" :src="videoResource.resolvedUrl" controls preload="metadata"
+                        muted crossOrigin="anonymous"
+                        style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;"
+                        @loadedmetadata="handleVideoLoaded" @canplay="handleVideoCanPlay"
+                        @loadeddata="handleVideoLoadedData" @error="handleVideoError">
+                        您的浏览器不支持视频播放
+                    </video>
+                    <!-- 视频播放时的显示，或者没有封面时直接显示视频 -->
+                    <video v-if="isVideoPlaying || (!videoPosterUrl && !loading)" ref="playingVideoElement"
+                        :src="videoResource.resolvedUrl" controls :autoplay="isVideoPlaying"
+                        @play="handleVideoPlay" @pause="handleVideoPause" @ended="handleVideoEnded"
+                        @error="handlePlayingVideoError"
+                        style="width: 100%; height: auto; border: 1px solid #ddd; border-radius: 4px;">
+                        您的浏览器不支持视频播放
+                    </video>
+                </div>
+                <div v-else class="no-video-placeholder">
+                    <p>暂无视频资源</p>
+                </div>
+            </div>
+
+            <!-- 标签页导航 -->
+            <div class="tab-navigation">
+                <div class="tab active" @click="switchTab('intro')">项目介绍</div>
+                <!-- <div class="tab" @click="switchTab('exchange')">用户交流</div> -->
+            </div>
+
+            <!-- 项目内容区域 -->
+            <div class="content-section">
+                <!-- 项目介绍内容 -->
+                <div v-if="activeTab === 'intro'" class="intro-content">
+                    <!-- 项目截图展示 - 一次显示4个 -->
+                    <div class="screenshot-grid" v-if="imageResources && imageResources.length > 0">
+                        <div class="screenshot-item" v-for="(image, index) in imageResources.slice(0, 4)"
+                            :key="image.id || index" @click="previewImage(index)">
+                            <img :src="image.resolvedUrl" :data-fallback="image.fallbackUrl" 
+                                alt="项目截图" class="screenshot-image" @error="handleImageError">
+                        </div>
+                    </div>
+                    <div v-else class="no-images-placeholder">
+                        <p>暂无图片资源</p>
+                    </div>
+
+                    <!-- 项目简介 -->
+                    <div class="project-intro">
+                        <h3 class="section-title">项目简介</h3>
+                        <p class="intro-text" v-if="courseInfo && courseInfo.remark">
+                            {{ courseInfo.remark }}
+                        </p>
+                        <p class="intro-text" v-else>
+                            暂无项目简介
+                        </p>
+                    </div>
+
+                    <!-- 使用到的软件环境 -->
+                    <!-- <div class="software-env">
+                        <h3 class="section-title">使用到的软件环境</h3>
+                        <div class="env-grid">
+                            <div class="env-item">
+                                <img src="images/gougou.png" alt="check" class="check-icon">
+                                <span class="env-text">JDK 11 或更高版本</span>
+                            </div>
+                            <div class="env-item">
+                                <img src="images/gougou.png" alt="check" class="check-icon">
+                                <span class="env-text">Maven 3.6+</span>
+                            </div>
+                            <div class="env-item">
+                                <img src="images/gougou.png" alt="check" class="check-icon">
+                                <span class="env-text">Spring Boot 2.7+</span>
+                            </div>
+                            <div class="env-item">
+                                <img src="images/gougou.png" alt="check" class="check-icon">
+                                <span class="env-text">MySQL 8.0 或 PostgreSQL 13+</span>
+                            </div>
+                            <div class="env-item">
+                                <img src="images/gougou.png" alt="check" class="check-icon">
+                                <span class="env-text">Docker 20.10+</span>
+                            </div>
+                            <div class="env-item">
+                                <img src="images/gougou.png" alt="check" class="check-icon">
+                                <span class="env-text">Node.js 16+ (前端构建工具)</span>
+                            </div>
+                        </div>
+                    </div> -->
+                </div>
+
+                <!-- 用户交流内容 -->
+                <div v-if="activeTab === 'exchange'" class="exchange-content">
+                    <div class="exchange-placeholder">
+                        <p>用户交流功能正在开发中，敬请期待...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部操作按钮 -->
+            <div class="bottomdiv">
+                <div class="tipss">
+                    <div class="starttips">开始您的项目实践</div>
+                    <div class="starttips1">立即安装并体验完整的开发流程</div>
+                </div>
+                <div class="flex"></div>
+                <div class="bottom_actions">
+                    <el-button  class="bottom_actions1" @click="install_pro">项目安装</el-button>
+                    <el-button type="primary" class="bottom_actions1" @click="startLearning">项目学习</el-button>
+                    <el-button type="primary" class="bottom_actions2" @click="relatedCourses">相似项目练习</el-button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "项目详情"
+        }, {
+            data: {
+                activeTab: 'intro',
+                courseId: null, // 课程ID
+                courseInfo: null, // 课程信息
+                studyProcess: false,
+                videoResource: null, // 视频资源
+                imageResources: [], // 图片资源列表
+                videoPosterUrl: null, // 视频封面URL（截取的第一帧）
+                isVideoPlaying: false, // 视频是否正在播放
+                loading: false, // 加载状态
+            },
+            methods: {
+                /**
+                 * 获取课程信息
+                 */
+                async loadCourseInfo() {
+                    if (!this.courseId) {
+                        console.error('课程ID不存在');
+                        return;
+                    }
+
+                    this.loading = true;
+                    try {
+                        const response = await G.get('/api/model/sp_course', {
+                            id: this.courseId
+                        });
+
+                        if (response && !response.errorMsg) {
+                            this.courseInfo = response;
+                            // console.log('课程信息:', this.courseInfo);
+                        } else {
+                            console.error('获取课程信息失败:', response?.errorMsg);
+                            G.alertx && G.alertx('获取课程信息失败');
+                        }
+                    } catch (error) {
+                        console.error('获取课程信息异常:', error);
+                        G.alertx && G.alertx('获取课程信息失败');
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                /**
+                 * 获取项目资源（视频和图片）
+                 */
+                async loadProjectResources() {
+                    if (!this.courseId) {
+                        console.error('课程ID不存在');
+                        return;
+                    }
+
+                    try {
+                        // 获取项目上传资源
+                        const response = await G.get('/api/model/project_upload', {
+                            sp_course_id: this.courseId,
+                            state: 1, // 只获取已处理完成的资源
+                            unitId: 'all'
+                        });
+
+                        let resources = [];
+                        // 处理不同格式的响应数据
+                        if (Array.isArray(response)) {
+                            resources = response;
+                        } else if (response && response.rows) {
+                            resources = Array.isArray(response.rows) ? response.rows : [];
+                        } else if (response && response.data) {
+                            resources = Array.isArray(response.data) ? response.data : [];
+                        }
+
+                        // 筛选视频资源（只取第一个）
+                        const videos = resources.filter(r => r.artifact_type === 'video' && (r.status === '1' || r.status === 1));
+                        if (videos.length > 0) {
+                            const video = videos[0];
+                            // 预处理视频URL（优先 Node）
+                            video.resolvedUrl = this.getVideoUrl(video.file_path);
+                            video.fallbackUrl = this.getVideoUrlByPython(video.file_path);
+                            this.videoResource = video;
+                        } else {
+                            this.videoResource = null;
+                        }
+
+                        // 筛选图片资源
+                        const images = resources.filter(r => r.artifact_type === 'image' && (r.status === '1' || r.status === 1));
+                        // 预处理图片URL（优先 Node）
+                        this.imageResources = images.map(img => {
+                            img.resolvedUrl = this.getImageUrl(img.file_path);
+                            img.fallbackUrl = this.getImageUrlByPython(img.file_path);
+                            return img;
+                        });
+
+                        // 重置 videoPosterUrl，等待截取视频第一帧
+                        this.videoPosterUrl = null;
+                        this.loading = false; // 资源加载完成
+                        // console.log('等待截取视频第一帧...');
+
+                        // console.log('视频资源:', this.videoResource);
+                        // console.log('图片资源:', this.imageResources);
+                    } catch (error) {
+                        console.error('获取项目资源失败:', error);
+                        this.videoResource = null;
+                        this.imageResources = [];
+                    }
+                },
+                /**
+                 * 获取视频URL（优先 Node，失败回退 Python）
+                 */
+                getVideoUrl(filePath) {
+                    if (!filePath) return '';
+                    
+                    // 如果已经是完整URL，直接返回
+                    if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+                        return filePath;
+                    }
+                    
+                    // 如果是 Node 格式（/file/{id}），直接使用
+                    if (filePath.startsWith('/file/')) {
+                        return filePath;
+                    }
+                    
+                    // 否则使用 Python 方式
+                    const pythonUrl = G.Storage.get('PYTHONURL');
+                    if (pythonUrl) {
+                        return pythonUrl + (filePath.startsWith('/') ? filePath : '/' + filePath);
+                    }
+                    
+                    // 如果没有配置 Python URL，返回空字符串
+                    return '';
+                },
+                
+                /**
+                 * 获取视频URL（带兼容检测，用于视频加载）
+                 */
+                async getVideoUrlWithFallback(filePath) {
+                    if (!filePath) return '';
+                    
+                    // 如果已经是完整URL，直接返回
+                    if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+                        return filePath;
+                    }
+                    
+                    // 如果是 Node 格式，先检测文件是否存在
+                    if (filePath.startsWith('/file/')) {
+                        try {
+                            const checkResponse = await fetch(filePath, { 
+                                method: 'HEAD',
+                                cache: 'no-cache'
+                            });
+                            
+                            if (checkResponse.ok) {
+                                return filePath;
+                            } else {
+                                // Node 文件不存在，回退到 Python 方式
+                                console.warn('Node 视频文件不存在，回退到 Python 方式');
+                                return this.getVideoUrlByPython(filePath);
+                            }
+                        } catch (nodeError) {
+                            // Node 检测失败，尝试直接使用，如果失败再回退
+                            console.warn('Node 视频检测失败，尝试直接使用:', nodeError);
+                            return filePath; // 先尝试直接使用，让浏览器处理错误
+                        }
+                    }
+                    
+                    // 不是 Node 格式，使用 Python 方式
+                    return this.getVideoUrlByPython(filePath);
+                },
+                
+                /**
+                 * 获取 Python 视频URL（兼容旧数据）
+                 */
+                getVideoUrlByPython(filePath) {
+                    if (!filePath) return '';
+                    const pythonUrl = G.Storage.get('PYTHONURL');
+                    if (pythonUrl) {
+                        return pythonUrl + (filePath.startsWith('/') ? filePath : '/' + filePath);
+                    }
+                    return '';
+                },
+                /**
+                 * 视频元数据加载完成
+                 */
+                handleVideoLoaded() {
+                    // console.log('视频元数据加载完成');
+                    this.attemptCaptureFrame();
+                },
+                /**
+                 * 视频可以播放
+                 */
+                handleVideoCanPlay() {
+                    // console.log('视频可以播放');
+                    this.attemptCaptureFrame();
+                },
+                /**
+                 * 视频数据加载完成
+                 */
+                handleVideoLoadedData() {
+                    // console.log('视频数据加载完成');
+                    this.attemptCaptureFrame();
+                },
+                /**
+                 * 尝试截取视频帧
+                 */
+                attemptCaptureFrame() {
+                    const video = this.$refs.videoElement;
+                    if (!video) {
+                        console.warn('视频元素不存在');
+                        return;
+                    }
+
+                    // 如果已经有截取的封面URL，不需要重复截取
+                    if (this.videoPosterUrl) {
+                        // console.log('已有截取的封面，跳过');
+                        return;
+                    }
+
+                    // 尝试截取视频第一帧
+                    // console.log('🎬 开始截取视频第一帧...');
+                    this.captureVideoFrame(video);
+                },
+                /**
+                 * 视频加载错误处理（隐藏视频，用于截取封面）
+                 */
+                handleVideoError(event) {
+                    const video = event.target;
+                    if (!video || !this.videoResource) return;
+                    
+                    // 如果当前使用的是 Node URL 且失败，尝试切换到 Python URL
+                    if (video.src === this.videoResource.resolvedUrl && this.videoResource.fallbackUrl) {
+                        console.warn('Node 视频加载失败，切换到 Python 方式');
+                        video.src = this.videoResource.fallbackUrl;
+                        this.videoResource.resolvedUrl = this.videoResource.fallbackUrl;
+                        return;
+                    }
+                    
+                    if (video.error) {
+                        const errorCode = video.error.code;
+                        const errorMessage = video.error.message;
+                        console.error('视频加载错误:', {
+                            code: errorCode,
+                            message: errorMessage
+                        });
+
+                        // 如果是 CORS 错误或格式错误，标记为无法截取
+                        if (errorCode === 4 || errorMessage.includes('CORS') || errorMessage.includes('cross-origin')) {
+                            console.warn('⚠️ 视频跨域访问受限，无法截取第一帧作为封面');
+                            console.warn('提示：需要在视频服务器端设置 CORS 头（Access-Control-Allow-Origin）');
+                            console.warn('将直接显示视频播放器，不显示封面');
+                            // 不设置 videoPosterUrl，页面将直接显示视频播放器
+                            this.loading = false;
+                            return;
+                        }
+                    }
+                },
+                
+                /**
+                 * 播放视频加载错误处理
+                 */
+                handlePlayingVideoError(event) {
+                    const video = event.target;
+                    if (!video || !this.videoResource) return;
+                    
+                    // 如果当前使用的是 Node URL 且失败，尝试切换到 Python URL
+                    if (video.src === this.videoResource.resolvedUrl && this.videoResource.fallbackUrl) {
+                        console.warn('播放视频 Node 加载失败，切换到 Python 方式');
+                        video.src = this.videoResource.fallbackUrl;
+                        this.videoResource.resolvedUrl = this.videoResource.fallbackUrl;
+                    }
+                },
+                
+                /**
+                 * 图片加载错误处理
+                 */
+                handleImageError(event) {
+                    const img = event.target;
+                    const fallbackUrl = img.getAttribute('data-fallback');
+                    
+                    if (fallbackUrl && img.src !== fallbackUrl) {
+                        console.warn('图片 Node 加载失败，切换到 Python 方式');
+                        img.src = fallbackUrl;
+                    }
+                },
+                /**
+                 * 截取视频第一帧作为封面
+                 */
+                captureVideoFrame(video) {
+                    if (!video) {
+                        video = this.$refs.videoElement;
+                    }
+
+                    if (!video) {
+                        console.warn('视频元素不存在');
+                        return;
+                    }
+
+                    // 检查视频是否有错误
+                    if (video.error) {
+                        console.warn('视频加载有错误，无法截取:', video.error);
+                        return;
+                    }
+
+                    // 检查视频是否准备好
+                    if (video.readyState < 2) {
+                        // console.log('视频未准备好，等待...', video.readyState);
+                        setTimeout(() => this.captureVideoFrame(video), 200);
+                        return;
+                    }
+
+                    // 检查视频尺寸
+                    const videoWidth = video.videoWidth;
+                    const videoHeight = video.videoHeight;
+
+                    if (videoWidth === 0 || videoHeight === 0) {
+                        // console.log('视频尺寸无效，等待加载...', { videoWidth, videoHeight });
+                        setTimeout(() => this.captureVideoFrame(video), 200);
+                        return;
+                    }
+
+                    try {
+                        // 设置视频当前时间为第一帧（确保在开始位置）
+                        if (video.currentTime !== 0) {
+                            video.currentTime = 0;
+                        }
+
+                        // 等待视频跳转到第一帧
+                        const onSeeked = () => {
+                            try {
+                                // 创建 canvas 元素
+                                const canvas = document.createElement('canvas');
+                                const ctx = canvas.getContext('2d');
+
+                                // 设置 canvas 尺寸为视频尺寸
+                                canvas.width = videoWidth;
+                                canvas.height = videoHeight;
+
+                                // 将视频当前帧绘制到 canvas
+                                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                                // 将 canvas 转换为 base64 图片
+                                const dataURL = canvas.toDataURL('image/jpeg', 0.85);
+                                this.videoPosterUrl = dataURL;
+
+                                // console.log('✅ 视频第一帧截取成功', {
+                                //     width: videoWidth,
+                                //     height: videoHeight,
+                                //     readyState: video.readyState
+                                // });
+
+                                // 移除事件监听
+                                video.removeEventListener('seeked', onSeeked);
+                            } catch (error) {
+                                console.error('❌ 截取视频帧时出错:', error);
+                                if (error.name === 'SecurityError' || error.message.includes('Tainted')) {
+                                    console.warn('⚠️ CORS 安全限制：无法截取跨域视频第一帧');
+                                    console.warn('解决方案：需要在视频服务器（127.0.0.1:8000）设置 CORS 头');
+                                    console.warn('需要添加响应头：Access-Control-Allow-Origin: * 或 Access-Control-Allow-Origin: http://localhost:3001');
+                                }
+                                video.removeEventListener('seeked', onSeeked);
+                            }
+                        };
+
+                        // 如果视频已经在第一帧，直接截取
+                        if (video.currentTime === 0 && video.readyState >= 2) {
+                            // 稍微延迟一下，确保视频帧已经渲染
+                            setTimeout(() => {
+                                try {
+                                    const canvas = document.createElement('canvas');
+                                    const ctx = canvas.getContext('2d');
+                                    canvas.width = videoWidth;
+                                    canvas.height = videoHeight;
+                                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                                    const dataURL = canvas.toDataURL('image/jpeg', 0.85);
+                                    this.videoPosterUrl = dataURL;
+                                    // console.log('✅ 视频第一帧截取成功（直接截取）');
+                                } catch (error) {
+                                    console.error('❌ 直接截取失败:', error);
+                                    if (error.name === 'SecurityError' || error.message.includes('Tainted')) {
+                                        console.warn('⚠️ CORS 安全限制：无法截取跨域视频第一帧');
+                                    } else {
+                                        // 尝试使用 seeked 事件
+                                        video.addEventListener('seeked', onSeeked, { once: true });
+                                        video.currentTime = 0.1; // 稍微移动一下，触发 seeked
+                                    }
+                                }
+                            }, 100);
+                        } else {
+                            // 否则等待跳转到第一帧
+                            video.addEventListener('seeked', onSeeked, { once: true });
+                            video.currentTime = 0;
+                        }
+                    } catch (error) {
+                        console.error('截取视频第一帧失败:', error);
+                    }
+                },
+                /**
+                 * 播放视频
+                 */
+                playVideo() {
+                    this.isVideoPlaying = true;
+                    // 等待DOM更新后播放
+                    this.$nextTick(() => {
+                        const video = this.$refs.playingVideoElement;
+                        if (video) {
+                            video.play().catch(err => {
+                                console.error('视频播放失败:', err);
+                            });
+                        }
+                    });
+                },
+                /**
+                 * 暂停并清理视频，避免在页面切换后继续播放
+                 */
+                pauseAndCleanupVideo(reason = 'manual') {
+                    // 暂停播放中的视频
+                    const playingVideo = this.$refs.playingVideoElement;
+                    if (playingVideo && !playingVideo.paused) {
+                        try {
+                            playingVideo.pause();
+                            // console.log(`视频因 ${reason} 已暂停`);
+                        } catch (err) {
+                            console.warn('暂停视频失败', err);
+                        }
+                    }
+
+                    // 暂停用于截取封面的隐藏视频
+                    const hiddenVideo = this.$refs.videoElement;
+                    if (hiddenVideo && !hiddenVideo.paused) {
+                        try {
+                            hiddenVideo.pause();
+                        } catch (err) {
+                            console.warn('暂停隐藏视频失败', err);
+                        }
+                    }
+
+                    // 重置播放状态
+                    this.isVideoPlaying = false;
+                },
+                /**
+                 * 处理页面可见性变化
+                 */
+                handleVisibilityChange() {
+                    if (typeof document !== 'undefined' && document.hidden) {
+                        this.pauseAndCleanupVideo('visibilitychange');
+                    }
+                },
+                /**
+                 * 处理页面隐藏事件
+                 */
+                handlePageHide() {
+                    this.pauseAndCleanupVideo('pagehide');
+                },
+                /**
+                 * 处理路由变化事件
+                 */
+                handleRouteChange(event) {
+                    this.pauseAndCleanupVideo('route-change');
+                },
+                /**
+                 * 视频开始播放事件
+                 */
+                handleVideoPlay() {
+                    this.isVideoPlaying = true;
+                    // console.log('视频开始播放');
+                },
+                /**
+                 * 视频暂停事件
+                 */
+                handleVideoPause() {
+                    // 注意：这里不立即设置 isVideoPlaying = false
+                    // 因为用户可能只是暂停，而不是关闭视频
+                    // console.log('视频已暂停');
+                },
+                /**
+                 * 视频播放结束事件
+                 */
+                handleVideoEnded() {
+                    // console.log('视频播放结束');
+                    // 视频播放结束后，可以选择重置状态或保持当前状态
+                    // 这里保持 isVideoPlaying = true，以便用户可以重新播放
+                },
+                /**
+                 * 显示视频（点击视频时）
+                 */
+                showVideo() {
+                    this.isVideoPlaying = true;
+                },
+                /**
+                 * 获取图片URL（优先 Node，失败回退 Python）
+                 */
+                getImageUrl(filePath) {
+                    if (!filePath) return '';
+                    
+                    // 如果已经是完整URL，直接返回
+                    if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+                        return filePath;
+                    }
+                    
+                    // 如果是 Node 格式（/file/{id}），直接使用
+                    if (filePath.startsWith('/file/')) {
+                        return filePath;
+                    }
+                    
+                    // 否则使用 Python 方式
+                    const pythonUrl = G.Storage.get('PYTHONURL');
+                    if (pythonUrl) {
+                        return pythonUrl + (filePath.startsWith('/') ? filePath : '/' + filePath);
+                    }
+                    
+                    // 如果没有配置 Python URL，返回空字符串
+                    return '';
+                },
+                
+                /**
+                 * 获取图片URL（带兼容检测，用于图片加载）
+                 */
+                async getImageUrlWithFallback(filePath) {
+                    if (!filePath) return '';
+                    
+                    // 如果已经是完整URL，直接返回
+                    if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+                        return filePath;
+                    }
+                    
+                    // 如果是 Node 格式，先检测文件是否存在
+                    if (filePath.startsWith('/file/')) {
+                        try {
+                            const checkResponse = await fetch(filePath, { 
+                                method: 'HEAD',
+                                cache: 'no-cache'
+                            });
+                            
+                            if (checkResponse.ok) {
+                                return filePath;
+                            } else {
+                                // Node 文件不存在，回退到 Python 方式
+                                console.warn('Node 图片文件不存在，回退到 Python 方式');
+                                return this.getImageUrlByPython(filePath);
+                            }
+                        } catch (nodeError) {
+                            // Node 检测失败，尝试直接使用，如果失败再回退
+                            console.warn('Node 图片检测失败，尝试直接使用:', nodeError);
+                            return filePath; // 先尝试直接使用，让浏览器处理错误
+                        }
+                    }
+                    
+                    // 不是 Node 格式，使用 Python 方式
+                    return this.getImageUrlByPython(filePath);
+                },
+                
+                /**
+                 * 获取 Python 图片URL（兼容旧数据）
+                 */
+                getImageUrlByPython(filePath) {
+                    if (!filePath) return '';
+
+                    // 如果路径本身就是 Python 格式（/download/...），不再返回相同地址，避免与主地址重复
+                    if (!filePath.startsWith('/file/')) {
+                        return '';
+                    }
+
+                    const pythonUrl = G.Storage.get('PYTHONURL');
+                    if (pythonUrl) {
+                        return pythonUrl + (filePath.startsWith('/') ? filePath : '/' + filePath);
+                    }
+                    return '';
+                },
+                /**
+                 * 预览图片
+                 */
+                previewImage(index) {
+                    if (!this.imageResources || this.imageResources.length === 0) {
+                        return;
+                    }
+
+                    // 构建图片URL列表（最多4张），使用已解析的URL
+                    const imageUrls = this.imageResources.slice(0, 4).map(img => img.resolvedUrl || this.getImageUrl(img.file_path));
+
+                    // 使用 Element UI 的图片预览功能
+                    if (this.$preview && typeof this.$preview === 'function') {
+                        // 如果 Element UI 有预览方法
+                        this.$preview({
+                            urlList: imageUrls,
+                            initialIndex: index
+                        });
+                    } else {
+                        // 使用自定义预览弹窗
+                        this.showImagePreview(imageUrls, index);
+                    }
+                },
+                /**
+                 * 显示图片预览弹窗
+                 */
+                showImagePreview(imageUrls, currentIndex) {
+                    // 检查是否已存在预览弹窗，如果存在则先移除
+                    const existingPreview = document.querySelector('.image-preview-overlay');
+                    if (existingPreview) {
+                        existingPreview.remove();
+                    }
+
+                    // 确保索引在有效范围内
+                    if (currentIndex < 0) {
+                        currentIndex = 0;
+                    } else if (currentIndex >= imageUrls.length) {
+                        currentIndex = imageUrls.length - 1;
+                    }
+
+                    // 创建预览弹窗
+                    const previewDiv = document.createElement('div');
+                    previewDiv.className = 'image-preview-overlay';
+                    previewDiv.style.cssText = `
+                        position: fixed;
+                        top: 0;
+                        left: 0;
+                        right: 0;
+                        bottom: 0;
+                        background-color: rgba(0, 0, 0, 0.9);
+                        z-index: 9999;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        cursor: pointer;
+                    `;
+
+                    // 创建图片容器
+                    const imgContainer = document.createElement('div');
+                    imgContainer.style.cssText = `
+                        position: relative;
+                        max-width: 90vw;
+                        max-height: 90vh;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                    `;
+
+                    // 创建图片元素
+                    const img = document.createElement('img');
+                    img.src = imageUrls[currentIndex];
+                    img.style.cssText = `
+                        max-width: 100%;
+                        max-height: 90vh;
+                        object-fit: contain;
+                    `;
+
+                    // 创建关闭按钮
+                    const closeBtn = document.createElement('div');
+                    closeBtn.innerHTML = '×';
+                    closeBtn.style.cssText = `
+                        position: absolute;
+                        top: -40px;
+                        right: 0;
+        color: #fff;
+                        font-size: 40px;
+                        cursor: pointer;
+                        width: 40px;
+                        height: 40px;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        line-height: 1;
+                        z-index: 10000;
+                    `;
+
+                    // 创建导航按钮（如果有多张图片）
+                    let prevBtn = null;
+                    let nextBtn = null;
+                    let indexIndicator = null;
+
+                    // 切换图片的函数
+                    const switchImage = (newIndex) => {
+                        if (newIndex < 0 || newIndex >= imageUrls.length) {
+                            return; // 索引无效，不切换
+                        }
+                        // 更新图片源
+                        img.src = imageUrls[newIndex];
+                        // 更新索引指示器
+                        if (indexIndicator) {
+                            indexIndicator.textContent = `${newIndex + 1} / ${imageUrls.length}`;
+                        }
+                        // 更新当前索引（用于后续切换）
+                        previewDiv.dataset.currentIndex = newIndex;
+                    };
+
+                    if (imageUrls.length > 1) {
+                        // 上一张按钮
+                        prevBtn = document.createElement('div');
+                        prevBtn.innerHTML = '‹';
+                        prevBtn.style.cssText = `
+                            position: absolute;
+                            left: -60px;
+                            top: 50%;
+                            transform: translateY(-50%);
+                            color: #fff;
+                            font-size: 60px;
+                            cursor: pointer;
+                            width: 50px;
+                            height: 50px;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            user-select: none;
+                            z-index: 10000;
+                        `;
+                        prevBtn.onclick = (e) => {
+                            e.stopPropagation();
+                            const currentIdx = parseInt(previewDiv.dataset.currentIndex || currentIndex);
+                            const newIndex = (currentIdx - 1 + imageUrls.length) % imageUrls.length;
+                            switchImage(newIndex);
+                        };
+
+                        // 下一张按钮
+                        nextBtn = document.createElement('div');
+                        nextBtn.innerHTML = '›';
+                        nextBtn.style.cssText = `
+                            position: absolute;
+                            right: -60px;
+                            top: 50%;
+                            transform: translateY(-50%);
+                            color: #fff;
+                            font-size: 60px;
+                            cursor: pointer;
+                            width: 50px;
+                            height: 50px;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            user-select: none;
+                            z-index: 10000;
+                        `;
+                        nextBtn.onclick = (e) => {
+                            e.stopPropagation();
+                            const currentIdx = parseInt(previewDiv.dataset.currentIndex || currentIndex);
+                            const newIndex = (currentIdx + 1) % imageUrls.length;
+                            switchImage(newIndex);
+                        };
+
+                        // 索引指示器
+                        indexIndicator = document.createElement('div');
+                        indexIndicator.textContent = `${currentIndex + 1} / ${imageUrls.length}`;
+                        indexIndicator.style.cssText = `
+                            position: absolute;
+                            bottom: -40px;
+                            left: 50%;
+                            transform: translateX(-50%);
+                            color: #fff;
+                            font-size: 16px;
+                            background-color: rgba(0, 0, 0, 0.5);
+                            padding: 5px 15px;
+                            border-radius: 20px;
+                            z-index: 10000;
+                        `;
+                    }
+
+                    // 保存当前索引到 dataset
+                    previewDiv.dataset.currentIndex = currentIndex;
+
+                    // 关闭预览
+                    const closePreview = () => {
+                        document.removeEventListener('keydown', handleKeyDown);
+                        previewDiv.remove();
+                    };
+
+                    closeBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        closePreview();
+                    };
+
+                    previewDiv.onclick = (e) => {
+                        // 只有点击背景区域才关闭，不点击图片或按钮
+                        if (e.target === previewDiv) {
+                            closePreview();
+                        }
+                    };
+
+                    // 键盘事件
+                    const handleKeyDown = (e) => {
+                        if (e.key === 'Escape') {
+                            closePreview();
+                        } else if (e.key === 'ArrowLeft' && imageUrls.length > 1) {
+                            e.preventDefault();
+                            const currentIdx = parseInt(previewDiv.dataset.currentIndex || currentIndex);
+                            const newIndex = (currentIdx - 1 + imageUrls.length) % imageUrls.length;
+                            switchImage(newIndex);
+                        } else if (e.key === 'ArrowRight' && imageUrls.length > 1) {
+                            e.preventDefault();
+                            const currentIdx = parseInt(previewDiv.dataset.currentIndex || currentIndex);
+                            const newIndex = (currentIdx + 1) % imageUrls.length;
+                            switchImage(newIndex);
+                        }
+                    };
+
+                    document.addEventListener('keydown', handleKeyDown);
+
+                    // 组装元素
+                    imgContainer.appendChild(img);
+                    imgContainer.appendChild(closeBtn);
+                    if (prevBtn) imgContainer.appendChild(prevBtn);
+                    if (nextBtn) imgContainer.appendChild(nextBtn);
+                    if (indexIndicator) imgContainer.appendChild(indexIndicator);
+                    previewDiv.appendChild(imgContainer);
+
+                    // 添加到页面
+                    document.body.appendChild(previewDiv);
+                },
+                // async getStudentStudyProcess() {
+                //     if (!this.courseId) {
+                //         console.error('课程ID不存在');
+                //         return;
+                //     }
+
+                //     console.log('获取学生学习进度');
+                //     // 获取学生ID
+                //     const user = JSON.parse(sessionStorage.getItem('user') || '{}');
+                //     if (!user || !user.stu || !user.stu.student_id) {
+                //         console.error('用户信息不存在');
+                //         this.studyProcess = false;
+                //         return;
+                //     }
+
+                //     try {
+                //         const res = await G.get('/api/model/stu_study_process', {
+                //             sp_student_id: user.stu.student_id,
+                //             sp_course_id: this.courseId,
+                //             status: 1,
+                //         });
+
+                //         if (!res.errorMsg) {
+                //             this.studyProcess = res.length > 0;
+                //         } else {
+                //             console.error('获取学习进度失败:', res.errorMsg);
+                //             this.studyProcess = false;
+                //         }
+                //     } catch (err) {
+                //         console.error('查询学习进度异常:', err);
+                //         this.studyProcess = false;
+                //     }
+                // },
+                switchTab(tab) {
+                    this.activeTab = tab;
+                },
+                startLearning() {
+                    this.pauseAndCleanupVideo('navigation');
+                    
+                    if (!this.courseInfo) {
+                        G.toask('课程信息不存在，请稍后再试');
+                        return;
+                    }
+                    
+                    let ajaxHeader = G.Storage.get('ajaxHeader') || [];
+                    let token = ajaxHeader?.find(item => item.key === 'token')?.value;
+                    let user = sessionStorage.getItem('user') ? JSON.parse(sessionStorage.getItem('user')) : null;
+
+                    // 构建课程对象，格式与 CourseSelection 中的 course 对象保持一致
+                    const course = {
+                        ...this.courseInfo,
+                        sp_course_id: this.courseInfo.id || this.courseId,
+                        unitId: this.courseInfo.unitId || (user ? user.unitId : null),
+                        csname: this.courseInfo.name || this.courseInfo.csname,
+                        remark: this.courseInfo.remark,
+                        status: this.courseInfo.status,
+                        introduce: this.courseInfo.introduce,
+                        class_hour: this.courseInfo.class_hour,
+                        type: this.courseInfo.type,
+                        state: this.courseInfo.state
+                    };
+
+                    // 保存课程信息到sessionStorage
+                    sessionStorage.setItem('token', token);
+                    sessionStorage.setItem('course', JSON.stringify(course));
+
+                    // 设置ajaxHeader
+                    G.Storage.set('ajaxHeader', [{
+                        key: 'token',
+                        value: token
+                    },
+                    {
+                        key: 'unitId',
+                        value: course.unitId || (user ? user.unitId : null)
+                    }
+                    ], {
+                        type: 2
+                    });
+                    
+                    // 获取学习计划提醒
+                    const sp_course_id = course.sp_course_id;
+                    const sp_students_id = user?.stu?.student_id;
+                    if (sp_course_id && sp_students_id) {
+                        G.get('/api/learning/plan-warnings', {
+                            sp_course_id: sp_course_id,
+                            sp_students_id: sp_students_id
+                        }).then(warningsRes => {
+                            // 处理学习计划提醒数据
+                            let warningsData = [];
+                            if (Array.isArray(warningsRes)) {
+                                warningsData = warningsRes;
+                            } else if (warningsRes?.warnings) {
+                                warningsData = warningsRes.warnings;
+                            } else if (warningsRes?.data?.warnings) {
+                                warningsData = warningsRes.data.warnings;
+                            } else if (warningsRes?.data && Array.isArray(warningsRes.data)) {
+                                warningsData = warningsRes.data;
+                            }
+                            
+                            // 如果有提醒数据，显示通知
+                            if (warningsData.length > 0) {
+                                // 按类型分组显示，使用HTML格式展示多个提醒
+                                let messageHtml = '';
+                                if (warningsData.length === 1) {
+                                    messageHtml = warningsData[0].text;
+                                } else {
+                                    // 多个提醒时，使用列表形式展示
+                                    messageHtml = '<div style="text-align: left; line-height: 1.8;">';
+                                    warningsData.forEach((warning, index) => {
+                                        messageHtml += `<div style="margin-bottom: 8px;">${index + 1}. ${warning.text}</div>`;
+                                    });
+                                    messageHtml += '</div>';
+                                }
+                                
+                                this.$notify({
+                                    title: '学习计划提醒',
+                                    message: messageHtml,
+                                    duration: 180000, // 3分钟后自动关闭
+                                    dangerouslyUseHTMLString: true, // 允许使用HTML
+                                    type: 'warning'
+                                });
+                            }
+                        }).catch(err => {
+                            console.error('获取学习计划提醒失败:', err);
+                        });
+                    }
+                    
+                    G.$go('/pages/StudyCareerBridge/SelfStudy/index');
+                    // console.log('开始项目学习');
+                },
+                relatedCourses() {
+                    // console.log('查看相关项目课程');
+                    // 这里可以添加跳转到相关课程页面的逻辑
+                },
+                reInstall_pro() {
+                    this.pauseAndCleanupVideo('navigation');
+                    G.$go({
+                        url: '/pages/StudyCareerBridge/ShiJian/aiChatInstall'
+                    });
+                },
+                install_pro() {
+                    this.pauseAndCleanupVideo('navigation');
+                    G.$go({
+                        url: '/pages/StudyCareerBridge/ShiJian/aiChatInstall'
+                    });
+                },
+                /**
+                 * 跳转到首页（学习生涯桥）
+                 */
+                goToHome() {
+                    this.pauseAndCleanupVideo('navigation');
+                    G.$go('/pages/StudyCareerBridge/list');
+                },
+                /**
+                 * 跳转到项目列表
+                 */
+                goToProjectList() {
+                    this.pauseAndCleanupVideo('navigation');
+                    G.$go('/pages/StudyCareerBridge/list');
+                },
+            },
+            async mounted(query) {
+                // 从query中获取courseId
+                this.courseId = query.courseId || query.id;
+
+                if (!this.courseId) {
+                    console.error('缺少课程ID参数');
+                    G.alertx && G.alertx('缺少课程ID参数');
+                    // 延迟返回上一页
+                    setTimeout(() => {
+                        if (window.history && window.history.length > 1) {
+                            window.history.back();
+                        }
+                    }, 1500);
+                    return;
+                }
+
+                // console.log('课程ID:', this.courseId);
+
+                // 加载课程信息
+                await this.loadCourseInfo();
+
+                // 加载项目资源（视频和图片）
+                await this.loadProjectResources();
+
+                // 获取学生学习进度
+                // await this.getStudentStudyProcess();
+
+                // 监听页面可见性与离开事件，确保切换页面时视频不会继续播放
+                document.addEventListener('visibilitychange', this.handleVisibilityChange);
+                window.addEventListener('pagehide', this.handlePageHide);
+                window.addEventListener('beforeunload', this.handlePageHide);
+                window.addEventListener('hashchange', this.handleRouteChange);
+                window.addEventListener('popstate', this.handleRouteChange);
+            },
+            beforeDestroy() {
+                // 移除事件监听器
+                document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+                window.removeEventListener('pagehide', this.handlePageHide);
+                window.removeEventListener('beforeunload', this.handlePageHide);
+                window.removeEventListener('hashchange', this.handleRouteChange);
+                window.removeEventListener('popstate', this.handleRouteChange);
+                
+                // 清理视频相关资源
+                this.pauseAndCleanupVideo('destroy');
+            }
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    .project-detail-page1 {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        min-height: 100vh;
+        background-color: #f5f5f5;
+    }
+
+    /* 面包屑导航样式 */
+    .breadcrumb-container {
+        /* justify-content: center; */
+        align-items: center;
+        display: flex;
+        /* width: 1200px; */
+        margin: auto;
+        padding: 20px 0;
+        max-width: 1260px;
+        background-color: #f5f5f5;
+    }
+
+    .breadcrumb-link {
+        color: #409eff;
+        cursor: pointer;
+        transition: color 0.3s;
+    }
+
+    .breadcrumb-link:hover {
+        color: #66b1ff;
+        text-decoration: underline;
+    }
+
+    .project-detail-page {
+        border-radius: 12px;
+        width: 100%;
+        max-width: 1200px;
+        padding: 28px 30px;
+        margin: 0 auto;
+        background-color: #fff;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    /* 封面区域样式 */
+    .cover-section {
+        position: relative;
+        width: 100%;
+        overflow: hidden;
+        padding: 0;
+        margin: 0;
+        border-radius: 16px;
+    }
+
+    .video-wrapper {
+        position: relative;
+        width: 100%;
+    }
+
+    .video-poster {
+        position: relative;
+        width: 100%;
+        cursor: pointer;
+        border-radius: 4px;
+        overflow: hidden;
+        border: 1px solid #ddd;
+    }
+
+    .poster-image {
+        width: 100%;
+        height: auto;
+        display: block;
+    }
+
+    .play-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: rgba(0, 0, 0, 0.3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background-color 0.3s;
+    }
+
+    .video-poster:hover .play-overlay {
+        background-color: rgba(0, 0, 0, 0.5);
+    }
+
+    .play-button-icon {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        background-color: rgba(255, 255, 255, 0.9);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 32px;
+        color: #333;
+        transition: transform 0.3s, background-color 0.3s;
+        line-height: 1;
+    }
+
+    .video-poster:hover .play-button-icon {
+        transform: scale(1.1);
+        background-color: rgba(255, 255, 255, 1);
+    }
+
+    .cover-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .play-button {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        background-color: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .play-icon {
+        width: 0;
+        height: 0;
+        border-style: solid;
+        border-width: 20px 0 20px 30px;
+        border-color: transparent transparent transparent #ffffff;
+        margin-left: 5px;
+    }
+
+    /* 标签页导航样式 */
+    .tab-navigation {
+        display: flex;
+        background-color: #ffffff;
+        /* border-bottom: 1px solid #e8e8e8; */
+    }
+
+    .tab {
+        flex: 1;
+        padding: 16px 0;
+        text-align: start;
+        font-size: 24px;
+        font-weight: 500;
+        /* line-height: 72px; */
+        display: flex;
+        align-items: flex-end;
+        letter-spacing: 0px;
+
+        font-variation-settings: "opsz" auto;
+        color: #21212F;
+        /* border-bottom: 2px solid transparent; */
+    }
+
+    .tab.active {
+        color: #21212F;
+        border-bottom-color: #1890ff;
+    }
+
+    /* 内容区域样式 */
+    .content-section {
+        /* padding: 20px; */
+        min-height: 400px;
+    }
+
+    /* 项目介绍内容样式 */
+    .screenshot-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+        margin-bottom: 30px;
+    }
+
+    .screenshot-item {
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        cursor: pointer;
+        transition: transform 0.3s, box-shadow 0.3s;
+    }
+
+    .screenshot-item:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .screenshot-image {
+        width: 100%;
+        height: 330px;
+        object-fit: cover;
+        display: block;
+    }
+
+    /* 占位符样式 */
+    .no-video-placeholder,
+    .no-images-placeholder {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 200px;
+        background-color: #f5f5f5;
+        border-radius: 8px;
+        color: #999;
+        font-size: 14px;
+    }
+
+    .section-title {
+        font-size: 18px;
+        font-weight: bold;
+        color: #333333;
+        /* margin-bottom: 16px;   */
+        padding-left: 10px;
+        position: relative;
+    }
+
+    .section-title::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 4px;
+        height: 15px;
+        background: linear-gradient(180deg, #9481FF 0%, #3374F5 96%);
+        border-radius: 2px;
+    }
+
+    .project-intro,
+    .software-env {
+        background-color: #ffffff;
+        border-radius: 8px;
+        /* padding: 20px; */
+        margin-bottom: 20px;
+        /* box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05); */
+    }
+
+    .intro-text {
+        font-size: 14px;
+        line-height: 1.8;
+        color: #666666;
+    }
+
+    .env-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+    }
+
+    .env-item {
+        display: flex;
+        align-items: center;
+    }
+
+    .check-icon {
+        width: 20px;
+        height: 20px;
+        margin-right: 8px;
+    }
+
+    .env-text {
+        font-size: 14px;
+        color: #333333;
+    }
+
+    /* 用户交流内容样式 */
+    .exchange-placeholder {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 300px;
+        background-color: #ffffff;
+        border-radius: 8px;
+        color: #999999;
+    }
+
+    /* 底部操作按钮样式 */
+    .bottom_actions {
+        display: flex;
+        padding: 20px;
+        /* background-color: #ffffff; */
+        /* border-top: 1px solid #e8e8e8; */
+        position: sticky;
+        bottom: 0;
+    }
+
+    .bottom_actions1 {
+        border: 0;
+        width: 119px;
+        height: 48px;
+        border-radius: 8px;
+        opacity: 1;
+
+        /* 自动布局 */
+        display: flex;
+        flex-direction: row;
+        padding: 12px 24px;
+        gap: 10px;
+
+        background: #4D43C8;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        color: #fff;
+        margin-right: 33px;
+    }
+
+    .bottom_actions2 {
+        border: 0;
+
+        width: 155px;
+        height: 48px;
+        border-radius: 8px;
+        opacity: 1;
+
+        /* 自动布局 */
+        display: flex;
+        flex-direction: row;
+        padding: 12px 24px;
+        gap: 10px;
+
+        background: #4D43C8;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        color: #fff;
+    }
+
+    /* 响应式设计 */
+    @media (max-width: 768px) {
+        .cover-section {
+            height: 200px;
+        }
+
+        .play-button {
+            width: 60px;
+            height: 60px;
+        }
+
+        .screenshot-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        @media (max-width: 480px) {
+            .screenshot-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .env-grid {
+            grid-template-columns: 1fr;
+        }
+
+
+        .action-button {
+            margin: 5px 0;
+        }
+    }
+
+    .bottomdiv {
+        margin-top: 20px;
+        display: flex;
+        width: 100%;
+        background: #F9FAFB;
+    }
+
+    .tipss {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 0 20px;
+    }
+
+    .starttips {
+        height: 32px;
+        opacity: 1;
+
+        font-family: Roboto;
+        font-size: 24px;
+        font-weight: bold;
+        line-height: 32px;
+        letter-spacing: 0px;
+
+        font-feature-settings: "kern" on;
+        color: #1F2937;
+    }
+
+    .starttips1 {
+        height: 24px;
+        opacity: 1;
+
+        font-family: Roboto;
+        font-size: 16px;
+        font-weight: normal;
+        line-height: 24px;
+        letter-spacing: 0px;
+
+        font-feature-settings: "kern" on;
+        color: #4B5563;
+        margin-top: 8px;
+    }
+
+    .flex {
+        flex: 1;
+    }
+</style>

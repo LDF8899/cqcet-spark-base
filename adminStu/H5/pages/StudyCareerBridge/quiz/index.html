@@ -1,0 +1,611 @@
+<template>
+    <!-- 导航栏组件 -->
+    <navbar></navbar>
+
+    <!-- 外层容器 -->
+    <div class="quiz-page-wrapper">
+        <!-- 主容器 -->
+        <div class="main-container">
+            <!-- 课程详情组件 -->
+            <course-detail :active-tab="activeTab" @tab-change="handleTabChange"></course-detail>
+
+
+            <!-- 抢答主内容卡片 -->
+            <div class="quiz-content-card">
+                <!-- 头部区域 + 开关按钮 -->
+                <div class="quiz-header">
+                    <div>
+                        <div class="header-left">
+                            <div class="header-icon-bar"></div>
+                            <div class="header-title">课堂抢答</div>
+                        </div>
+                        <div class="header-sub">积极参与互动，抢占思维 C 位</div>
+                    </div>
+
+                    <!-- 🔥 开关按钮：控制是否访问数据库 -->
+                    <button
+                            class="poll-switch-btn"
+                            @click="togglePolling"
+                            :class="{ on: isPollEnabled, off: !isPollEnabled }"
+                    >
+                        {{ isPollEnabled ? '✅ 已经准备好了' : '⏹️ 没有准备好' }}
+                    </button>
+
+                    <div :class="['connection-badge', isOnline ? 'online' : '']">
+                        <span>{{ isOnline ? '● 在线' : '○ 离线' }}</span>
+                    </div>
+                </div>
+
+                <!-- 学生信息卡片 -->
+                <div class="student-card">
+                    <span class="student-label">当前学生：</span>
+                    <span class="student-value">{{ studentName }} ({{ studentId || '未绑定' }})</span>
+                </div>
+
+                <!-- 状态 1: 等待老师发布抢答 -->
+                <div v-if="!hasActiveQuiz && !isWaitingForReturn" class="waiting-card">
+                    <div class="waiting-icon">📡</div>
+                    <div class="waiting-title">等待老师发布抢答</div>
+                    <div class="waiting-desc">保持页面开启，抢答即将开始<br>老师点击「开始抢答」后自动刷新题目</div>
+                    <div class="tips-box">
+                        <p>💡 提示：请老师先在后台发布抢答并点击开始</p>
+                        <p>💡 提示：输入英文答案时请严格区分大小写</p>
+                        <p>💡 提示:口述题无需输入答案</p>
+                        <p>🔄 点击已经准备好后系统自动检测，无需手动频繁刷新</p>
+                        <!--                        <button class="manual-check-btn" @click="forceCheckQuiz">🔍 立即检查</button>-->
+                    </div>
+                </div>
+
+                <!-- 状态 2: 进行中的抢答 -->
+                <div v-if="hasActiveQuiz && !isWaitingForReturn" class="active-quiz-card">
+                    <div class="question-panel">
+                        <div class="quiz-title">{{ currentQuiz.title || '抢答题' }}</div>
+                        <div class="quiz-content">{{ currentQuiz.content }}</div>
+                        <!-- 显示答题方式 -->
+                        <div class="answer-type-tag" v-if="currentQuiz.answerType === 'oral'">🗣️ 口述题</div>
+                    </div>
+                    <!-- 倒计时模块 -->
+                    <div :class="['countdown-wrapper', { urgent: countdownRemaining <= 10 && countdownRemaining > 0 }]">
+                        <div class="countdown-number">{{ countdownRemaining }}</div>
+                        <div class="countdown-label">秒后截止</div>
+                    </div>
+                    <!-- 口述题提示 -->
+                    <div v-if="currentQuiz.answerType === 'oral'" class="oral-answer-tip">
+                        <p>💡 口述题：请直接点击抢答按钮，无需输入答案</p>
+                        <p>抢到后向老师口头回答即可</p>
+                    </div>
+                    <!-- 书面作答显示输入框 -->
+                    <div v-else class="answer-area">
+                        <div class="answer-label">
+                            <span>✍️ 你的答案</span>
+                        </div>
+                        <textarea v-model="studentAnswer" class="answer-textarea"
+                                  :disabled="!canAnswer"
+                                  placeholder="输入你的答案，抢先作答..."></textarea>
+                    </div>
+                    <button class="submit-btn" @click="handleRushAnswer" :disabled="!canSubmit">
+                        <span v-if="!isSubmitting">🚀 抢答并提交</span>
+                        <span v-else> 提交中...</span>
+                    </button>
+                    <div v-if="statusMessage" :class="['status-tip', statusMessage.type]">
+                        {{ statusMessage.text }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar",
+                "course-detail": "/components/CourseDetail/CourseDetail"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "课堂抢答"
+        }, {
+            data: {
+                // 学生信息
+                activeTab: 5,
+                studentName: '加载中...',
+                studentId: '',
+                // 网络状态
+                isOnline: true,
+                // 抢答状态机
+                hasActiveQuiz: false,
+                isWaitingForReturn: false,
+                // 当前抢答数据
+                currentQuiz: {
+                    id: null,
+                    title: '',
+                    content: '',
+                    countdown: 30,
+                    started_at: null,
+                    answerType: 'written'
+                },
+                countdownRemaining: 0,
+                studentAnswer: '',
+                canAnswer: true,
+                canSubmit: true,
+                isSubmitting: false,
+                statusMessage: null,
+                // 内部控制
+                pollTimer: null,
+                countdownTimer: null,
+                returnTimeout: null,
+                isRushed: false,
+                quizStartTime: null,
+                currentActiveId: null,
+                isEndingFlag: false,
+
+                // 🔥 默认关闭，需要手动点击按钮才能开启
+                isPollEnabled: false
+            },
+            mounted() {
+                console.log('[抢答] 页面挂载，初始化为没有准备好');
+                this.initUserFromStorage();
+                this.isPollEnabled = false;
+
+                window.addEventListener('beforeunload', this.handleBeforeUnload);
+                window.addEventListener('visibilitychange', this.handleVisibilityChange);
+
+                this.stopPollingOnRouteChange();
+            },
+            deactivated() {
+                console.log('[抢答] deactivated 触发，停止轮询');
+                this.isPollEnabled = false;
+                this.clearAllTimers();
+            },
+            activated() {
+                console.log('[抢答] activated 触发，保持关闭状态');
+                this.isPollEnabled = false;
+            },
+            beforeDestroy() {
+                console.log('[抢答] beforeDestroy 触发，清理资源');
+                this.isPollEnabled = false;
+                this.clearAllTimers();
+                window.removeEventListener('beforeunload', this.handleBeforeUnload);
+                window.removeEventListener('visibilitychange', this.handleVisibilityChange);
+            },
+            methods: {
+                handleTabChange(index) {
+                    this.activeTab = index;
+                },
+                handleBeforeUnload() {
+                    console.log('[抢答] 页面卸载');
+                    this.isPollEnabled = false;
+                    this.clearAllTimers();
+                },
+                handleVisibilityChange() {
+                    if (document.hidden) {
+                        console.log('[抢答] 页面隐藏，立即停止轮询');
+                        this.isPollEnabled = false;
+                        this.clearAllTimers();
+                    } else {
+                        console.log('[抢答] 页面显示');
+                    }
+                },
+                stopPollingOnRouteChange() {
+                    const originalPush = window.history.pushState;
+                    const originalReplace = window.history.replaceState;
+
+                    window.history.pushState = (...args) => {
+                        console.log('[抢答] 检测到路由跳转（pushState），停止轮询');
+                        this.isPollEnabled = false;
+                        this.clearAllTimers();
+                        return originalPush.apply(window.history, args);
+                    };
+
+                    window.history.replaceState = (...args) => {
+                        console.log('[抢答] 检测到路由跳转（replaceState），停止轮询');
+                        this.isPollEnabled = false;
+                        this.clearAllTimers();
+                        return originalReplace.apply(window.history, args);
+                    };
+
+                    window.addEventListener('popstate', () => {
+                        console.log('[抢答] 检测到返回按钮，停止轮询');
+                        this.isPollEnabled = false;
+                        this.clearAllTimers();
+                    });
+                },
+
+                togglePolling() {
+                    this.isPollEnabled = !this.isPollEnabled;
+                    console.log('[抢答] 手动切换轮询状态:', this.isPollEnabled ? '开启' : '关闭');
+                    if (this.isPollEnabled) {
+                        this.initPolling();
+                        this.showStatusTip('✅ 已开启自动检测', 'success');
+                    } else {
+                        this.clearAllTimers();
+                        this.showStatusTip('⏹️ 已停止自动检测', 'error');
+                    }
+                },
+
+// ... existing code ...
+
+                // 初始化用户信息
+                initUserFromStorage() {
+                    try {
+                        let userInfo = null;
+                        let user = null;
+                        const sessionUser = sessionStorage.getItem('user');
+                        if (sessionUser) {
+                            userInfo = JSON.parse(sessionUser);
+                        }
+                        const storageUser = localStorage.getItem('user') || sessionStorage.getItem('userRaw');
+                        if (storageUser) {
+                            try {
+                                user = JSON.parse(storageUser);
+                            } catch (e) { /* ignore */
+                            }
+                        }
+                        const finalUser = userInfo || user || {};
+                        if (finalUser.stu) {
+                            this.studentName = finalUser.stu.name || finalUser.stu.student_name || '智慧学员';
+                            this.studentId = finalUser.stu.student_id || '';
+                        } else if (finalUser.name) {
+                            this.studentName = finalUser.name;
+                            this.studentId = finalUser.id || '';
+                        } else {
+                            this.studentName = '张小明';
+                            this.studentId = '20240001';
+                        }
+                        console.log('[抢答] 学生信息加载:', this.studentName, this.studentId);
+                    } catch (e) {
+                        console.warn('获取用户信息失败', e);
+                        this.studentName = '测试学生';
+                        this.studentId = '10086';
+                    }
+                },
+
+                // 轮询活跃抢答
+                initPolling() {
+                    console.log('[抢答] 初始化轮询');
+                    if (!this.isPollEnabled) {
+                        console.log('[抢答] 轮询已关闭，不启动');
+                        return;
+                    }
+
+                    if (this.pollTimer) clearInterval(this.pollTimer);
+                    this.pollTimer = setInterval(() => {
+                        if (!this.isPollEnabled) {
+                            console.log('[抢答] 轮询检测到已关闭，自动停止');
+                            this.clearAllTimers();
+                            return;
+                        }
+                        console.log('[抢答] 执行轮询请求');
+                        this.fetchActiveQuiz();
+                    }, 500);
+                },
+// ... existing code ...
+
+
+                forceCheckQuiz() {
+                    // 🔥 只有开启时才能手动检查
+                    if (!this.isPollEnabled) {
+                        this.showStatusTip('请先开启检测功能', 'error');
+                        return;
+                    }
+                    this.fetchActiveQuiz(true);
+                },
+
+                fetchActiveQuiz(showMsg = false) {
+                    // 🔥 核心：开关关闭 → 永远不请求接口、不访问数据库
+                    if (!this.isPollEnabled) {
+                        console.log('[抢答] fetchActiveQuiz 被调用，但轮询已关闭，不执行请求');
+                        return;
+                    }
+
+                    const API_BASE = window.location.origin + '/api' || 'http://localhost:3001/api';
+                    const requestUrl = `${API_BASE}/quiz/active`;
+                    console.log('[抢答] 发送请求到:', requestUrl);
+                    fetch(requestUrl, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({})
+                    })
+                        .then(res => {
+                            if (!res.ok) throw new Error('网络异常');
+                            return res.json();
+                        })
+                        .then(result => {
+                            this.isOnline = true;
+                            if (result.success && result.data && result.data.status === 'active') {
+                                const quizData = result.data;
+                                if (this.currentActiveId !== quizData.id) {
+                                    this.startNewQuiz(quizData);
+                                } else {
+                                    this.syncCountdown(quizData);
+                                }
+                            } else {
+                                if (this.hasActiveQuiz && !this.isWaitingForReturn) {
+                                    this.finishQuizAndCleanup('ended_by_teacher');
+                                }
+                            }
+                        })
+                        .catch(err => {
+                            console.warn('抢答接口异常', err);
+                            this.isOnline = false;
+                        });
+                },
+
+                startNewQuiz(quiz) {
+                    console.log('\n========================================');
+                    console.log('🟢 开始新抢答');
+                    console.log('========================================\n');
+
+                    this.clearQuizTimers();
+                    this.isRushed = false;
+                    this.isSubmitting = false;
+                    this.statusMessage = null;
+                    this.studentAnswer = '';
+                    this.canAnswer = true;
+                    this.canSubmit = true;
+                    this.hasActiveQuiz = true;
+                    this.isWaitingForReturn = false;
+                    this.currentActiveId = quiz.id;
+
+                    this.currentQuiz = {
+                        id: quiz.id,
+                        title: quiz.title || '课堂抢答',
+                        content: quiz.content || quiz.question || '请阅读题目并快速作答',
+                        countdown: parseInt(quiz.countdown) || 30,
+                        started_at: quiz.started_at,
+                        answerType: quiz.answer_type || 'written'
+                    };
+
+                    const total = parseInt(quiz.countdown) || 30;
+                    let remaining = total;
+                    //
+                    // if (quiz.remaining_time !== undefined && quiz.remaining_time !== null && quiz.remaining_time >= 0) {
+                    //     remaining = Number(quiz.remaining_time);
+                    //     console.log('📡 使用服务器剩余时间:', remaining);
+                    // } else if (quiz.started_at && quiz.started_at !== '0000-00-00 00:00:00') {
+                    //     try {
+                    //         const match = quiz.started_at.match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+                    //         if (match) {
+                    //             const [, year, month, day, hour, minute, second] = match;
+                    //             const start = Date.UTC(year, month - 1, day, hour, minute, second);
+                    //             const now = Date.now();
+                    //             const elapsed = Math.floor((now - start) / 1000);
+                    //             remaining = Math.max(0, total - elapsed);
+                    //             console.log('📡 本地计算剩余时间:', remaining);
+                    //         }
+                    //     } catch (e) {
+                    //         console.error('计算剩余时间失败:', e);
+                    //     }
+                    // }
+
+                    if (quiz.started_at && quiz.started_at !== '0000-00-00 00:00:00') {
+                        try {
+                            const match = quiz.started_at.match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+                            if (match) {
+                                const [, year, month, day, hour, minute, second] = match;
+
+                                // 🎯 解决方案1：将时间字符串转换为 UTC 时间
+                                // 服务器时间是 CST (+0800)，需要加上 8 小时才是 UTC
+                                // const cstTime = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}+08:00`);
+                                // const start = cstTime.getTime();
+
+                                // 🎯 解决方案2：更简单的方法，直接创建 Date 对象，让浏览器解析
+                                // 添加时区信息，明确指定这是 CST 时间
+                                const cstTimeStr = `${year}-${month}-${day}T${hour}:${minute}:${second}+08:00`;
+                                const start = new Date(cstTimeStr).getTime();
+
+                                const now = Date.now();
+                                const elapsed = Math.floor((now - start) / 1000);
+                                remaining = Math.max(0, total - elapsed);
+                                console.log('📡 本地计算剩余时间:', remaining, '，原始时间:', quiz.started_at);
+                            }
+                        } catch (e) {
+                            console.error('计算剩余时间失败:', e);
+                        }
+                    }
+
+
+                    this.countdownRemaining = remaining;
+                    this.quizStartTime = Date.now() - (total - remaining) * 1000;
+
+
+                    if (quiz.is_paused === 1) {
+                        console.log('⏸️ 抢答一开始就处于暂停状态，剩余时间:', this.countdownRemaining);
+                        return;
+                    }
+
+                    if (remaining <= 0) {
+                        console.log('🛑 倒计时已归零，自动结束');
+                        this.finishQuizAndCleanup('timeout');
+                        return;
+                    }
+
+                    console.log('▶️ 启动倒计时，初始时间:', this.countdownRemaining);
+
+                    this.countdownTimer = setInterval(() => {
+                        if (this.countdownRemaining > 0) {
+                            this.countdownRemaining--;
+                            if (this.countdownRemaining === 0) {
+                                clearInterval(this.countdownTimer);
+                                this.countdownTimer = null;
+                                console.log('🛑 倒计时归 0，自动结束');
+                                this.finishQuizAndCleanup('timeout');
+                            }
+                        } else {
+                            clearInterval(this.countdownTimer);
+                            this.countdownTimer = null;
+                        }
+                    }, 1000);
+                },
+                syncCountdown(quiz) {
+                    if (!this.hasActiveQuiz) return;
+
+                    if (quiz.remaining_time !== undefined && quiz.remaining_time !== null && quiz.remaining_time > 0) {
+                        const serverRemaining = Math.ceil(Number(quiz.remaining_time));
+                        const isPaused = quiz.is_paused === 1;
+
+                        console.log('🔍 同步检查 - 服务器剩余:', serverRemaining, '服务器暂停:', isPaused, '本地暂停标志:', this._wasPaused);
+
+                        if (isPaused && !this._wasPaused) {
+                            console.log('⏸️ 状态变更：运行→暂停');
+                            this._wasPaused = true;
+                            if (this.countdownTimer) {
+                                clearInterval(this.countdownTimer);
+                                this.countdownTimer = null;
+                            }
+                            this.countdownRemaining = serverRemaining;
+                            console.log('⏸️ 倒计时已暂停，剩余时间:', this.countdownRemaining);
+                        } else if (!isPaused && this._wasPaused) {
+                            console.log('▶️ 状态变更：暂停→继续');
+                            this._wasPaused = false;
+                            this.countdownRemaining = serverRemaining;
+                            console.log('▶️ 倒计时已继续，剩余时间:', this.countdownRemaining);
+
+                            if (this.countdownTimer) {
+                                clearInterval(this.countdownTimer);
+                            }
+
+                            if (this.countdownRemaining > 0) {
+                                this.countdownTimer = setInterval(() => {
+                                    if (this.countdownRemaining > 0) {
+                                        this.countdownRemaining--;
+                                        if (this.countdownRemaining === 0) {
+                                            clearInterval(this.countdownTimer);
+                                            this.countdownTimer = null;
+                                            console.log('🛑 倒计时归 0，同步超时结束');
+                                            this.finishQuizAndCleanup('sync_timeout');
+                                        }
+                                    } else {
+                                        clearInterval(this.countdownTimer);
+                                        this.countdownTimer = null;
+                                    }
+                                }, 1000);
+                            } else {
+                                this.finishQuizAndCleanup('sync_timeout');
+                            }
+                        } else if (isPaused && this._wasPaused) {
+                            console.log('⏸️ 暂停维持，更新时间:', serverRemaining);
+                            this.countdownRemaining = serverRemaining;
+                        } else {
+                            console.log('▶️ 正常运行中，本地倒计时:', this.countdownRemaining);
+                        }
+
+                        if (this.countdownRemaining <= 0 && this.hasActiveQuiz) {
+                            console.log('🛑 倒计时归 0，同步超时结束');
+                            this.finishQuizAndCleanup('sync_timeout');
+                        }
+                    }
+                },
+
+                handleRushAnswer() {
+                    if (this.isRushed) {
+                        this.showStatusTip('你已经抢答过啦，等待结果即可', 'error');
+                        return;
+                    }
+                    if (this.currentQuiz.answerType === 'oral') {
+                        this.studentAnswer = '口述';
+                    } else {
+                        if (!this.studentAnswer || this.studentAnswer.trim() === '') {
+                            this.showStatusTip('✏️ 请填写答案后再提交', 'error');
+                            return;
+                        }
+                    }
+
+                    if (!this.canSubmit || this.isSubmitting) return;
+                    let answerTimeSec = 0;
+                    if (this.quizStartTime) {
+                        answerTimeSec = Math.floor((Date.now() - this.quizStartTime) / 1000);
+                        answerTimeSec = Math.max(0, answerTimeSec);
+                    }
+                    this.isSubmitting = true;
+                    this.canSubmit = false;
+                    const submitData = {
+                        quizId: this.currentQuiz.id,
+                        studentId: this.studentId,
+                        studentName: this.studentName,
+                        answer: this.currentQuiz.answerType === 'oral' ? '[口述答案]' : this.studentAnswer.trim(),
+                        answerTime: answerTimeSec
+                    };
+
+                    const API_BASE = window.location.origin + '/api' || 'http://localhost:3001/api';
+                    fetch(`${API_BASE}/quiz/submit`, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(submitData)
+                    })
+                        .then(res => res.json())
+                        .then(result => {
+                            this.isSubmitting = false;
+                            if (result.success) {
+                                this.isRushed = true;
+                                this.canAnswer = false;
+                                this.showStatusTip(`✅ 抢答成功！用时 ${answerTimeSec} 秒，答案已记录`, 'success');
+                                this.canSubmit = false;
+                            } else {
+                                this.showStatusTip(`❌ 提交失败：${result.message || '请重试'}`, 'error');
+                                this.canSubmit = true;
+                                this.isRushed = false;
+                            }
+                        })
+                        .catch(err => {
+                            console.error('提交抢答异常', err);
+                            this.isSubmitting = false;
+                            this.showStatusTip('网络异常，提交失败，请检查网络', 'error');
+                            this.canSubmit = true;
+                            this.isRushed = false;
+                        });
+                },
+                finishQuizAndCleanup(reason) {
+                    if (this.isEndingFlag) return;
+                    this.isEndingFlag = true;
+                    if (this.countdownTimer) {
+                        clearInterval(this.countdownTimer);
+                        this.countdownTimer = null;
+                    }
+                    this.hasActiveQuiz = false;
+                    this.isWaitingForReturn = true;
+                    this.canAnswer = false;
+                    this.canSubmit = false;
+                    if (this.returnTimeout) clearTimeout(this.returnTimeout);
+                    this.returnTimeout = setTimeout(() => {
+                        this.isWaitingForReturn = false;
+                        this.currentActiveId = null;
+                        this.isRushed = false;
+                        this.isEndingFlag = false;
+                        this.statusMessage = null;
+                    }, 3000);
+                    setTimeout(() => {
+                        this.isEndingFlag = false;
+                    }, 3500);
+                },
+                clearQuizTimers() {
+                    if (this.countdownTimer) {
+                        clearInterval(this.countdownTimer);
+                        this.countdownTimer = null;
+                    }
+                    if (this.returnTimeout) {
+                        clearTimeout(this.returnTimeout);
+                        this.returnTimeout = null;
+                    }
+                },
+                clearAllTimers() {
+                    if (this.pollTimer) {
+                        clearInterval(this.pollTimer);
+                        this.pollTimer = null;
+                    }
+                    this.clearQuizTimers();
+                },
+                showStatusTip(msg, type) {
+                    this.statusMessage = {text: msg, type: type};
+                    setTimeout(() => {
+                        if (this.statusMessage && this.statusMessage.text === msg) {
+                            this.statusMessage = null;
+                        }
+                    }, 3200);
+                }
+            }
+        });
+    })(Y)
+</script>
+、

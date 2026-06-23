@@ -1,0 +1,36 @@
+<template>
+  <master :title="title">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+  },
+  "enablePullDownRefresh": true
+},G.modelList({///配置listpage组件
+  	modelName:'agent',///entity名称
+    title:'智能体',
+    listPage(list,query){///query为前一个页面传过来的参数
+      
+    },
+    modeleditquery(edit,event,query){///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+      
+    }
+  },{
+    data:{
+      
+    },
+    mounted:function(query){
+      
+    }
+  }))
+})(Y)
+</script>
+<style scoped>
+  
+</style>

@@ -1,0 +1,142 @@
+/* Input Section */
+.chat-input-section {
+    padding-bottom: 20px;
+    background-color: #FFFFFF;
+}
+
+.input-card-wrapper {
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.input-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    transition: all 0.3s;
+    position: relative;
+}
+
+.input-card:focus-within {
+    border-color: #1D39C4;
+    box-shadow: 0 8px 24px rgba(29, 57, 196, 0.12);
+}
+
+.custom-textarea {
+    width: 100%;
+    height: 60px;
+    border: none;
+    resize: none;
+    font-size: 16px;
+    color: #111827;
+    outline: none;
+    font-family: inherit;
+    background: transparent;
+}
+
+.custom-textarea::placeholder {
+    color: #9CA3AF;
+}
+
+.custom-textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.input-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.tool-btn {
+    border: 1px solid #E5E7EB;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #6B7280;
+    cursor: pointer;
+    transition: all 0.2s;
+    background-color: #FFFFFF;
+}
+
+.tool-btn:hover {
+    background-color: #F3F4F6;
+    color: #1D39C4;
+}
+
+.knowledge-base-btn {
+    border: 1px solid #E5E7EB;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    color: #6B7280;
+    background-color: #FFFFFF;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 13px;
+}
+
+.knowledge-base-btn:hover {
+    background-color: #F3F4F6;
+    color: #1D39C4;
+    border-color: #1D39C4;
+}
+
+.knowledge-base-btn.active {
+    background-color: #E6F7FF;
+    color: #1D39C4;
+    border-color: #1D39C4;
+}
+
+.knowledge-base-btn i {
+    font-size: 16px;
+}
+
+.knowledge-base-text {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.send-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #1D39C4;
+    border: none;
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 18px;
+}
+
+.send-btn:disabled {
+    background: #E5E7EB;
+    color: #9CA3AF;
+    cursor: not-allowed;
+}
+
+.send-btn:not(:disabled):hover {
+    background: #102693;
+    transform: scale(1.05);
+}
+

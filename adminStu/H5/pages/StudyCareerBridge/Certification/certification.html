@@ -1,0 +1,1291 @@
+<template>
+  <navbar title="职业认证" showBack="true"></navbar>
+  <div class="certification-page1">
+    <div class="certification-page">
+      <!-- 大一专属通道模块 -->
+      <div class="certification-channel">
+        <div class="channel-header">
+          <div class="channel-icon">
+            <img src="images/certification/Authentication_channel.png" alt="认证通道">
+          </div>
+          <div class="channel-info">
+            <h3 class="channel-title">大一专属职业认证通道</h3>
+            <p class="channel-desc">当前需仅面向大一学生开放，聚焦P1-1初级开发工程师认证，帮助建立专业基础能力</p>
+          </div>
+        </div>
+        <div class="channel-action">
+          <button @click="viewReviewRequirements">查看评审要求
+            <img src="images/certification/arrow.png" alt="小箭头">
+          </button>
+          <i class="fa-solid fa-chevron-right"></i>
+        </div>
+      </div>
+
+      <!-- 选择等级区域 -->
+      <div class="level-selection-section" v-if="showLevelSelection || noCertification">
+        <div class="section-header">
+          <h3 class="section-title-text">选择认证等级</h3>
+        </div>
+        <div class="level-list">
+          <div 
+            v-for="level in levelList"
+            :key="level.id"
+            class="level-item"
+            @click="switchLevel(level.id)">
+            <div class="level-item-icon">
+              <img :src="level.image || 'images/certification/P1-2.png'" :alt="level.name">
+            </div>
+            <div class="level-item-info">
+              <h4 class="level-item-name">{{ level.name }}</h4>
+              <p class="level-item-desc">{{ level.description || '点击选择该认证等级' }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 等级进度模块 -->
+      <div class="progress-section" v-if="certificationData && !showLevelSelection">
+        <div class="progress-header">
+          <div class="progress-icon">
+            <img src="images/certification/P1-2.png" alt="中级开发工程师">
+          </div>
+          <div class="progress-info">
+            <h3 class="progress-title">{{ certificationData.title }}
+              <div class="progress-status">
+                <span class="status-tag">{{ certificationData.status }}</span>
+              </div>
+            </h3>
+            <div class="progress-bar">
+              <div class="progress-value" :style="{width: certificationData.progress + '%'}"></div>
+            </div>
+            <div class="progress-text-row">
+              <span class="expected-date">预计完成: {{ certificationData.expectedDate }}</span>
+              <span class="progress-text">进度: {{ certificationData.progress }}%</span>
+            </div>
+            <div class="progress-desc-container">
+              <p class="progress-desc">{{ certificationData.description }}</p>
+            </div>
+            <div class="progress-content">
+              <div class="progress-meta">  
+                <!-- <div class="progress-tags">
+                  <span class="tag-item" v-for="(tag, index) in certificationData.tags" :key="index">{{ tag }}</span>
+                </div> -->
+                <div class="switch-level-btn">
+                  <el-button type="primary" @click="goToSelectLevel">切换认证等级</el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 项目/课程模块 -->
+      <div class="project-course-section" v-if="!noCertification">
+        <div class="section-title">
+          <img src="images/certification/practical _project.png" alt="项目图标">
+        </div>
+        <!-- 内容区域 -->
+        <div class="content-section">
+          <div class="project-grid">
+            <!-- 实战项目区域 -->
+            <div class="project-card" v-for="project in projects" :key="project.id"
+              @click="viewProjectDetail(project)">
+              <div class="project-image">
+                <img :src="project.image" :alt="project.title">
+              </div>
+              <div class="project-info">
+                <span class="project-title">{{ project.title }}</span>
+                <p class="project-desc">{{ project.description }}</p>
+                <div class="project-team">
+                  <div class="project-meta">
+                    <img src="images/certification/time.png" alt="时间图">
+                    <div class="meta-level">{{ project.time }}周</div>
+                  </div>
+                  <div class="team-info">
+                    <img src="images/certification/team_logo.png" alt="团队图标">
+                    <span>团队项目</span>
+                  </div>
+                </div>
+                <div class="project-meta">
+                  <div class="meta-tags">
+                    <span class="meta-tag" v-for="(tag, index) in project.tags" :key="index">{{ tag }}</span>
+                  </div>
+                </div>
+                <div class="project-action">
+                  <span>查看项目详情</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </div>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "navbar": "/components/Navbar/Navbar"
+      },
+      "enablePullDownRefresh": true
+    }, {
+      data: {
+        certificationData: null,
+        noCertification: false,
+        showLevelSelection: false,
+        showSelectLevelDialog: false,
+        selectedLevel: '',
+        currentSpLevelId: '',
+        levelList: [],
+        submitting: false,
+        projects: []
+      },
+      methods: {
+        updateLevelProgress: async function(studentId, spLevelId) {
+          var _this = this;
+          
+          try {
+            var ret = await G.post('/api/certification/updateLevelProgress', {
+              studentId: studentId,
+              spLevelId: spLevelId
+            });
+            
+            if (ret && ret.success) {
+              if (_this.certificationData) {
+                _this.certificationData.progress = ret.data.progress;
+                _this.certificationData.status = ret.data.progress >= 100 ? '已完成' : '进行中';
+              }
+            }
+          } catch (e) {
+          }
+        },
+        getCurrentSpLevelId: async function() {
+          var _this = this;
+          
+          var spLevelId = null;
+          
+          try {
+            spLevelId = sessionStorage.getItem('currentSpLevelId');
+          } catch (e) {
+          }
+          
+          if (spLevelId) {
+            _this.setData({
+              currentSpLevelId: spLevelId,
+              selectedLevel: spLevelId
+            });
+            return spLevelId;
+          }
+          
+          var studentId = null;
+          
+          try {
+            var userStr = sessionStorage.getItem('user');
+            if (userStr) {
+              var user = JSON.parse(userStr);
+              studentId = user?.student_id || user?.stu?.student_id || user?.id;
+            }
+          } catch (e) {
+          }
+          
+          if (!studentId) {
+            return null;
+          }
+          
+          var apiUrl = '/api/model/sp_student_level?student_id=' + studentId;
+          
+          try {
+            var ret = await G.get(apiUrl, {});
+            
+            var records = [];
+            if (Array.isArray(ret)) {
+              records = ret;
+            } else if (ret && Array.isArray(ret.rows)) {
+              records = ret.rows;
+            } else if (ret && Array.isArray(ret.data)) {
+              records = ret.data;
+            } else if (ret && !ret.errorMsg && ret.id) {
+              records = [ret];
+            }
+            
+            if (records.length > 0) {
+              records.sort(function(a, b) {
+                var updateTimeA = a.updateTime || 0;
+                var updateTimeB = b.updateTime || 0;
+                return updateTimeB - updateTimeA;
+              });
+              
+              spLevelId = records[0].sp_level_id;
+              _this.setData({
+                currentSpLevelId: spLevelId,
+                selectedLevel: spLevelId
+              });
+              return spLevelId;
+            }
+            
+            return null;
+          } catch (e) {
+            return null;
+          }
+        },
+        getCertificationProjects: async function(spLevelId) {
+          var _this = this;
+          
+          var studentId = null;
+          
+          try {
+            var userStr = sessionStorage.getItem('user');
+            if (userStr) {
+              var user = JSON.parse(userStr);
+              studentId = user?.student_id || user?.stu?.student_id || user?.id;
+            }
+          } catch (e) {
+          }
+          
+          if (!studentId) {
+            return;
+          }
+          
+          var apiUrl = '/api/certification/projects?studentId=' + studentId;
+          if (spLevelId) {
+            apiUrl += '&spLevelId=' + spLevelId;
+          }
+          
+          var ret = await G.get(apiUrl, {});
+          
+          if (!ret || ret.errorMsg) {
+            return;
+          }
+          
+          _this.setData({
+            projects: ret
+          });
+        },
+        getCertificationData: async function(spLevelId) {
+          var _this = this;
+          
+          var studentId = null;
+          
+          try {
+            var userStr = sessionStorage.getItem('user');
+            if (userStr) {
+              var user = JSON.parse(userStr);
+              studentId = user?.student_id || user?.stu?.student_id || user?.id;
+            }
+          } catch (e) {
+          }
+          
+          var apiUrl = '/api/certification/progress';
+          if (studentId) {
+            apiUrl += '?studentId=' + studentId;
+            if (spLevelId) {
+              apiUrl += '&spLevelId=' + spLevelId;
+            }
+          }
+
+          var ret = await G.get(apiUrl, {});
+            
+            if (!ret || ret.errorMsg || !ret.title) {
+              _this.setData({
+                certificationData: null,
+                noCertification: true
+              });
+            } else {
+              _this.setData({
+                certificationData: ret,
+                noCertification: false
+              });
+              
+              if (studentId && spLevelId) {
+                _this.updateLevelProgress(studentId, spLevelId);
+              }
+            }
+        },
+        viewProjectDetail(project) {
+          G.$go('/pages/StudyCareerBridge/ShiJian/practiceCourseDetail?courseId=' + project.id);
+        },
+        viewReviewRequirements() {
+        },
+        viewDetails() {
+        },
+        goToSelectLevel() {
+          this.showLevelSelection = true;
+          this.getLevelList();
+        },
+        getLevelList: async function() {
+          var _this = this;
+          
+          var params = { unitId: 'all' };
+          
+          var ret = await G.get('/api/model/sp_level', params);
+          
+          if (!ret || ret.errorMsg) {
+            G.showToast({
+              title: ret.errorMsg || '获取等级列表失败',
+              icon: 'none',
+              duration: 2000
+            });
+            return;
+          }
+          
+          var levelList = [];
+          
+          if (Array.isArray(ret)) {
+            levelList = ret;
+          } else if (ret && Array.isArray(ret.rows)) {
+            levelList = ret.rows;
+          } else if (ret && Array.isArray(ret.data)) {
+            levelList = ret.data;
+          }
+          
+          if (levelList.length > 0) {
+            _this.setData({
+              levelList: levelList
+            });
+          } else {
+            G.showToast({
+              title: '暂无等级数据',
+              icon: 'none',
+              duration: 2000
+            });
+          }
+        },
+        selectLevel: function(levelId) {
+          this.selectedLevel = levelId;
+        },
+        switchLevel: async function(levelId) {
+          var _this = this;
+          
+          if (!levelId) {
+            G.showToast({
+              title: '请选择认证等级',
+              icon: 'none',
+              duration: 2000
+            });
+            return;
+          }
+          
+          var studentId = null;
+          
+          try {
+            var userInfoStr = sessionStorage.getItem('userInfo');
+            if (userInfoStr) {
+              var userInfo = JSON.parse(userInfoStr);
+              studentId = userInfo?.student_id || userInfo?.stu?.student_id || userInfo?.id;
+            }
+          } catch (e) {
+          }
+          
+          if (!studentId) {
+            try {
+              var userStr = G.Storage.get('user');
+              if (userStr) {
+                var user = typeof userStr === 'string' ? JSON.parse(userStr) : userStr;
+                studentId = user?.student_id || user?.stu?.student_id || user?.id;
+              }
+            } catch (e) {
+            }
+          }
+          
+          if (!studentId) {
+            try {
+              var userStr2 = sessionStorage.getItem('user');
+              if (userStr2) {
+                var user2 = typeof userStr2 === 'string' ? JSON.parse(userStr2) : userStr2;
+                studentId = user2?.student_id || user2?.stu?.student_id || user2?.id;
+              }
+            } catch (e) {
+            }
+          }
+          
+          if (!studentId) {
+            G.showToast({
+              title: '获取学生信息失败',
+              icon: 'none',
+              duration: 2000
+            });
+            return;
+          }
+          
+          var checkParams = {
+            student_id: studentId,
+            sp_level_id: levelId
+          };
+          
+          var checkRet = await G.get('/api/model/sp_student_level', checkParams);
+          
+          var existingRecords = [];
+          
+          if (Array.isArray(checkRet)) {
+            existingRecords = checkRet;
+          } else if (checkRet && Array.isArray(checkRet.rows)) {
+            existingRecords = checkRet.rows;
+          } else if (checkRet && Array.isArray(checkRet.data)) {
+            existingRecords = checkRet.data;
+          } else if (checkRet && !checkRet.errorMsg && checkRet.id) {
+            existingRecords = [checkRet];
+          }
+          
+          if (existingRecords.length > 0) {
+            sessionStorage.setItem('currentSpLevelId', levelId);
+            _this.setData({
+              currentSpLevelId: levelId,
+              showLevelSelection: false
+            });
+            _this.getCertificationData(levelId);
+            _this.getCertificationProjects(levelId);
+            _this.$message({
+              message: '切换成功',
+              type: 'success',
+              duration: 1000,
+              customClass: 'center-message'
+            });
+            return;
+          }
+          
+          var currentDate = new Date();
+          var expectedDate = new Date(currentDate);
+          expectedDate.setMonth(expectedDate.getMonth() + 6);
+          
+          var expectedDateStr = expectedDate.getFullYear() + '-' + 
+            String(expectedDate.getMonth() + 1).padStart(2, '0') + '-' + 
+            String(expectedDate.getDate()).padStart(2, '0');
+          
+          var data = {
+            student_id: studentId,
+            sp_level_id: levelId,
+            progress: 0,
+            expectedDate: expectedDateStr
+          };
+          
+          var ret = await G.post('/api/model/sp_student_level', data);
+          
+          if (ret && !ret.errorMsg) {
+            sessionStorage.setItem('currentSpLevelId', levelId);
+            _this.setData({
+              currentSpLevelId: levelId,
+              showLevelSelection: false
+            });
+            _this.getCertificationData(levelId);
+            _this.getCertificationProjects(levelId);
+            _this.$message({
+              message: '选择成功',
+              type: 'success',
+              duration: 1000,
+              customClass: 'center-message'
+            });
+          } else {
+            G.showToast({
+              title: ret.errorMsg || '切换失败',
+              icon: 'none',
+              duration: 2000
+            });
+          }
+        },
+        confirmSelectLevel() {
+          var _this = this;
+          
+          if (!levelId) {
+            G.showToast({
+              title: '请选择认证等级',
+              icon: 'none',
+              duration: 2000
+            });
+            return;
+          }
+          
+          var studentId = null;
+          
+          try {
+            var userInfoStr = sessionStorage.getItem('userInfo');
+            if (userInfoStr) {
+              var userInfo = JSON.parse(userInfoStr);
+              studentId = userInfo?.student_id || userInfo?.stu?.student_id || userInfo?.id;
+            }
+          } catch (e) {
+          }
+          
+          if (!studentId) {
+            try {
+              var userStr = G.Storage.get('user');
+              if (userStr) {
+                var user = typeof userStr === 'string' ? JSON.parse(userStr) : userStr;
+                studentId = user?.student_id || user?.stu?.student_id || user?.id;
+              }
+            } catch (e) {
+            }
+          }
+          
+          if (!studentId) {
+            try {
+              var userStr2 = sessionStorage.getItem('user');
+              if (userStr2) {
+                var user2 = typeof userStr2 === 'string' ? JSON.parse(userStr2) : userStr2;
+                studentId = user2?.student_id || user2?.stu?.student_id || user2?.id;
+              }
+            } catch (e) {
+            }
+          }
+          
+          if (!studentId) {
+            G.showToast({
+              title: '获取学生信息失败',
+              icon: 'none',
+              duration: 2000
+            });
+            this.submitting = false;
+            return;
+          }
+          
+          var _this = this;
+          
+          var checkParams = {
+            student_id: studentId,
+            sp_level_id: this.selectedLevel
+          };
+          
+          G.get('/api/model/sp_student_level', checkParams, function(checkRet) {
+            var existingRecords = [];
+            
+            if (Array.isArray(checkRet)) {
+              existingRecords = checkRet;
+            } else if (checkRet && Array.isArray(checkRet.rows)) {
+              existingRecords = checkRet.rows;
+            } else if (checkRet && Array.isArray(checkRet.data)) {
+              existingRecords = checkRet.data;
+            } else if (checkRet && !checkRet.errorMsg && checkRet.id) {
+              existingRecords = [checkRet];
+            }
+            
+            if (existingRecords.length > 0) {
+              _this.submitting = false;
+              _this.showSelectLevelDialog = false;
+              sessionStorage.setItem('currentSpLevelId', _this.selectedLevel);
+              _this.getCertificationData(_this.selectedLevel);
+              _this.getCertificationProjects(_this.selectedLevel);
+              G.showToast({
+                title: '切换成功',
+                icon: 'success',
+                duration: 2000
+              });
+              return;
+            }
+            
+            var currentDate = new Date();
+            var expectedDate = new Date(currentDate);
+            expectedDate.setMonth(expectedDate.getMonth() + 6);
+            
+            var expectedDateStr = expectedDate.getFullYear() + '-' + 
+              String(expectedDate.getMonth() + 1).padStart(2, '0') + '-' + 
+              String(expectedDate.getDate()).padStart(2, '0');
+            
+            var data = {
+              student_id: studentId,
+              sp_level_id: _this.selectedLevel,
+              progress: 0,
+              expectedDate: expectedDateStr
+            };
+            
+            G.post('/api/model/sp_student_level', data, function(ret) {
+              _this.submitting = false;
+              
+              if (ret && !ret.errorMsg) {
+                G.showToast({
+                  title: '选择成功',
+                  icon: 'success',
+                  duration: 2000
+                });
+                
+                _this.showSelectLevelDialog = false;
+                sessionStorage.setItem('currentSpLevelId', _this.selectedLevel);
+                _this.getCertificationData(_this.selectedLevel);
+                _this.getCertificationProjects(_this.selectedLevel);
+              } else {
+                G.showToast({
+                  title: ret.errorMsg || '切换失败',
+                  icon: 'none',
+                  duration: 2000
+                });
+              }
+            });
+          }, {
+            loading: true,
+            errNotify: false
+          });
+        }
+      },
+      mounted: async function () {
+        this.getLevelList();
+        var spLevelId = await this.getCurrentSpLevelId();
+        this.getCertificationData(spLevelId);
+        this.getCertificationProjects(spLevelId);
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  /* 页面整体样式 */
+  .certification-page1 {
+    width: 98vw;
+    display: flex;
+    justify-content: center;
+  }
+
+  .certification-page {
+    padding-bottom: 20px;
+    padding: 20px 20px;
+    background-color: #f5f5f5;
+    width: 100%;
+    max-width: 1152px;
+    min-height: 100vh;
+  }
+
+  /* 认证通道样式 */
+  .certification-channel {
+    background-color: #fff;
+    padding: 24px;
+    margin-bottom: 20px;
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  /* 等级选择区域样式 */
+  .level-selection-section {
+    background-color: #fff;
+    padding: 24px;
+    margin-bottom: 20px;
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+
+  .section-header {
+    margin-bottom: 20px;
+  }
+
+  .section-title-text {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    margin: 0;
+  }
+
+  .channel-header {
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .channel-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 16px;
+    overflow: hidden;
+  }
+
+  .channel-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .channel-info {
+    flex: 1;
+  }
+
+  .channel-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 8px;
+  }
+
+  .channel-desc {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.5;
+  }
+
+  .channel-action {
+    display: flex;
+    align-items: center;
+    color: #1890ff;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .channel-action button {
+    background: none;
+    border: 1px solid #000000;
+    color: #000000;
+    font-size: 14px;
+    cursor: pointer;
+    padding: 4px 12px;
+    border-radius: 20px;
+    transition: background-color 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .channel-action button img {
+    width: 14px;
+    height: 14px;
+    margin-left: 4px;
+  }
+
+  .channel-action button:hover {
+    background-color: #e6f7ff;
+  }
+
+  .channel-action i {
+    margin-left: 4px;
+    font-size: 12px;
+  }
+
+  /* 进度条样式 */
+  .progress-section {
+    background-color: #fff;
+    padding: 24px;
+    margin-bottom: 20px;
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 16px;
+  }
+
+  .progress-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 16px;
+    color: #1890ff;
+    font-size: 24px;
+    overflow: hidden;
+  }
+
+  .progress-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .progress-info {
+    flex: 1;
+  }
+
+  .progress-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: right;
+  }
+
+  .progress-desc {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.5;
+  }
+
+  .progress-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    width: fit-content;
+  }
+
+  .status-tag {
+    padding: 4px 12px;
+    background-color: #e6f7ff;
+    color: #1890ff;
+    border-radius: 12px;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .progress-text {
+    font-size: 14px;
+    color: #666;
+    text-align: right;
+    display: block;
+  }
+
+  .progress-text-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+  }
+
+  .progress-content {
+    margin-top: 16px;
+  }
+
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+
+  .expected-date {
+    font-size: 14px;
+    color: #666;
+  }
+
+  .progress-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1;
+    justify-content: flex-start;
+  }
+
+  .tag-item {
+    padding: 4px 12px;
+    background-color: #e6f7ff;
+    color: #1890ff;
+    border-radius: 12px;
+    font-size: 12px;
+  }
+
+  .progress-bar {
+    width: 100%;
+    height: 8px;
+    background-color: #f0f0f0;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 1px;
+  }
+
+  .progress-value {
+    height: 100%;
+    background-color: #1890ff;
+    border-radius: 4px;
+  }
+
+  /* 项目/课程模块样式 */
+  .project-course-section {
+    background-color: #fff;
+    padding: 20px;
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    margin-top: 10px;
+    position: relative;
+  }
+
+  .corner-decoration {
+    position: absolute;
+    top: 3%;
+    left: 3%;
+    width: 16%;
+    height: 2.5%;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .corner-decoration img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  /* 标签切换 */
+  .tab-section {
+    display: flex;
+    margin-bottom: 20px;
+    border-bottom: 1px solid #f0f0f0;
+  }
+
+  .tab-item {
+    padding: 10px 20px;
+    font-size: 16px;
+    font-weight: 500;
+    color: #666;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    margin-right: 20px;
+  }
+
+  .tab-item.active {
+    color: #1890ff;
+  }
+
+  .tab-item.active::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background-color: #1890ff;
+  }
+
+  /* 内容区域 */
+  .content-section {
+    padding: 10px 0;
+    padding-top: 3%;
+  }
+
+  /* 项目网格 */
+  .project-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 15px;
+  }
+
+  /* 分组标题 */
+  .section-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 2px;
+    text-align: center;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .section-title img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  /* 项目卡片 */
+  .project-card {
+    background-color: #fff;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    cursor: pointer;
+    transition: all 0.3s;
+    width: 100%;
+    height: 606px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .project-card:hover {
+    filter: grayscale(0.3);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  }
+
+  .project-image {
+    width: calc(100% - 32px);
+    height: 270px;
+    overflow: hidden;
+    border-radius: 16px;
+    margin: 16px;
+  }
+
+  .project-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .project-info {
+    padding: 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .project-title {
+    margin-bottom: 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: all 0.3s ease;
+    cursor: pointer;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 32px;
+    letter-spacing: 0.05px;
+    color: #000000;
+    z-index: 0;
+  }
+
+  .project-title:hover {
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    overflow: visible;
+  }
+
+  .project-desc {
+    margin-bottom: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: all 0.3s ease;
+    cursor: pointer;
+    font-size: 16px;
+    font-weight: normal;
+    line-height: 24px;
+    letter-spacing: 0px;
+    color: #4B5563;
+  }
+
+  .project-desc:hover {
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    overflow: visible;
+    white-space: normal;
+    display: block;
+    max-height: none;
+  }
+
+  .project-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .meta-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .meta-tag {
+    padding: 4px 12px;
+    background-color: #f0f5ff;
+    color: #1890ff;
+    border-radius: 12px;
+    font-size: 12px;
+  }
+
+  .meta-level {
+    font-size: 12px;
+    color: #333;
+  }
+
+  .project-team {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    margin-bottom: 16px;
+    font-size: 12px;
+    color: #666;
+  }
+
+  .project-meta {
+    display: flex;
+    align-items: center;
+  }
+
+  .project-team img {
+    width: 12px;
+    height: 12px;
+    margin-right: 2px;
+  }
+
+  .team-info {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+  }
+
+  .team-info i {
+    margin-right: 4px;
+    color: #999;
+  }
+
+  .team-progress {
+    color: #1890ff;
+  }
+
+  .project-action {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 12px;
+    background-color: #1890ff;
+    color: #fff;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+    margin-top: auto;
+    margin-bottom: 16px;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .project-action:hover {
+    background-color: #40a9ff;
+  }
+
+  /* 课程卡片进度条 */
+  .project-progress {
+    margin-bottom: 6px;
+    height: 6px;
+  }
+
+  .project-progress .progress-bar {
+    height: 100%;
+  }
+
+  .project-progress .progress-value {
+    background-color: #1890ff;
+  }
+
+  .no-certification-tip {
+    display: flex;
+    align-items: center;
+    padding: 20px;
+    padding-left: 0;
+  }
+
+  .tip-icon {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 20px;
+    overflow: hidden;
+  }
+
+  .tip-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .tip-content {
+    flex: 1;
+  }
+
+  .tip-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 8px;
+  }
+
+  .tip-desc {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.5;
+    margin-bottom: 16px;
+  }
+
+  .tip-btn {
+    background-color: #1890ff;
+    color: #fff;
+    border: none;
+    padding: 8px 24px;
+    border-radius: 20px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+  }
+
+  .tip-btn:hover {
+    background-color: #40a9ff;
+  }
+
+  /* 等级列表样式 */
+  .level-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .level-item {
+    display: flex;
+    align-items: center;
+    padding: 16px;
+    border: 2px solid #e8e8e8;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    background-color: #fff;
+  }
+
+  .level-item:hover {
+    border-color: #1890ff;
+    background-color: #f0f9ff;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(24, 144, 255, 0.15);
+  }
+
+  .level-item-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 16px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background-color: #f5f5f5;
+  }
+
+  .level-item-icon img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .level-item-info {
+    flex: 1;
+  }
+
+  .level-item-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: #333;
+    margin: 0 0 4px 0;
+  }
+
+  .level-item-desc {
+    font-size: 13px;
+    color: #999;
+    margin: 0;
+    line-height: 1.4;
+  }
+</style>
+<style>
+  .center-message {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    z-index: 9999 !important;
+  }
+</style>

@@ -1,0 +1,598 @@
+<template>
+  <div class="app">
+    <div class="main-layout">
+      <!-- 左侧课程导航 -->
+      <div class="sidebar">
+        <div class="sidebar-card">
+          <div class="back-button">
+            <button v-if="!isEmbedded" @click="handelBack()">
+              <i class="fas fa-arrow-left"></i>
+              返回
+            </button>
+          </div>
+          <h2 class="chapter-title">{{currentChapter ? currentChapter.name : '章节详情'}}</h2>
+          <p class="chapter-info">共 {{courseList.length}} 个资料·已学习 {{completedCount}} 个资料</p>
+
+          <div class="course-list">
+            <div v-for="(item, index) in visibleCourseList" :key="index" class="course-item"
+              :class="{completed: documentStatus[item.id] === 'completed'}">
+              <div class="course-item-content" @click="playDocument(item)">
+                <div class="course-left">
+                  <i class="fas fa-file-alt"
+                    :class="currentDocumentId === item.id ? 'icon-active' : 'icon-inactive'"></i>
+                  <div>
+                    <h3 class="course-title">{{item.name}}</h3>
+                    <span class="course-duration">{{item.type.toUpperCase()}}</span>
+                  </div>
+                </div>
+                <span class="course-status" :class="{active: currentDocumentId === item.id}">
+                  <i v-if="currentDocumentId === item.id" class="el-icon-view" style="margin-right:4px;"></i>
+                  <i v-else-if="documentStatus[item.id] === 'completed'" class="el-icon-success" style="margin-right:4px;color:#67C23A;"></i>
+                  {{getStatusText(item)}}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧文档展示区域 -->
+      <div class="content">
+        <div class="content-card">
+          <div class="content-header">
+            <div style="display:flex; align-items:center; gap:8px;">
+            <h1 class="lesson-title">{{currentDocument ? currentDocument.name : '请选择资料'}}</h1>
+              <i v-if="currentDocument && documentStatus[currentDocument.id] === 'completed'" class="el-icon-success" style="color:#67C23A; font-size:20px;"></i>
+
+            </div>
+            <p class="lesson-duration" v-if="currentDocument">资料类型：{{currentDocument.type.toUpperCase()}}</p>
+          </div>
+
+          <div class="document-wrapper">
+            <div class="document-box" ref="docContainer">
+              <template v-if="currentDocument">
+                <img v-if="isImageType(currentDocument.type)"
+                     :src="getFileUrl(currentDocument.file_url)"
+                     alt="preview"
+                     style="max-width: 100%; height: auto; display: block;" />
+                <iframe v-else
+                        :src="getFileUrl(currentDocument.file_url)"
+                        frameborder="0"
+                        style="width: 100%; height: 70vh;">
+              </iframe>
+              </template>
+              <div v-else class="document-placeholder">请从左侧列表选择资料</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master",///母版组件
+
+      },
+      "enablePullDownRefresh": true
+    }, {
+      data: {
+        courseList: [],
+        currentDocument: null,
+        currentDocumentId: null,
+        documentStatus: {}, // 记录资料学习状态
+        currentChapter: null,
+        completedCount: 0,
+        apiUrl: '',
+        isEmbedded: false,
+        isFullscreen: false,
+        hideCompleted: false,
+      },
+      methods: {
+        handelBack() {
+          G.$go(`/pages/chapter/list/index`)
+        },
+        openInNewWindow() {
+          try {
+            const url = new URL(location.href);
+            url.searchParams.delete('embed');
+            url.searchParams.delete('hideBack');
+            window.open(url.toString(), '_blank');
+          } catch (e) {
+            window.open(location.href, '_blank');
+          }
+        },
+        toggleFullscreen() {
+          const el = this.$refs.docContainer;
+          if (!el) return;
+          if (!this.isFullscreen) {
+            if (el.requestFullscreen) el.requestFullscreen();
+            else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+            this.isFullscreen = true;
+          } else {
+            if (document.exitFullscreen) document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            this.isFullscreen = false;
+          }
+        },
+        async getChapterLearnedData(sp_course_id) {
+          const res = await G.get('/api/model/sp_students_material_record', {
+            sp_course_id: sp_course_id
+          });
+          if (res && Array.isArray(res)) {
+            // 只更新当前章节资料的学习状态
+            const currentMaterialIds = this.courseList.map(item => item.id);
+            let count = 0;
+            res.forEach(record => {
+              if (currentMaterialIds.includes(record.sp_chapter_material_id)) {
+                if (record.learning_status === 2) { // 2表示已完成
+                  this.$set(this.documentStatus, record.sp_chapter_material_id, 'completed');
+                  count++;
+                }
+              }
+            });
+            this.completedCount = count;
+          }
+          return res || [];
+        },
+        async getList(sp_course_id) {
+          const res = await G.get('/api/model/sp_chapter_material', {
+            sp_course_id: sp_course_id
+          })
+          return res || [];
+        },
+        async getMateriralRelation(sp_course_id) {
+          const res = await G.get('/api/model/sp_chapter_material_relation', {
+            sp_course_id: sp_course_id
+          })
+          return res || [];
+        },
+        async getStudyProgress(sp_students_id, sp_chapter_material_id) {
+          try {
+            const res = await G.get(`/api/model/sp_students_material_record?sp_students_id=${sp_students_id}&sp_chapter_material_id=${sp_chapter_material_id}`)
+            return res || [];
+          } catch (error) {
+            console.error('获取学习进度失败：', error);
+            this.$message && this.$message.error && this.$message.error('获取学习进度失败');
+            return [];
+          }
+        },
+        async addStudyProgress(row) {
+          try {
+            var sp_students_id = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+            var unitId = JSON.parse(sessionStorage.getItem('course')).unitId;
+            const progressRecords = await this.getStudyProgress(sp_students_id, row.id);
+            const currentTime = new Date().getTime();
+            
+            let isNewlyCompleted = false; // 标记是否新完成
+            
+            if (progressRecords && progressRecords.length > 0) {
+              const record = progressRecords[0];
+              // 如果之前未完成，现在完成，则标记为新完成
+              if (record.learning_status !== 2) {
+                isNewlyCompleted = true;
+              }
+              const updatedRecord = {
+                id: record.id,
+                learn_count: (parseInt(record.learn_count) || 0) + 1,
+                learning_status: 2,
+                complete_time: currentTime
+              };
+              await G.put(`/api/model/sp_students_material_record`, updatedRecord);
+            } else {
+              // 新记录，直接标记为完成
+              isNewlyCompleted = true;
+              const param = {
+                sp_students_id: sp_students_id,
+                sp_chapter_id: row.sp_chapter_id,
+                sp_chapter_material_id: row.id,
+                sp_course_id: row.sp_course_id,
+                progress: 1,
+                learn_count: 1,
+                learning_status: 2,
+                complete_time: currentTime,
+                unitId: unitId,
+              };
+              await G.post('/api/model/sp_students_material_record', param);
+            }
+            
+            // 如果是新完成的，通知AI组件
+            if (isNewlyCompleted) {
+              this.notifyDocumentCompletion(row);
+            }
+            
+          } catch (error) {
+            console.error('处理学习进度失败：', error);
+          }
+        },
+        formatDuration(seconds) {
+          if (!seconds) return '00:00';
+          const mins = Math.floor(seconds / 60);
+          const secs = seconds % 60;
+          return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        },
+
+        getStatusText(item) {
+          if (this.currentDocumentId === item.id) return '查看中';
+          return this.documentStatus[item.id] === 'completed' ? '已完成' : '未开始';
+        },
+
+        async playDocument(item) {
+          this.currentDocument = item;
+          this.currentDocumentId = item.id;
+          
+          // 检查是否已经完成
+          const wasCompleted = this.documentStatus[item.id] === 'completed';
+          
+          // 更新学习状态，但保留已完成状态
+          if (this.documentStatus[item.id] !== 'completed') {
+            this.$set(this.documentStatus, item.id, 'viewing');
+          }
+          
+          // 与抽屉行为一致：查看即记一次学习并置完成
+          await this.addStudyProgress(item);
+          
+          // 如果之前未完成，现在完成，更新UI状态
+          if (!wasCompleted && this.documentStatus[item.id] === 'completed') {
+            this.$set(this.documentStatus, item.id, 'completed');
+            this.completedCount++;
+          }
+        },
+        isImageType(type) {
+          const t = String(type || '').toLowerCase();
+          return ['png','jpg','jpeg','gif','bmp','webp','svg'].includes(t);
+        },
+        getFileUrl(fileId) {
+          if (!fileId) return '';
+          return `${this.apiUrl}/file/${fileId}`;
+        },
+        async getChapterData(sp_course_id, chapterIds) {
+          // 获取所有章节数据
+          const res = await G.get('/api/model/sp_chapter', {
+            sp_course_id: sp_course_id
+          })
+
+          if (!res) {
+            console.error('获取章节数据失败');
+            return;
+          }
+
+          // 1. 过滤数据，只保留type=2或3的数据
+          const chapterData = Array.isArray(res) ? res : (res || []);
+          const filteredData = chapterData.filter(item => item.type === '2' || item.type === '3');
+
+          // 2. 获取当前章节的type
+          const currentChapter = filteredData.find(item => item.id === chapterIds[0]);
+          console.log('currentChapter', currentChapter.name);
+          
+          if (!currentChapter) return;
+
+          let materialIds = [];
+
+          if (currentChapter.type === '3') {
+            // 3. type=3: 直接获取该章节的资料
+            const relationRes = await this.getMateriralRelation(sp_course_id);
+            const relationData = Array.isArray(relationRes) ? relationRes : (relationRes || []);
+            console.log('relationData', relationData);
+
+            materialIds = relationData
+              .filter(item => item.sp_chapter_id === chapterIds[0])
+              .map(item => item.sp_chapter_material_id);
+          } else if (currentChapter.type === '2') {
+            console.log('type=2');
+
+            // 4. type=2: 获取该章节及其子章节的资料
+            // 4.1 获取所有子章节
+            const childChapters = filteredData.filter(item => item.parent_id === chapterIds[0]);
+            console.log('childChapters', childChapters);
+
+            const allChapterIds = [chapterIds[0], ...childChapters.map(item => item.id)];
+            console.log('allChapterIds', allChapterIds);
+
+            // 4.2 获取关联资料
+            const relationRes = await this.getMateriralRelation(sp_course_id);
+            const relationData = Array.isArray(relationRes) ? relationRes : (relationRes || []);
+            materialIds = relationData
+              .filter(item => allChapterIds.includes(item.sp_chapter_id))
+              .map(item => item.sp_chapter_material_id);
+          }
+
+          // 5. 获取资料详情
+          const listRes = await this.getList(sp_course_id);
+          console.log('获取到的资料详情:', listRes);
+
+          const listData = Array.isArray(listRes) ? listRes : (listRes || []);
+          console.log('获取到的资料详情:', listData);
+
+          const materials = listData.filter(item => materialIds.includes(item.id));
+          console.log('获取到的资料详情:', materials);
+
+          // 6. 筛选非视频资料(过滤全量视频类型)
+          const videoTypes = ['mov','mp4','avi','wmv','mkv','flv','mpeg','mpg','3gp','webm'];
+          const documentMaterials = materials.filter(item => !videoTypes.includes(String(item.type || '').toLowerCase()));
+
+          // 7. 更新页面数据
+          if (documentMaterials && documentMaterials.length) {
+            this.courseList = documentMaterials;
+            this.currentChapter = currentChapter; // 设置当前章节
+            // 获取学习记录并更新状态
+            const learnedData = await this.getChapterLearnedData(sp_course_id);
+            // 自动选择：优先选择第一条未完成，否则选择第一条
+            this.$nextTick(() => {
+              const firstUncompleted = this.courseList.find(i => this.documentStatus[i.id] !== 'completed');
+              const target = firstUncompleted || this.courseList[0];
+              if (target) this.playDocument(target);
+            });
+            this.$forceUpdate();
+          } else {
+            console.log('没有找到相关资料');
+            this.courseList = [];
+            this.currentChapter = currentChapter; // 设置当前章节
+            this.$forceUpdate();
+          }
+        },
+        // 新增：通知AI组件文档完成
+        notifyDocumentCompletion(document) {
+          try {
+            // 检查是否在iframe中
+            if (window.parent && window.parent !== window) {
+              const message = {
+                type: 'materialComplete',
+                data: {
+                  materialId: document.id,
+                  materialName: document.name,
+                  materialType: document.type,
+                  chapterId: document.sp_chapter_id,
+                  chapterTitle: this.currentChapter?.name || this.currentChapter?.title,
+                  completedAt: Date.now()
+                }
+              };
+              window.parent.postMessage(message, '*');
+              console.log('已通知父窗口文档完成:', message);
+            }
+          } catch (e) {
+            console.error('通知父窗口文档完成失败:', e);
+          }
+        }
+      },
+      mounted: function (query) {
+        this.apiUrl = G.Storage.get('APIURL');
+        var sp_course_id = JSON.parse(sessionStorage.getItem('course')).sp_course_id;
+        console.log('sp_course_id', sp_course_id);
+        
+        const ChapterIdsStr = query.sp_chapter_id || query.chapter_id; // 兼容不同参数名
+        console.log('接收到的参数:', query);
+
+        // 判断是否被内嵌（iframe/弹窗）或强制隐藏返回
+        try {
+          this.isEmbedded = (window.self !== window.top) || query.embed === '1' || query.hideBack === '1';
+        } catch (e) {
+          this.isEmbedded = true;
+        }
+
+        if (ChapterIdsStr) {
+          // 将参数转换为数组（例如："id1,id2,id3" => ["id1", "id2", "id3"]）
+          this.chapterIds = ChapterIdsStr.split(',');
+          console.log('章节ID列表:', this.chapterIds);
+        }
+        // 只需调用 getChapterData，它会处理后续逻辑
+        this.getChapterData(sp_course_id, this.chapterIds);
+        this.getChapterLearnedData(sp_course_id);
+        document.addEventListener('fullscreenchange', () => {
+          this.isFullscreen = !!document.fullscreenElement;
+        });
+      },
+      computed: {
+        visibleCourseList() {
+          if (!this.hideCompleted) return this.courseList;
+          return this.courseList.filter(i => this.documentStatus[i.id] !== 'completed');
+        }
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+/* 页面整体布局 */
+.app {
+  min-height: 100vh;
+  background-color: #f9fafb;
+}
+
+.main-layout {
+  display: flex;
+  width: 1440px;
+  min-height: 1024px;
+  gap: 24px;
+  padding: 24px;
+  margin: 0 auto;
+}
+
+/* 左侧侧边栏 */
+.sidebar {
+  width: 360px;
+  /* flex-shrink: 0; */
+}
+
+.sidebar-card {
+  background-color: #fff;
+  padding: 24px;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.back-button button {
+  display: flex;
+  align-items: center;
+  color: #4b5563;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.back-button button:hover {
+  color: #111827;
+}
+
+.back-button i {
+  margin-right: 8px;
+}
+
+.chapter-title {
+  font-size: 20px;
+  font-weight: bold;
+  margin: 16px 0 8px;
+}
+
+.chapter-info {
+  font-size: 14px;
+  color: #6b7280;
+  margin-bottom: 24px;
+}
+
+/* 视频列表 */
+.course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.course-item {
+  padding: 16px;
+  border-radius: 8px;
+  transition: background 0.3s;
+}
+
+.course-item:hover {
+  background-color: #f9fafb;
+}
+
+.course-item.completed {
+  background-color: #e6ffed;
+}
+
+.course-item-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.course-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.icon-active {
+  color: #7c3aed;
+}
+
+.icon-inactive {
+  color: #9ca3af;
+}
+
+.course-title {
+  font-weight: 500;
+  margin: 0;
+}
+
+.course-duration {
+  font-size: 14px;
+  color: #6b7280;
+}
+
+.course-status {
+  font-size: 14px;
+  color: #6b7280;
+}
+
+.course-status.active {
+  color: #7c3aed;
+}
+
+/* 右侧视频区域 */
+.content {
+  flex: 1;
+}
+
+.content-card {
+  background-color: #fff;
+  padding: 24px;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.content-header {
+  margin-bottom: 24px;
+}
+
+.lesson-title {
+  font-size: 24px;
+  font-weight: bold;
+}
+
+.lesson-duration {
+  margin-top: 8px;
+  color: #6b7280;
+}
+
+/* 视频播放区 */
+.video-wrapper {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background-color: #1e1e1e;
+}
+
+.video-box {
+  width: 100%;
+  aspect-ratio: 16/9;
+  background-color: black;
+}
+
+.video-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 控制栏 */
+.video-controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 8px 16px;
+  color: white;
+  gap: 12px;
+}
+
+.video-controls button {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 4px;
+  background-color: #4b5563;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-inner {
+  width: 45%;
+  height: 100%;
+  background-color: #7c3aed;
+}
+
+.time {
+  font-size: 14px;
+}
+</style>

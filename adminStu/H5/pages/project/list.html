@@ -1,0 +1,85 @@
+<template>
+  <master :title="title" activenum="4">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "navigationBarTitleText": "实验项目",
+  "enablePullDownRefresh": true
+},G.modelList({///配置listpage组件
+  	modelName:'project',///entity名称
+    title:'实验项目',
+    listPage(list,query){///query为前一个页面传过来的参数
+      let nowTime = new Date().getTime()
+      list.getUrl = {
+        url:'/api/model/project',
+        data:{
+          unitId:'all',
+          sp_course_id:JSON.parse(sessionStorage.getItem('course')).sp_course_id,
+          status:1,
+          startTime:{ $lte:nowTime }
+        }
+      }
+      list.models._statu = {
+        label:'状态'
+      }
+      list.addDataChange = (item)=>{
+        if(item.startTime > nowTime){
+          item._statu = '未开始'
+        }else if(item.endTime > nowTime){
+          item._statu = '进行中'
+        }else{
+          item._statu = '已结束'
+        }
+      }
+      list.searchKey = 'name'
+      delete list.models.sp_course_id
+      delete list.models.status
+      delete list.models.createTimeString
+      list.actions.add = null
+      list.actions.edit = null
+      list.actions.delet = null
+      list.actions.score = {
+        name:'去提交',
+        action(item){
+          if(item.detail._statu === '未开始'){
+            G.alert('提交时间未到，请提交时间开始后再进行提交')
+          }else if(item.detail._statu === '进行中'){
+            G.$go('/pages/project/evaluate?projectId=' + item.detail.id)
+            G.$go('/pages/project/evaluate?projectId=' + item.detail.id)
+            var user = JSON.parse(G.Storage.get('user') || '{}');
+            var studentId = user.stu ? user.stu.student_id : null;
+            G.$go(`/pages/project/evaluate?projectId=${item.detail.id}&sp_students_id=${studentId}`)
+          }else if(item.detail._statu === '已结束'){
+            G.alert('提交时间已过，无法提交')
+          }
+        }
+      }
+    },
+    modeleditquery(edit,event,query){///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+      edit.values.sp_course_id = JSON.parse(sessionStorage.getItem('course')).id
+    }
+  },{
+    data:{
+      
+    },
+    mounted:function(query){
+      _this = this
+    },
+    methods: {
+      
+    }
+  }))
+})(Y)
+</script>
+<style scoped>
+  
+</style>

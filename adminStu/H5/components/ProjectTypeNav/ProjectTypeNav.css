@@ -1,0 +1,41 @@
+/* scoped */
+.project-type-nav {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 24px 16px;
+}
+
+.project-type-nav .nav-btn {
+  flex: 0 0 auto;
+  min-width: 96px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid #dfe6ff;
+  background: #f6f8ff;
+  color: #5b6b92;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.project-type-nav .nav-btn:hover {
+  border-color: #7b8bff;
+  color: #3748a0;
+}
+
+.project-type-nav .nav-btn.active {
+  background: linear-gradient(135deg, #4a64f6 0%, #3374f5 100%);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(74, 100, 246, 0.25);
+}
+
+.project-type-nav .nav-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+

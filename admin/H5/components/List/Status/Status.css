@@ -1,0 +1,16 @@
+/* scoped */
+.status{
+  height: 100%;
+  cursor: pointer;
+}
+.center{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 80rpx;
+  color:#ccc;
+}
+.Web .center{
+  min-height: 24px;
+}

@@ -1,0 +1,1488 @@
+<template>
+  <div class="container">
+    <!-- 第一个 box -->
+    <!-- <div class="box box1">Box 1</div> -->
+
+    <!-- 第二个 box -->
+    <div class="box box2">
+      <div class="courseTitle">
+        <h2>我的课程</h2>
+        <span>管理您正在教授的课程</span>
+      </div>
+      <div class="courseTitleRight">
+        <el-input suffix-icon="el-icon-search" v-model="input" placeholder="搜索课程"></el-input>
+        <el-button class="btn2" type="primary" @click="navigateToAddCourse">新增课程</el-button>
+        <el-button type="danger" @click="logout">退出登录</el-button>
+      </div>
+    </div>
+
+    <!-- 第三个 box，放置课程内容 -->
+    <div class="box box3">
+      <div class="courseSelection">
+        <div v-if="loading" class="loading"></div>
+        <div v-else>
+          <div v-if="filteredCourses.length > 0">
+            <div class="courseList">
+              <div v-for="course in filteredCourses" :key="course.id"
+                   class="courseItem"
+                   @click="course.status === 0 ? null : selectCourse(course)"
+                   :class="{ 'disabled-course': course.status === 0 }">
+                <div class="courseTop">
+                  <div class="courseInfo">
+                    <div class="courseName">{{ course.name }}</div>
+                    <div class="courseIntroduce">
+                      <span>{{ course.introduce }}</span>
+                      <span v-if="course.introduce" class="semester-readable">({{ formatSemester(course.introduce)
+                        }})</span>
+                    </div>
+                  </div>
+                  <div class="courseOperation">
+                    <el-button class="courseEdit" icon="el-icon-document-copy"
+                      @click.stop="course.status === 0 ? null : handleCopy(course)"
+                      :disabled="course.status === 0"></el-button>
+                    <el-button class="courseEdit" icon="el-icon-edit-outline"
+                      @click.stop="course.status === 0 ? null : handleEdit(course)"
+                      :disabled="course.status === 0"></el-button>
+                    <el-button class="courseDelete" icon="el-icon-delete"
+                      @click.stop="handleDelete(course)"></el-button>
+                  </div>
+                </div>
+                <div class="courseMiddle">
+                  <div class="courseRemark">{{ course.remark }}</div>
+                </div>
+                <div class="courseClassInfoBox">
+                  <!-- <div class="courseBottom"> -->
+                  <!-- <div class="courseMajor">{{ course.major }}</div> -->
+                  <!-- <div class="courseClassInfo">{{ course.classGrade }} {{ course.className }}</div> -->
+                  <div class="coursestatus">
+                    <span v-if="course.status === 1" class="inprogressg"></span>
+                    <span v-if="course.status === 1" class="inprogress1">正常</span>
+                    <span v-if="course.status === 0" class="inprogressr"></span>
+                    <span v-if="course.status === 0" class="completed">准备中</span>
+                    <span v-if="course.status === 10" class="inprogressy"></span>
+                    <span v-if="course.status === 10" class="completedy">停用</span>
+                  </div>
+                  <!-- </div> -->
+                </div>
+              </div>
+            </div>
+          </div>
+          <div v-else>
+            <div class="noData">暂无课程</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <el-dialog title="复制课程" :visible.sync="dialogVisibleSelect" width="60%">
+      <el-form label-width="100px">
+        <!-- 学院 -->
+        <el-form-item label="选择目标学院">
+          <el-select v-model="selectedCollege" placeholder="请选择学院" @change="handleCollegeChange">
+            <el-option v-for="college in collegeOptions" :key="college.unitId" :label="college.name"
+              :value="college.unitId">
+            </el-option>
+          </el-select>
+        </el-form-item>
+
+        <!-- 教师 -->
+        <el-form-item label="选择目标教师">
+          <el-select v-model="selectedTeachers" placeholder="请选择教师" :disabled="!selectedCollege" filterable>
+            <el-option v-for="teacher in teacherOptions" :key="teacher.id" :label="teacher.name" :value="teacher.id">
+            </el-option>
+          </el-select>
+        </el-form-item>
+
+        <!-- 专业 -->
+        <el-form-item label="选择目标专业">
+          <el-select v-model="selectedMajor" placeholder="请选择专业" :disabled="!selectedTeachers">
+            <el-option v-for="major in majorOptions" :key="major.unitId" :label="major.name" :value="major.unitId">
+            </el-option>
+          </el-select>
+        </el-form-item>
+      </el-form>
+
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="dialogVisibleSelect = false">取 消</el-button>
+        <el-button type="primary" @click="submitCopyCourse">确 定</el-button>
+      </span>
+    </el-dialog>
+
+    <el-dialog title="编辑课程" :visible.sync="dialogVisibleEdit" width="50%">
+      <el-form :model="editForm" label-width="80px">
+        <el-form-item label="课程名称">
+          <el-input v-model="editForm.name"></el-input>
+        </el-form-item>
+        <el-form-item label="课程学期">
+          <el-select v-model="editForm.introduce" placeholder="请选择学期">
+            <el-option v-for="item in semesterOptions" :key="item.value" :label="item.label" :value="item.value">
+              <span>{{ item.value }} ({{ item.label }})</span>
+            </el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="editForm.remark" type="textarea"></el-input>
+        </el-form-item>
+        <!-- 这里也加上项目类型 -->
+        <el-form-item label="项目类型">
+          <el-input v-model="editForm.pro_type" placeholder="请输入项目类型，如：web开发、移动应用、数据分析等"></el-input>
+        </el-form-item>
+        <!-- 加上适合年级 -->
+        <el-form-item label="适合年级">
+          <el-select v-model="editForm.for_grade" placeholder="请选择适合年级">
+            <el-option label="大一" value="1"></el-option>
+            <el-option label="大二" value="2"></el-option>
+            <el-option label="大三" value="3"></el-option>
+            <el-option label="大四" value="4"></el-option>
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="dialogVisibleEdit = false">取消</el-button>
+        <el-button type="primary" @click="submitEdit">保存</el-button>
+      </span>
+    </el-dialog>
+
+  </div>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "课程选择",
+      "hideSidebarAndHeader": true
+    }, {
+      data: {
+        course: '',
+        knowledgeBases: [],
+        knowledgeBaseForm: {
+          name: 'test1',
+          permission: 'only_me'
+        },
+        loading: true,
+        courses: [],
+        params: {
+          pageSize: 10,
+          pageNum: 1,
+          title: ""
+        },
+        total: 0,
+        rows: [],
+        visible: false,
+        editForm: {},
+        enterprise: [],
+        input: '',
+        allUnit: [],
+        dialogVisibleSelect: false,
+        // 选项数据
+        collegeOptions: [
+          { id: 1, name: '信息工程学院' },
+          { id: 2, name: '经济管理学院' }
+        ],   // 学院列表
+        majorOptions: [
+          { id: 101, name: '计算机科学与技术', college_id: 1 },
+          { id: 102, name: '通信工程', college_id: 1 }
+        ],     // 专业列表
+        teacherOptions: [
+          { id: 1, name: '张老师' },
+          { id: 2, name: '李老师' }
+        ],   // 教师列表
+        selectedCollege: null, // 当前选中学院ID
+        selectedMajor: null,   // 当前选中专业ID
+        selectedTeachers: [],   // 当前选中教师ID数组
+        dialogVisibleEdit: false,
+        courseList: [],
+        selectedCourses: [],
+        pageNum: 1,
+        pageSize: 10,
+        total: 0,
+        dialogVisibleAdd: false,
+        courseAddForm: {
+          name: '',
+          type: '',
+          major: '',
+          introduce: '',
+          classHour: null,
+          remark: ''
+        },
+        classList: [],
+        pagination: {
+          pageNum: 1,
+          pageSize: 10,
+          total: ''
+        },
+        selectedClasses: [],
+        filteredCourses: [],
+        semesterOptions: []
+      },
+      methods: {
+        // SQL字符串转义函数 - 防止SQL注入和语法错误
+        escapeSQLString(str) {
+          if (!str) return '';
+          if (typeof str !== 'string') {
+            str = String(str);
+          }
+          
+          // 检查是否包含双引号
+          if (/"/.test(str)) {
+            // 包含双引号 -> SQLHelper会用单引号包裹 -> 需要转义单引号
+            return str
+              .replace(/\\/g, '\\\\')   // 反斜杠 \ -> \\
+              .replace(/'/g, "\\'");    // 单引号 ' -> \'
+          } else {
+            // 不包含双引号 -> SQLHelper会用双引号包裹 -> 单引号不需要转义
+            // 但反斜杠仍需转义
+            return str.replace(/\\/g, '\\\\');
+          }
+        },
+        shwoReady(){
+          this.$message('课程准备中，请耐心等待')
+        },
+        getAllUnit() {
+          G.get('/api/model/unit', { unitId: 'all' }).then(res => {
+            if (!res.errorMsg) {
+              console.log(res);
+              this.allUnit = res
+              this.collegeOptions = res.filter(item => parseInt(item.level) === 2)
+              console.log('this.collegeOptions : ', this.collegeOptions);
+            }
+          })
+        },
+
+        // 当选择学院时加载对应专业
+        handleCollegeChange(collegeId) {
+          this.selectedMajor = null;
+          this.selectedTeachers = null;
+          this.majorOptions = this.allUnit.filter(item => item.parentUnitId === collegeId)
+          if (collegeId) {
+            G.get('/api/model/sp_teacher', { unitId: collegeId }).then(ret => {
+              if (!ret.errorMsg) {
+                this.teacherOptions = ret
+              }
+            })
+          }
+        },
+        ////////////////////////////
+
+        // 核心克隆函数
+        async cloneCourseData(oldCourseId, newCourseId, unitId, teacherId) {
+          // 创建映射对象
+          const idMapper = {
+            chapterMap: new Map(),
+            abilityMap: new Map(),
+
+            // 添加章节映射
+            addChapterMapping(oldId, newId) {
+              this.chapterMap.set(oldId, newId);
+            },
+
+            // 获取新章节ID
+            getNewChapterId(oldId) {
+              return this.chapterMap.get(oldId) || oldId;
+            },
+
+            // 添加能力点映射
+            addAbilityMapping(oldName, newId) {
+              this.abilityMap.set(oldName, newId);
+            },
+
+            // 获取新能力点ID
+            getNewAbilityId(oldName) {
+              return this.abilityMap.get(oldName) || null;
+            }
+          };
+
+          // 获取原始数据
+          const [oldChapters, oldAbilities, oldTopics, oldKnowledges] = await Promise.all([
+            this.fetchChaptersByCourseId(oldCourseId),
+            this.fetchAbilitiesByCourseId(oldCourseId),
+            this.fetchTopicsByCourseId(oldCourseId),
+            this.fetchKnowledgesByCourseId(oldCourseId)
+          ]);
+
+          // 1. 克隆课程资料
+          const newKnowledges = await this.cloneKnowledges(oldKnowledges, newCourseId, unitId, teacherId);
+
+          // 2. 克隆章节，建立章节ID映射
+          const newChapters = await this.cloneChapters(oldChapters, newCourseId, unitId, teacherId, idMapper);
+
+          // 3. 克隆能力点，建立能力点ID映射
+          const newAbilities = await this.cloneAbilities(oldAbilities, newCourseId, unitId, teacherId, idMapper);
+
+          // 4. 更新章节中的能力点引用
+          await this.updateChapterAbilityReferences(newChapters, idMapper);
+
+          // 5. 克隆习题，使用已建立的映射关系
+          const newTopics = await this.cloneTopics(oldTopics, newCourseId, unitId, teacherId, idMapper);
+
+          return {
+            chapters: newChapters,
+            abilities: newAbilities,
+            topics: newTopics,
+            knowledges: newKnowledges
+          };
+        },
+
+        // 克隆课程资料
+        async cloneKnowledges(oldKnowledges, newCourseId, unitId, teacherId) {
+          const newKnowledges = [];
+          console.log('1');
+          
+          for (const knowledge of oldKnowledges) {
+            const knowledgeData = {
+              ...knowledge,
+              id: undefined, // 排除ID字段
+              sp_course_id: newCourseId,
+              unitId: unitId,
+              sp_teacher_id: teacherId
+            };
+
+            try {
+              const response = await G.post('/api/model/sp_course_knowlege', knowledgeData);
+              newKnowledges.push(response);
+            } catch (error) {
+              console.error(`Failed to clone knowledge ${knowledge.title}:`, error);
+            }
+          }
+
+          return newKnowledges;
+        },
+
+        // 克隆章节
+        async cloneChapters(oldChapters, newCourseId, unitId, teacherId, idMapper) {
+          // 按层级排序章节
+          const sortedChapters = [...oldChapters].sort((a, b) => {
+            if (a.parent_id === '0' && b.parent_id !== '0') return -1;
+            if (a.parent_id !== '0' && b.parent_id === '0') return 1;
+            return 0;
+          });
+
+          const newChapters = [];
+
+          for (const chapter of sortedChapters) {
+            const chapterData = {
+              name: chapter.name,
+              type: chapter.type,
+              major: chapter.major,
+              introduce: chapter.introduce,
+              class_hour: chapter.class_hour,
+              parent_id: chapter.parent_id === '0'
+                ? '0'
+                : idMapper.getNewChapterId(chapter.parent_id),
+              sp_course_id: newCourseId,
+              remark: chapter.remark,
+              status: chapter.status,
+              state: 1,
+              unitId: unitId,
+              sp_ability_id: chapter.sp_ability_id, // 暂时使用旧值，后续更新
+              create_by: teacherId,
+              update_by: teacherId
+            };
+
+            try {
+              const response = await G.post('/api/model/sp_chapter', chapterData);
+              const newChapter = response;
+
+              // 保存章节ID映射
+              idMapper.addChapterMapping(chapter.id, newChapter.id);
+              newChapters.push(newChapter);
+            } catch (error) {
+              console.error(`Failed to clone chapter ${chapter.name}:`, error);
+            }
+          }
+
+          return newChapters;
+        },
+
+        // 克隆能力点
+        async cloneAbilities(oldAbilities, newCourseId, unitId, teacherId, idMapper) {
+          const newAbilities = [];
+
+          for (const ability of oldAbilities) {
+            const abilityData = {
+              sp_course_id: newCourseId,
+              ability_name: ability.ability_name,
+              ability_desc: ability.ability_desc,
+              state: 1,
+              unitId: unitId,
+              create_by: teacherId,
+              update_by: teacherId
+            };
+
+            try {
+              const response = await G.post('/api/model/sp_course_ability', abilityData);
+              const newAbility = response;
+
+              // 保存能力点映射（使用能力名称作为键）
+              idMapper.addAbilityMapping(ability.ability_name, newAbility.id);
+              newAbilities.push(newAbility);
+            } catch (error) {
+              console.error(`Failed to clone ability ${ability.ability_name}:`, error);
+            }
+          }
+
+          return newAbilities;
+        },
+
+        // 更新章节中的能力点引用
+        async updateChapterAbilityReferences(chapters, idMapper) {
+          for (const chapter of chapters) {
+            if (chapter.sp_ability_id) {
+              // 假设sp_ability_id是逗号分隔的能力名称列表
+              const abilityNames = chapter.sp_ability_id.split(',');
+              const newAbilityIds = abilityNames
+                .map(name => idMapper.getNewAbilityId(name.trim()))
+                .filter(id => id !== null)
+                .join(',');
+
+              if (newAbilityIds) {
+                try {
+                  // 更新章节的能力点引用
+                  await G.put(`/api/model/sp_chapter/${chapter.id}`, {
+                    sp_ability_id: newAbilityIds
+                  });
+                } catch (error) {
+                  console.error(`Failed to update chapter ${chapter.name} ability references:`, error);
+                }
+              }
+            }
+          }
+        },
+
+        // 克隆习题
+        async cloneTopics(oldTopics, newCourseId, unitId, teacherId, idMapper) {
+          const newTopics = [];
+
+          for (const topic of oldTopics) {
+            // 查找新的章节ID
+            const newChapterId = topic.sp_chapter_id
+              ? idMapper.getNewChapterId(topic.sp_chapter_id)
+              : null;
+
+            // 查找新的能力点ID
+            const newAbilityId = topic.ability_name
+              ? idMapper.getNewAbilityId(topic.ability_name)
+              : null;
+
+            const topicData = {
+              question: this.escapeSQLString(topic.question),
+              options_lev: this.escapeSQLString(topic.options_lev),
+              answer: this.escapeSQLString(topic.answer),
+              answer_comment: this.escapeSQLString(topic.answer_comment),
+              analysis: this.escapeSQLString(topic.analysis),
+              type: topic.type,
+              sp_course_id: newCourseId,
+              sp_chapter_id: newChapterId,
+              knowledge_points: newChapterId,
+              use_num: 0, // 重置使用次数
+              lev: topic.lev,
+              status: topic.status,
+              state: 1,
+              unitId: unitId,
+              ability_name: this.escapeSQLString(topic.ability_name),
+              ability_reason: this.escapeSQLString(topic.ability_reason),
+              parent_ability_name: this.escapeSQLString(topic.parent_ability_name),
+              create_by: teacherId,
+              update_by: teacherId
+            };
+
+            try {
+              const response = await G.post('/api/model/sp_topic', topicData);
+              newTopics.push(response);
+            } catch (error) {
+              console.error(`Failed to clone topic ${topic.question.substring(0, 20)}...:`, error);
+            }
+          }
+
+          return newTopics;
+        },
+
+        // 获取章节
+        async fetchChaptersByCourseId(courseId) {
+          const response = await G.get(`/api/model/sp_chapter?sp_course_id=${courseId}`);
+          return response || [];
+        },
+
+        // 获取能力点
+        async fetchAbilitiesByCourseId(courseId) {
+          const response = await G.get(`/api/model/sp_course_ability?sp_course_id=${courseId}`);
+          return response || [];
+        },
+
+        // 获取习题
+        async fetchTopicsByCourseId(courseId) {
+          const response = await G.get(`/api/model/sp_topic?sp_course_id=${courseId}`);
+          return response || [];
+        },
+
+        // 获取课程资料
+        async fetchKnowledgesByCourseId(courseId) {
+          const response = await G.get(`/api/model/sp_course_knowlege?sp_course_id=${courseId}`);
+          return response || [];
+        },
+
+        // 移除对象属性
+        removeItem(obj, item) {
+          const { [item]: removed, ...rest } = obj;
+          return rest;
+        },
+
+        // 提交操作
+        async submitCopyCourse() {
+          console.log('选中的学院:', this.selectedCollege);
+          console.log('选中的专业:', this.selectedMajor);
+          console.log('选中的教师:', this.selectedTeachers);
+
+          // 1. 添加课程
+          let course = this.course
+          console.log('添加课程:', course);
+          G.get('/api/model/sp_course', {
+            name: course.name + '_复制',
+            sp_teacher_id: this.selectedTeachers,
+            unitId: this.selectedMajor,
+            introduce: course.introduce,
+          }).then(async rew => {
+            if (!rew.errorMsg) {
+              if (rew.length == 0) {
+                const res1 = await G.post('/api/model/sp_course', {
+                  name: course.name + '_复制',
+                  type: course.type,
+                  major: course.major,
+                  introduce: course.introduce,
+                  class_hour: course.class_hour,
+                  remark: course.remark,
+                  status: course.status,
+                  create_by: course.create_by,
+                  update_by: course.update_by,
+                  sp_teacher_id: this.selectedTeachers,
+                  unitId: this.selectedMajor
+                });
+
+                if (!res1.errorMsg) {
+                  // 2. 克隆整个课程数据
+                  const result = await this.cloneCourseData(
+                    course.id,
+                    res1.id,
+                    this.selectedMajor,
+                    this.selectedTeachers
+                  );
+
+                  console.log('课程克隆成功:', result);
+                  this.$message({
+                    type: 'success',
+                    message: '课程克隆成功'
+                  });
+                  this.dialogVisibleSelect = false;
+                  await this.getTeacherCourses();
+                }
+              } else {
+                this.$message({
+                  type: 'error',
+                  message: '该课程已经复制'
+                });
+              }
+            } else {
+              this.$message({
+                type: 'error',
+                message: '课程克隆失败'
+              });
+            }
+          })
+        },
+
+
+
+        filterCourses(searchText) {
+          if (!searchText) {
+            this.filteredCourses = this.courses;
+          } else {
+            this.filteredCourses = this.courses.filter(course =>
+              course.name.toLowerCase().includes(searchText.toLowerCase())
+            );
+          }
+        },
+        navigateToAddCourse() {
+          G.$go('/pages/course/add', 'redirect')
+        },
+        handleSelectionClassChange(selection) {
+          this.selectedClasses = selection;
+        },
+        handleSelectClass(row) {
+          this.courseForm.spClassId = row.id;
+          this.courseForm.spClassName = `${row.grade} ${row.name}`;
+          this.$message.success(`已选择班级：${this.courseForm.spClassName}`);
+        },
+        async handleEdit(course) {
+          try {
+            this.editForm = { ...course };
+            this.dialogVisibleEdit = true;
+            if (this.semesterOptions.length === 0) {
+              this.generateSemesterOptions();
+            }
+          } catch (error) {
+            console.error('打开编辑对话框失败', error);
+          }
+        },
+        async submitEdit() {
+          try {
+            // 只提取需要的字段
+            const updateData = {
+              for_grade: this.editForm.for_grade,
+              pro_type: this.editForm.pro_type,
+              id: this.editForm.id,
+              name: this.editForm.name,
+              introduce: this.editForm.introduce,
+              remark: this.editForm.remark
+            };
+
+            console.log('提交更新数据:', updateData);
+
+            // 提交到服务器 - 确保使用正确的API端点和参数格式
+            const response = await G.put('/api/model/sp_course', updateData);
+            console.log('更新响应:', response);
+
+            if (!response.errorMsg) {
+              this.$message.success('课程信息更新成功');
+              this.dialogVisibleEdit = false;
+              // 刷新课程列表
+              this.getTeacherCourses();
+            } else {
+              this.$message.error(response.errorMsg || '更新失败');
+            }
+          } catch (error) {
+            console.error('修改课程失败', error);
+            this.$message.error('修改失败，请稍后重试');
+          }
+        },
+        async handleDelete(course) {
+          try {
+            console.log('course', course);
+            // 添加弹窗确认是否删除课程
+
+            this.$confirm('确定要删除该课程吗？', '提示', {
+              confirmButtonText: '确定',
+              cancelButtonText: '取消',
+              type: 'warning'
+            }).then(async () => {
+              // 删除课程
+              const res = await G.delete('/api/model/sp_course', {
+                id: course.id
+              });
+              console.log('res', res);
+              if (!res.errorMsg) {
+                // 提示删除成功
+                this.$message.success('删除成功');
+                this.getTeacherCourses()
+              } else {
+                this.$message.error(res.errorMsg);
+              }
+            }).catch(() => {
+              this.$message.info('已取消删除');
+            });
+          } catch (error) {
+            console.error('删除课程失败', error);
+            this.$message.error('error');
+          }
+        },
+
+        handleCopy(course) {
+          this.selectedMajor = null
+          this.selectedCollege = null
+          this.selectedTeachers = null
+          console.log('course:1', course);
+          this.course = course
+          this.dialogVisibleSelect = true;
+        },
+        handleSelectionChange(selection) {
+          this.selectedCourses = selection;
+        },
+        getUnitId() {
+          let ajaxHeader = G.Storage.get('ajaxHeader') || []
+          ajaxHeader = ajaxHeader.filter(header => header.key == "unitId")
+
+          return ajaxHeader[0].value
+
+        },
+        handleSizeChange(size) {
+          this.pageSize = size;
+        },
+        handleCurrentChange(page) {
+          this.pageNum = page;
+        },
+        async getTeacherCourses() {
+          try {
+            this.setData({ loading: true });
+            const teacherInfo = G.Storage.get('userInfo');
+            const teacherId = teacherInfo.userId;
+            console.log('教师ID:', teacherId);
+            console.log('教师信息:', teacherInfo);
+            console.log('教师信息:', G.Storage.get('userInfo').teacher.name);
+            let all_courses = await G.get('/api/model/sp_course', {
+              sp_teacher_id: teacherId,
+              unitId: 'all'
+            });
+            // let all_courses = await G.get(`/v1/dataset?id=1906634251852451840&sp_teacher_id=${teacherId}`);
+
+            // 对课程学期进行处理，添加可读格式
+            if (Array.isArray(all_courses)) {
+              all_courses = all_courses.map(course => ({
+                ...course,
+                semesterReadable: this.formatSemester(course.introduce)
+              }));
+            }
+
+            // 按学期排序课程 (格式: YYYY-YYYY-NN)
+            console.log('all_courses:', all_courses);
+            all_courses.sort((a, b) => {
+
+              const aParts = a.introduce.split('-');
+              const bParts = b.introduce.split('-');
+
+              // 比较起始年份
+              if (aParts[0] !== bParts[0]) {
+                return bParts[0] - aParts[0]; // 降序
+              }
+
+              // 比较学期编号 (02-春季学期排在01-秋季学期前面)
+              return bParts[2] - aParts[2];
+            });
+
+            this.setData({
+              courses: all_courses,
+              filteredCourses: all_courses
+            });
+            console.log('所有课程信息:', all_courses);
+            this.setData({ loading: false });
+          } catch (error) {
+            console.error('获取课程数据失败:', error);
+            this.setData({ loading: false });
+          }
+        },
+        selectCourse(course) {
+          console.log('选择的课程信息', course);
+          sessionStorage.setItem('course', JSON.stringify(course));
+          console.log("设置全局的'course')", sessionStorage.getItem('course'));
+          sessionStorage.setItem('courseId', course.id);
+          console.log("设置全局的('courseId')", sessionStorage.getItem('courseId'));
+          sessionStorage.setItem('courseName', course.name);
+          console.log("设置全局的('courseName')", sessionStorage.getItem('courseName'));
+          sessionStorage.setItem('courseIntroduce', course.introduce);
+          console.log("设置全局的('courseIntroduce')", sessionStorage.getItem('courseIntroduce'));
+          G.Storage.set('iflysseCourseId', course.iflysse_course_id, 1);
+          console.log('设置全局的博思课程id:', G.Storage.get('iflysseCourseId'));
+          const courseId = sessionStorage.getItem('courseId');
+          sessionStorage.setItem('classGrade', course.classGrade);
+          sessionStorage.setItem('className', course.className);
+          G.Storage.set('ClassId', course.sp_class_id, 1);
+          G.Storage.set('classGrade', course.classGrade, 1);
+          G.Storage.set('className', course.className, 1);
+          let ajaxHeader = G.Storage.get('ajaxHeader')
+          console.log('ajaxHeader:', ajaxHeader);
+
+          ajaxHeader[1].value = course.unitId
+          // sessionStorage.setItem('courseUnitId', course.unitId)
+
+          G.Storage.set('ajaxHeader', ajaxHeader)
+
+          let token = ajaxHeader?.find(item => item.key === 'token')?.value;
+          sessionStorage.setItem('token', token)
+          if (window.electronAPI) {
+            window.electronAPI.sendCourseId(courseId);
+            console.log('courseId sent to main process');
+            window.electronAPI.sendUnitId(course.unitId);
+            console.log('unitId sent to main process');
+          } else {
+            // console.error('electronAPI is not available');
+          }
+          G.$go('/pages/bigData/list1', 'redirectTo');
+        },
+        // 生成学期选项
+        generateSemesterOptions() {
+          const currentYear = new Date().getFullYear();
+          const startYear = currentYear - 5;
+          const endYear = currentYear + 5;
+          const options = [];
+
+          for (let year = startYear; year <= endYear; year++) {
+            // 添加秋季学期 (当前学年的秋季)
+            options.push({
+              value: `${year}-${year + 1}-01`,
+              label: `${year}-${year + 1}学年秋季学期`
+            });
+
+            // 添加春季学期 (下一学年的春季)
+            options.push({
+              value: `${year}-${year + 1}-02`,
+              label: `${year}-${year + 1}学年春季学期`
+            });
+          }
+
+          this.semesterOptions = options;
+        },
+
+        // 解析学期格式为可读文本
+        parseSemesterFormat(semesterCode) {
+          if (!semesterCode || semesterCode.split('-').length !== 3) {
+            return '';
+          }
+
+          const parts = semesterCode.split('-');
+          const startYear = parts[0];
+          const endYear = parts[1];
+          const semester = parts[2] === '01' ? '秋季学期' : '春季学期';
+
+          return `${startYear}-${endYear}学年${semester}`;
+        },
+        // 格式化学期显示
+        formatSemester(semesterCode) {
+          if (!semesterCode || typeof semesterCode !== 'string') {
+            return '';
+          }
+
+          const parts = semesterCode.split('-');
+          if (parts.length !== 3) {
+            return semesterCode;
+          }
+
+          const startYear = parts[0];
+          const endYear = parts[1];
+          const semester = parts[2] === '01' ? '秋季学期' : '春季学期';
+
+          return `${startYear}-${endYear}学年${semester}`;
+        },
+        // 获取默认当前学期
+        getCurrentSemester() {
+          const now = new Date();
+          const currentYear = now.getFullYear();
+          const currentMonth = now.getMonth() + 1; // JavaScript月份从0开始
+
+          // 通常8月-次年1月为秋季学期，2月-7月为春季学期
+          const isFallSemester = currentMonth >= 8 || currentMonth <= 1;
+
+          if (isFallSemester) {
+            // 秋季学期: 当年-次年-01
+            return `${currentYear}-${currentYear + 1}-01`;
+          } else {
+            // 春季学期: 前一年-当年-02
+            return `${currentYear - 1}-${currentYear}-02`;
+          }
+        },
+
+        // 打开添加课程对话框
+        openAddDialog() {
+          // 确保学期选项已生成
+          if (this.semesterOptions.length === 0) {
+            this.generateSemesterOptions();
+          }
+
+          // 初始化表单并设置默认当前学期
+          this.addForm = {
+            // ... 其他字段 ...
+            introduce: this.getCurrentSemester()
+          };
+
+          this.dialogVisibleAdd = true;
+        },
+        logout() {
+          let ajaxHeader = G.Storage.get('ajaxHeader') || [];
+          this.$confirm('确定要退出登录吗？', '提示', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }).then(() => {
+            G.ajax('/logout', function (ret) {
+              if (!ret.errorMsg) {
+                G.Storage.set('ajaxHeader', ajaxHeader);
+                sessionStorage.clear();
+                G.Storage.remove('course');
+                G.Storage.remove('user');
+                G.Storage.remove('userInfo');
+                G.reEnter('/pages/login/loginx');
+              }
+            })
+          }).catch(() => {
+            return;
+          });
+        },
+      },
+      mounted() {
+        
+        this.getAllUnit()
+        // 确保学期选项在页面加载时初始化
+        this.generateSemesterOptions();
+        // 获取课程数据
+        this.getTeacherCourses();
+        // this.getUnitId()
+      },
+      watch: {
+        input(newVal) {
+          this.filterCourses(newVal);
+        }
+      }
+    });
+  })(Y)
+</script>
+
+<style scoped>
+  .coursestatus {
+    margin-top: 24px;
+    display: flex;
+    align-items: center;
+    height: 20px;
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 14px;
+    color: #22C55E;
+    line-height: 20px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .inprogressg {
+    margin-left: 24px;
+    width: 8px;
+    height: 8px;
+    background: #22C55E;
+    border-radius: 9999px 9999px 9999px 9999px;
+  }
+
+  .inprogressr {
+    margin-left: 24px;
+    width: 8px;
+    height: 8px;
+    background: red;
+    border-radius: 9999px 9999px 9999px 9999px;
+  }
+
+  .inprogress1 {
+    margin-left: 6px;
+    width: 42px;
+    height: 20px;
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 14px;
+    color: #22C55E;
+    line-height: 20px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .completed {
+    color: red;
+    font-size: 12px;
+  }
+
+  .inprogressy {
+    margin-left: 6px;
+    width: 42px;
+    height: 20px;
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 14px;
+    color: #dddddd;
+    line-height: 20px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .completedy {
+    color: #dddddd;
+    font-size: 12px;
+  }
+
+  .courseSelection {
+    /* padding: 20px; */
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .loading,
+  .noData {
+    text-align: center;
+    font-size: 28px;
+    color: #888;
+    margin-top: 100px;
+  }
+
+  .courseList {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 24px;
+    width: 100%;
+  }
+
+  /* 响应式网格布局 */
+  @media (max-width: 768px) {
+    .courseList {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+  }
+
+  @media (min-width: 769px) and (max-width: 1024px) {
+    .courseList {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+  }
+
+  @media (min-width: 1025px) {
+    .courseList {
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 24px;
+    }
+  }
+
+  .courseItem {
+    width: 100%;
+    min-height: 232px;
+    background-color: #fff;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 8px;
+  }
+
+  .courseItem:hover {
+    background-color: #f8f9fa;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  }
+
+  .courseName {
+    margin: 0 0 0 24px;
+    overflow-wrap: break-word;
+    color: rgba(17, 24, 39, 1);
+    font-size: 22px;
+    font-family: Roboto-SemiBold;
+    font-weight: normal;
+    text-align: left;
+    line-height: 28px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 响应式课程名称 */
+  @media (max-width: 480px) {
+    .courseName {
+      font-size: 18px;
+      line-height: 24px;
+    }
+  }
+
+  .courseMajor {
+    width: 100%;
+    max-width: 144px;
+    height: 28px;
+    overflow-wrap: break-word;
+    color: rgba(17, 24, 39, 1);
+    font-size: 18px;
+    font-family: Roboto-SemiBold;
+    font-weight: normal;
+    text-align: left;
+    white-space: nowrap;
+    line-height: 28px;
+  }
+
+  .container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 0 !important;
+    background-color: #F5F7FA !important;
+    justify-content: center !important;
+    min-height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .box {
+    border-radius: 10px;
+    text-align: center;
+    font-size: 24px;
+    color: #333;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .box1 {}
+
+  .box2 {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-radius: 4px;
+    background-color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  /* 响应式头部布局 */
+  @media (max-width: 768px) {
+    .box2 {
+      flex-direction: column;
+      gap: 16px;
+      align-items: stretch;
+      padding: 16px;
+    }
+    
+    .courseTitleRight {
+      flex-direction: column;
+      gap: 12px;
+    }
+    
+    .courseTitleRight .el-input {
+      width: 100%;
+    }
+  }
+
+  @media (min-width: 769px) and (max-width: 1024px) {
+    .box2 {
+      padding: 16px;
+    }
+    
+    .courseTitleRight .el-input {
+      width: 180px;
+    }
+  }
+
+  .box3 {
+    background-color: #F5F7FA;
+    flex: 1;
+    overflow-y: auto;
+    max-height: calc(100vh - 200px);
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .courseMiddle {
+    flex: 1;
+  }
+
+  .courseRemark {
+    overflow-wrap: break-word;
+    color: rgba(75, 85, 99, 1);
+    font-size: 14px;
+    font-family: Roboto-Regular;
+    font-weight: normal;
+    text-align: left;
+    line-height: 24px;
+    margin: 16px 24px 0 24px;
+    width: calc(100% - 48px);
+    max-width: 547px;
+    min-height: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+  }
+
+  .courseTop {
+    margin: 24px 24px 0 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .courseInfo {
+    flex: 1;
+    margin-right: 16px;
+    min-width: 0; /* 防止flex子元素溢出 */
+  }
+
+  .courseIntroduce {
+    width: 100%;
+    max-width: 235px;
+    height: 20px;
+    overflow-wrap: break-word;
+    color: rgba(107, 114, 128, 1);
+    font-size: 14px;
+    font-family: Roboto-Regular;
+    font-weight: normal;
+    text-align: left;
+    white-space: nowrap;
+    line-height: 20px;
+    margin: 6px 0 0 24px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .courseEdit {
+    flex-shrink: 0;
+    background: none !important;
+    border: none !important;
+    padding: 0 !important;
+    font-size: 18px;
+    color: #666 !important;
+    cursor: pointer;
+    transition: color 0.3s ease;
+    margin-left: 8px;
+  }
+
+  .courseEdit:hover {
+    color: #409EFF !important;
+  }
+
+  .courseEdit:focus {
+    outline: none !important;
+  }
+
+  .courseDelete {
+    flex-shrink: 0;
+    background: none !important;
+    border: none !important;
+    padding: 0 !important;
+    font-size: 18px;
+    color: #666 !important;
+    cursor: pointer;
+    transition: color 0.3s ease;
+  }
+
+  .courseDelete:hover {
+    color: #F56C6C !important;
+  }
+
+  .courseDelete:focus {
+    outline: none !important;
+  }
+
+  .courseBottom {
+    background-color: rgba(239, 246, 255, 1);
+    height: 28px;
+    min-width: 84px;
+    max-width: 200px;
+    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    margin: 18px 0 0 24px;
+    box-sizing: border-box;
+  }
+
+  .courseClassInfo {
+    height: 20px;
+    overflow-wrap: break-word;
+    color: rgba(49, 118, 255, 1);
+    font-size: 14px;
+    font-family: Roboto-Regular, sans-serif;
+    font-weight: normal;
+    text-align: center;
+    white-space: nowrap;
+    line-height: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .courseOperation {
+    margin-right: 20px;
+    display: flex;
+    gap: 8px;
+  }
+
+  .courseOperation .el-button {
+    margin-right: 0;
+  }
+
+  .courseOperation .el-button {
+    font-size: 20px;
+  }
+
+  /* 响应式操作按钮 */
+  @media (max-width: 480px) {
+    .courseOperation {
+      margin-right: 12px;
+      gap: 4px;
+    }
+    
+    .courseOperation .el-button {
+      font-size: 16px;
+    }
+  }
+
+  .courseTitle {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .courseTitle h2 {
+    margin: 0;
+    font-size: 30px;
+    color: #303133;
+    text-align: left;
+  }
+
+  .courseTitle span {
+    font-size: 16px;
+    color: #909399;
+  }
+
+  /* 响应式标题 */
+  @media (max-width: 768px) {
+    .courseTitle h2 {
+      font-size: 24px;
+    }
+    
+    .courseTitle span {
+      font-size: 14px;
+    }
+  }
+
+  .courseTitleRight {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .courseTitleRight .el-input {
+    width: 200px;
+  }
+
+  .el-dialog__title {
+    font-size: 18px;
+    font-weight: bold;
+    color: #333;
+  }
+
+  .el-table__header {
+    background-color: #f5f7fa;
+  }
+
+  .el-table__row {
+    transition: background-color 0.3s;
+  }
+
+  .el-table__row:hover {
+    background-color: #f5f7fa;
+  }
+
+  .el-pagination {
+    margin-top: 20px;
+  }
+
+  .dialog-footer {
+    text-align: center;
+  }
+
+  .el-button {
+    margin: 0 10px;
+  }
+
+  .courseClassInfoBox {
+    text-align: left;
+    margin-top: auto;
+    padding-bottom: 16px;
+  }
+
+  .btn2 {
+    margin: 0 0 0 0 !important;
+  }
+
+  .semester-readable {
+    color: #606266;
+    font-size: 12px;
+    margin-top: 4px;
+  }
+
+  /* 响应式对话框 */
+  @media (max-width: 768px) {
+    .el-dialog {
+      width: 90% !important;
+      margin: 5vh auto !important;
+    }
+  }
+
+  /* 确保页面在所有设备上都能正常显示 */
+  @media (max-width: 480px) {
+    .courseSelection {
+      padding: 12px;
+    }
+    
+    .courseItem {
+      min-height: 200px;
+    }
+    
+    .courseTop {
+      margin: 16px 16px 0 0;
+    }
+    
+    .courseName {
+      margin: 0 0 0 16px;
+    }
+    
+    .courseIntroduce {
+      margin: 6px 0 0 16px;
+    }
+    
+    .courseRemark {
+      margin: 12px 16px 0 16px;
+      width: calc(100% - 32px);
+    }
+  }
+
+  /* 平板设备优化 */
+  @media (min-width: 481px) and (max-width: 768px) {
+    .courseSelection {
+      padding: 16px;
+    }
+  }
+
+  /* 大屏幕优化 */
+  @media (min-width: 1200px) {
+    .container {
+      padding: 0 20px !important;
+    }
+    
+    .box2 {
+      max-width: 1400px;
+    }
+    
+    .box3 {
+      max-width: 1400px;
+    }
+  }
+
+  .disabled-course {
+    opacity: 0.6;
+    cursor: not-allowed !important;
+    pointer-events: none;
+  }
+
+  .disabled-course:hover {
+    background-color: #fff !important;
+    transform: none !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+  }
+
+  .disabled-course .courseOperation {
+    pointer-events: auto;
+  }
+
+  .disabled-course .courseOperation .el-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed !important;
+    color: #c0c4cc !important;
+  }
+</style>

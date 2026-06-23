@@ -1,0 +1,14 @@
+/* scoped */
+.btnEmpty{
+  height: 106rpx;
+}
+.Web .btnEmpty{
+  height: 8px;
+}
+.Web .form{
+  min-height: 300px;
+}
+.tips{
+	margin:32rpx;
+	color:#ff0000;
+}

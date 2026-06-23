@@ -1,0 +1,579 @@
+<template>
+  <master title="项目评价" active-path="/pages/project/list">
+    <div class="container1">
+      <h1 class="page-title">项目&实验评分详情</h1>
+      <p class="page-subtitle">项目&实验的详细评分构成</p>
+
+      <div class="card-grid">
+        <div class="card">
+          <h2 class="section-title">项目介绍</h2>
+          <div>
+            <div>
+              <b>项目名称：</b>{{ project.name }}
+              <el-tag v-if="project._statu == 0" type="danger">未开始</el-tag>
+              <el-tag v-else-if="project._statu == 1" type="warning">进行中</el-tag>
+              <el-tag v-else-if="project._statu == 2" type="info">已结束</el-tag>
+            </div>
+            <div>
+              <b>项目时间：</b>{{ project.startTimeString }} 至 {{ project.endTimeString }}
+            </div>
+            <div>
+              <b>项目简介：</b>{{ project.content }}
+            </div>
+            <div v-if="project.files && project.files.length">
+              <b>附件：</b>
+              <div v-for="file in project.files"><a :href="APIURL + file.url" target="_blank">{{ file.filename }}</a></div>
+            </div>
+          </div>
+        </div>
+        <!-- 最终得分卡片 -->
+        <div class="card">
+          <h2 class="section-title">最终得分</h2>
+          <div class="final-score">{{ finallyScore.score }} 分</div>
+          <p class="final-score-desc">{{ finallyScore.content.join('+') }}</p>
+          <div v-if="finallyScore.score">
+            <el-button @click="submit" type="primary">提交分数</el-button>
+          </div>
+          <p class="final-score-desc"><el-link type="danger">各打分项目提交后请点击打分按钮进行打分，可重复打分</el-link></p>
+        </div>
+      </div>
+      <div class="card-grid" v-for="item,index in impls">
+        <!-- 功能演示卡片 -->
+        <div class="card">
+          <h2 class="section-title">{{item.name}}</h2>
+          <div v-if="item.files && item.files.length">
+            <b>附件：</b>
+            <div v-for="file in item.files"><a :href="APIURL + file.url" target="_blank">{{ file.filename }}</a></div>
+          </div>
+          <div v-if="item.content" class="conentBox"><b class="contentBoxTitle">要求说明:</b>{{ item.content }}</div>
+          
+          <div class="function-demo-img" v-if="item.score">
+            <el-carousel height="150px" style="width:100%;" v-if="item.type == 'video/impl'">
+              <el-carousel-item v-for="file,_index in item.score.files" :key="_index">
+                <video class="function-demo-img" :src="APIURL + file.url"
+                  controls="controls"></video>
+              </el-carousel-item>
+            </el-carousel>
+            <el-carousel height="150px" style="width:100%;" v-else-if="item.type == 'image/impl'">
+              <el-carousel-item v-for="file,_index in item.score.files" :key="_index">
+                <img class="function-demo-img" v-for="file in item.score.files" :src="APIURL + file.url"></img>
+              </el-carousel-item>
+            </el-carousel>
+            <div v-else>
+              <a v-for="file in item.score.files" :href="APIURL + file.url" target="_blank">{{ file.filename }}</a>
+            </div>
+          </div>
+          <div class="flex_row_default">
+            <div style="flex:1;">
+              <div class="view-details">提交说明</div>
+              <div v-if="item.score" style="color: #ccc; line-height: 150%;max-height: 260px;overflow: auto;">{{ item.score.content || '无' }}</div>
+            </div>
+            <div v-if="item.score">
+              <span class="button mini warning" v-if="item._statu == 1" @click="open_upload(item)">重新上传</span>
+              <span class="button mini primary" @click="evaluate(item)">{{ item.scoreing ? 'AI正在打分...' : (item.score ? '重新打分' : '去打分') }}</span>
+            </div>
+            <div v-else>
+              <span class="button mini warning" v-if="item._statu == 1" @click="open_upload(item)">去上传</span>
+            </div>
+          </div>
+        </div>
+        <div class="card" v-if="item.score">
+            <h2 class="section-title">评分</h2>
+            <div class="function-score">
+              {{ item.score.score }} 分
+            </div>
+            <p class="score-breakdown-title">得分明细</p>
+
+            <div class="score-item"  v-for="score,_index in item.score.get_point">
+              <div class="score-label">
+                <span>{{ score.content }}</span>
+                <span>+{{score.grade}}</span>
+              </div>
+              <div class="score-bar-container">
+                <div class="score-bar positive" :style="{width:score.grade + '%'}"></div>
+              </div>
+            </div>
+            <div class="score-item"  v-for="score,_index in item.score.loss_point">
+              <div class="score-label">
+                <span>{{ score.content }}</span>
+                <span>-{{score.grade}}</span>
+              </div>
+              <div class="score-bar-container">
+                <div class="score-bar positive purple negative" :style="{width:score.grade + '%'}"></div>
+              </div>
+            </div>
+          </div>
+          <div class="card" v-else>
+            <h2 class="section-title">评分</h2>
+            <div class="function-score">
+              -
+            </div>
+            <p class="score-breakdown-title">打分后显示</p>
+          </div>
+      </div>
+      <div class="card-grid">
+<!-- 代码评分卡片 -->
+        <div class="card" v-for="item,index in points">
+          <h2 class="section-title">{{ item.name }}评分</h2>
+          <div v-if="item.files && item.files.length">
+            <b>附件：</b>
+            <div v-for="file in item.files"><a :href="APIURL + file.url" target="_blank">{{ file.filename }}</a></div>
+          </div>
+          <div v-if="item.content" class="conentBox"><b class="contentBoxTitle">要求说明:</b>{{ item.content }}</div>
+          <div v-if="item.score">
+            <div class="frontend-score">{{ item.score.score }} 分</div>
+          
+            <div @click="goDetail(item)" style="cursor: pointer;" title="点击查看详情" :class="{'metric-item':true,}" v-for="score,_index in item.score.get_point">
+              <div class="metric-label">
+                <span>{{ score.content }}</span>
+                <span>{{ score.grade }}</span>
+              </div>
+              <div class="metric-bar-container">
+                <div :class="{'metric-bar':true, blue:_index % 2 == 0,green:_index % 2 != 0}" :style="{width:score.grade + '%'}"></div>
+              </div>
+            </div>
+            <div @click="goDetail(item)" style="cursor: pointer;" title="点击查看详情" :class="{'metric-item':true,}" v-for="score,_index in item.score.loss_point">
+              <div class="metric-label">
+                <span>{{ score.content }}</span>
+                <span>{{ score.grade }}</span>
+              </div>
+              <div class="metric-bar-container">
+                <div :class="{'metric-bar':true, blue:_index % 2 == 0,green:_index % 2 != 0}" :style="{width:score.grade + '%'}"></div>
+              </div>
+            </div>
+            <div class="flex_row_default">
+              <div style="flex:1;">
+                <div class="view-details">提交说明</div>
+                <div v-if="item.score" style="color: #ccc; line-height: 150%;max-height: 260px;overflow: auto;">{{ item.score.content || '无' }}</div>
+              </div>
+              <div>
+                <span class="button mini warning" v-if="item._statu == 1" @click="open_upload(item)">重新上传</span>
+                <span class="button mini primary" @click="evaluate(item)">{{ item.scoreing ? 'AI正在打分...' : (item.score ? '重新打分' : '去打分') }}</span>
+              </div>
+            </div>
+            <div class="flex_row_default">
+              <div>
+                附件:
+              </div>
+              <div style="flex:1;">
+                <a v-for="file in item.score.files" :href="APIURL + file.url" target="_blank">{{ file.filename }}</a>
+              </div>
+            </div>
+          </div>
+          <div v-else>
+            <span class="button mini warning" v-if="item._statu == 1" @click="open_upload(item)">去上传</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <formModalEdit ref="formModalEdit"></formModalEdit>
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master",///母版组件
+        "listpage": "/components/List/Page/Page",///通用列表组件
+        "modal": "/components/Modal/Modal",
+        "formModalEdit": "/components/Form/Model/edit"
+      },
+      "navigationBarTitleText": "评分详情",
+      "enablePullDownRefresh": true
+    }, {
+      data: {
+        finallyScore: { score: 0, content: [] },
+        points: [],//评分标准
+        impls:[],//项目实现
+        project:{},
+        APIURL: G.Storage.get("APIURL"),
+        projectId: '',
+        sp_students_id: '',
+        dialogFormVisible:false
+      },
+      methods: {
+        //查看代码类得分详情
+        goDetail(item){
+          if(/code$/.test(item.type)) G.$go('/pages/project/code?id=' + item.score.id)
+        },
+        //更新评分
+        async evaluate(item){
+          if(!item.scoreing){
+            item.scoreing = true
+            let res = await G.post('{PYTHONURL}/v1/evaluate',item)
+            if(!res.errorMsg){
+              await G.put('/api/model/project_student_score',{
+                id:item.score.id,
+                score:res.grade,
+                get_point:JSON.stringify(res.get_point || '[]'),
+                loss_point:JSON.stringify(res.loss_point || '[]')
+              })
+              this.load()
+            }else{
+              item.scoreing = false
+            }
+          }
+        },
+        //评分
+        async open_upload(item) {
+          this.dialogFormVisible = true
+          let typeString = '',accept = '',limit = 1
+          if(item.type == 'image/impl'){
+            limit = 9
+            // accept = '.jpg, .jpeg, .png'
+            typeString = `只支持jpg、jpeg、png格式的图片,最多[${limit}]张`
+          }else if(item.type == 'video/impl'){
+            typeString = '只支持avi、mp4格式的视频,否则无法打分'
+            // accept = '.mp4, .avi'
+          }else if(/code$/.test('code')){
+            typeString = '只支持zip格式的压缩文件,大小限制10M'
+            // accept = '.zip'
+          }
+          let modeleditquery = {
+            values: {
+              id:item.score ? item.score.id : '',
+              projectId: this.projectId,
+              sp_students_id: this.sp_students_id,
+              project_score_id: item.id,
+              content: item.score ? item.score.content : '',
+              files: item.score ? item.score.files : ''
+            },
+            title: '提交 ' + item.name,
+            meth: item.score ? 'PUT' : 'POST',
+            refresh: _this.load,
+            models: {
+              content: {
+                label: '说明',
+                type: 'textarea',
+                placeholder: '请输入说明'
+              },
+              files: {
+                label: '附件',
+                type: 'file',
+                attr:{
+                  placeholder:typeString,
+                  limit,
+                  // accept
+                }
+              }
+            },
+            url: '/api/model/project_student_score'
+          }
+          this.$refs.formModalEdit.open(modeleditquery)
+          // G.Storage.set('modeleditquery', modeleditquery)
+          // G.$go('/pages/model/edit/edit')
+        },
+        async load() {
+          let points = [],impls = []
+          let scores = await G.get('/api/model/project_score', {
+            projectId: this.projectId,
+            sql: {
+              join: {
+                projectId: {
+                  name: 'project',
+                  projection: {
+                    name: 'projectName',
+                    content: 'projectContent',
+                    startTime: 1,
+                    endTime: 1
+                  }
+                }
+              }
+            }
+          })
+          this.project = await G.get('/api/model/project', { id: this.projectId })
+          this.project.files = G.string(this.project.files).parse([])
+          this.project.startTimeString = G.date(this.project.startTime).Format("yyyy-MM-dd hh:mm:ss")
+          this.project.endTimeString = G.date(this.project.endTime).Format("yyyy-MM-dd hh:mm:ss")
+          let nowTime = new Date().getTime()
+          if (this.project.startTime > nowTime) {
+            this.project._statu = 0
+          } else if (this.project.endTime > nowTime) {
+            this.project._statu = 1
+          } else {
+            this.project._statu = 2
+          }
+          for (let i = 0; i < scores.length; i++) {
+            let item = scores[i]
+            item.scoreing = false
+            item._statu = this.project._statu
+            item.files = G.string(item.files).parse([])
+            //获取学生提交记录
+            let students = await G.get("/api/model/project_student_score", { sp_students_id: this.sp_students_id, projectId: this.projectId, project_score_id: item.id })
+            //只取最后提交的
+            if (students.length) {
+              students[0].files = G.string(students[0].files).parse([])
+              students[0].get_point = G.string(students[0].get_point).parse([])
+              students[0].loss_point = G.string(students[0].loss_point).parse([])
+              students[0].score = students[0].score || 0
+              item.score = students[0]
+              this.finallyScore.score += item.ratio * students[0].score
+              this.finallyScore.content.push(item.name + '(' + item.ratio * 100 + '%)')
+            }
+            item.sp_students_id = this.sp_students_id
+            if(/impl$/.test(item.type)){
+              impls.push(item)
+            }else{
+              points.push(item)
+            }
+          }
+          this.points = points
+          this.impls = impls
+        },
+        async submit(){
+          await G.confirm('确定提交吗？提交后将作为最终分数')
+          //删除之前提交记录
+          await G.delete('/api/model/project_student',{
+            projectId:this.projectId,
+            sp_students_id:this.sp_students_id,
+            args:{ real:1 }
+          })
+          let res = await G.post('/api/model/project_student',{
+            projectId:this.projectId,
+            sp_students_id:this.sp_students_id,
+            score:this.finallyScore.score
+          })
+          if(!res.errorMsg){
+            G.toask('提交成功')
+          }
+        }
+      },
+      async mounted(query) {
+        _this = this
+        this.projectId = query.projectId
+        this.sp_students_id = query.sp_students_id
+
+        await this.load()
+      }
+    })
+  })(Y)
+</script>
+<style scoped>
+.container1 {
+    padding-left: 32px;
+    padding-right: 32px;
+    padding-bottom: 80px;
+    max-height: 100%;
+    margin: 32px 0px;
+    overflow: auto;
+    background-color: #f1f1f1;
+    padding-top: 48px;
+  }
+
+  .page-title {
+    font-size: 24px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #1a1a1a;
+  }
+
+  .page-subtitle {
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 24px;
+  }
+
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+    margin-bottom: 20px;
+    line-height: 150%;
+  }
+
+  .card {
+    background-color: white;
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  }
+
+  .final-score {
+    font-size: 36px;
+    font-weight: 700;
+    color: #165DFF;
+    margin: 10px 0;
+  }
+
+  .final-score-desc {
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 15px;
+  }
+
+  .score-chart {
+    width: 100%;
+    height: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  .doughnut-chart {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: 16px solid #e5e9f2;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .doughnut-segment {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    clip: rect(0, 70px, 140px, 0);
+    transform: rotate(0deg);
+  }
+
+  .segment-blue {
+    background-color: #165DFF;
+    transform: rotate(120deg);
+  }
+
+  .segment-green {
+    background-color: #36D399;
+    transform: rotate(60deg);
+  }
+
+  .function-demo-img {
+    width: 100%;
+    height: 180px;
+    background-color: #e5e9f2;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #999;
+    font-size: 14px;
+  }
+
+  .function-score {
+    font-size: 32px;
+    font-weight: 700;
+    color: #9333EA;
+    margin-bottom: 15px;
+  }
+
+  .score-breakdown-title {
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 10px;
+  }
+
+  .score-item {
+    margin-bottom: 12px;
+  }
+
+  .score-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+
+  .score-bar-container {
+    height: 8px;
+    background-color: #f1f5f9;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .score-bar {
+    height: 100%;
+    border-radius: 4px;
+  }
+
+  .positive {
+    background-color: #36D399;
+  }
+
+  .negative {
+    background-color: #F87272;
+  }
+
+  .purple {
+    background-color: #9333EA;
+  }
+
+  .blue {
+    background-color: #165DFF;
+  }
+
+  .green {
+    background-color: #36D399;
+  }
+
+  .view-details {
+    font-size: 14px;
+    color: #165DFF;
+    cursor: pointer;
+    margin-top: 10px;
+    display: inline-block;
+  }
+
+  .system-features {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #666;
+  }
+
+  .section-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 15px;
+    color: #1a1a1a;
+  }
+
+  .frontend-score,
+  .backend-score {
+    font-size: 28px;
+    font-weight: 700;
+    margin: 10px 0 20px;
+  }
+
+  .frontend-score {
+    color: #165DFF;
+  }
+
+  .backend-score {
+    color: #36D399;
+  }
+
+  .metric-item {
+    margin-bottom: 15px;
+  }
+
+  .metric-label {
+    font-size: 14px;
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .metric-bar-container {
+    height: 6px;
+    background-color: #f1f5f9;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .metric-bar {
+    height: 100%;
+    border-radius: 3px;
+  }
+  
+  .conentBox{
+    max-height: 200px;
+    line-height: 150%;
+    color: #ccc;
+    overflow: auto;
+    margin-bottom: 20px;
+  }
+  .contentBoxTitle{
+    color: #000;
+  }
+</style>

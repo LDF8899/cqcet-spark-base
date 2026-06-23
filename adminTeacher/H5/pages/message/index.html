@@ -1,0 +1,999 @@
+﻿<template>
+    <master activenum="message">
+        <div class="message-container">
+            <div class="conversation-list">
+                <div class="list-header">
+                    <h3>私信问答</h3>
+                </div>
+                <div class="list-body">
+                    <div class="conversation-item"
+                         v-for="item in conversations"
+                         :key="item.id"
+                         :class="{ active: currentConversation && currentConversation.id === item.id }"
+                         @click="selectConversation(item)">
+                        <div class="avatar" style="width:44px;height:44px;min-width:44px;border-radius:50%;background:#409eff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;position:relative;margin-right:12px;">
+                            <i class="el-icon-user-solid"></i>
+                            <span class="unread-badge" v-if="getUnreadCount(item) > 0">{{ getUnreadCount(item) }}</span>
+                            <span class="online-status" :class="{ online: item.isOnline }"></span>
+                        </div>
+                        <div class="info">
+                            <div class="name-time">
+                                <span class="name">{{ getTargetName(item) }}</span>
+                                <span class="time">{{ formatTime(item.last_message_time) }}</span>
+                            </div>
+                            <div class="last-msg">
+                                <span class="course-tag" v-if="item.origin_course_name">[{{ item.origin_course_name }}]</span>
+                                {{ item.last_message_content || '暂无消息' }}
+                            </div>
+                        </div>
+                    </div>
+                    <div v-if="conversations.length === 0" class="empty-list">
+                        暂无会话
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-area">
+                <template v-if="currentConversation">
+                    <div class="chat-header">
+                        <span class="chat-title">{{ getTargetName(currentConversation) }}</span>
+                        <span class="online-tag" v-if="currentConversation.isOnline">在线</span>
+                    </div>
+                    <div class="chat-messages" ref="messageList" style="flex:1;overflow-y:auto;padding:16px;">
+                        <div v-if="loadingHistory" class="loading-more">加载中...</div>
+
+                        <div class="message-item"
+                             v-for="(msg, index) in messages"
+                             :key="messageKey(msg, index)"
+                             :class="{ 'is-self': isSelfMessage(msg) }"
+                             style="margin-bottom:20px;">
+                            <div class="time-divider" v-if="showTimeDivider(msg, messages[index - 1])" style="text-align:center;color:#999;font-size:12px;margin:10px 0;width:100%;display:block;">
+                                {{ formatTime(msg.create_time, true) }}
+                            </div>
+
+                            <div class="message-content-wrapper" :style="{display:'flex',alignItems:'flex-start',marginLeft: isSelfMessage(msg) ? 'auto' : '0', marginRight: isSelfMessage(msg) ? '0' : 'auto', maxWidth:'80%'}">
+                                <div class="avatar" v-if="!isSelfMessage(msg)" style="width:40px;height:40px;min-width:40px;border-radius:50%;background:#c0c4cc;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;margin-right:10px;"><i class="el-icon-user-solid"></i></div>
+                                <div class="message-bubble" v-if="!msg.is_recalled" :style="{maxWidth:'70%',padding:'10px 14px',borderRadius:'8px',wordBreak:'break-all',fontSize:'14px',lineHeight:'1.5',background: isSelfMessage(msg) ? '#409eff' : '#f4f4f5',color: isSelfMessage(msg) ? '#fff' : '#333'}">
+                                    {{ msg.content }}
+                                </div>
+                                <div class="message-recalled" v-else style="max-width:70%;padding:8px 14px;color:#999;font-size:12px;">
+                                    {{ isSelfMessage(msg) ? '你' : '对方' }}撤回了一条消息
+                                </div>
+                                <div class="avatar" v-if="isSelfMessage(msg)" style="width:40px;height:40px;min-width:40px;border-radius:50%;background:#67c23a;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;margin-left:10px;"><i class="el-icon-user-solid"></i></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="chat-input-area">
+                        <el-input
+                            type="textarea"
+                            v-model="inputContent"
+                            :rows="3"
+                            placeholder="请输入内容，按 Enter 发送..."
+                            @keyup.enter.native="sendMessage"
+                            resize="none">
+                        </el-input>
+                        <div class="input-actions">
+                            <el-button type="primary" size="small" @click="sendMessage">发送</el-button>
+                        </div>
+                    </div>
+                </template>
+
+                <div v-else class="empty-chat">
+                    <i class="el-icon-chat-dot-round"></i>
+                    <p>选择一个会话开始聊天</p>
+                </div>
+            </div>
+        </div>
+    </master>
+</template>
+
+<script>
+(function (G) {
+    G.vue({
+        usingComponents: {
+            master: "/components/Master/Master"
+        },
+        navigationBarTitleText: "私信问答"
+    }, {
+        data: {
+            user: null,
+            currentUserType: 'teacher',
+            conversations: [],
+            currentConversation: null,
+            messages: [],
+            inputContent: '',
+            routeTarget: {},
+            loadingHistory: false,
+            onlineStatusMap: {},
+            conversationReqSeq: 0,
+            historyReqSeq: 0,
+            conversationRefreshTimer: null,
+            queuedConversationOptions: null,
+            messageHubListenerKey: '',
+            _convListDebounceTimer: null,
+            readMarkDebounceTimer: null,
+            _readInFlightConversationId: ''
+        },
+        mounted(options) {
+            this._convListInFlight = false;
+            let sessionUser = sessionStorage.getItem('user');
+            if (sessionUser) {
+                this.user = JSON.parse(sessionUser);
+                this.user.userId = this.user.userId || this.user.id || (this.user.teacher && this.user.teacher.id) || '';
+                this.user.token = this.user.token || sessionStorage.getItem('token') || '';
+            }
+            this.routeTarget = this.getRouteOptions(options || {});
+            console.log('[message mounted] user:', JSON.stringify({userId: this.user.userId, id: this.user.id, teacherId: this.user.teacher && this.user.teacher.id}), 'ids:', JSON.stringify(this.getCurrentUserIds()));
+            this.$nextTick(() => {
+                this.initSession(this.routeTarget);
+            });
+        },
+        beforeDestroy() {
+            this.closeWebSocket();
+            if (this.conversationRefreshTimer) {
+                clearTimeout(this.conversationRefreshTimer);
+                this.conversationRefreshTimer = null;
+            }
+            if (this.readMarkDebounceTimer) {
+                clearTimeout(this.readMarkDebounceTimer);
+                this.readMarkDebounceTimer = null;
+            }
+        },
+        methods: {
+            ensureAjaxHeader() {
+                let headers = G.Storage.get('ajaxHeader') || [];
+                let hasToken = Array.isArray(headers) && headers.some((h) => h && h.key === 'token' && h.value);
+                if (hasToken) return true;
+                let user = this.user || {};
+                let token = user.token || sessionStorage.getItem('token') || '';
+                if (!token) return false;
+                let unitId = (sessionStorage.getItem('course') ? (JSON.parse(sessionStorage.getItem('course') || '{}').unitId || '') : '') || user.unitId || '';
+                G.Storage.set('ajaxHeader', [
+                    { key: 'token', value: token },
+                    { key: 'unitId', value: unitId }
+                ], { type: 2 });
+                return true;
+            },
+            initSession(options) {
+                if (!this.user) return;
+                this.ensureAjaxHeader();
+                this.getConversationList(options);
+                this.initWebSocket();
+            },
+            scheduleConversationRefresh(options, delay = 120) {
+                if (options) {
+                    this.queuedConversationOptions = options;
+                }
+                if (this.conversationRefreshTimer) return;
+                this.conversationRefreshTimer = setTimeout(() => {
+                    this.conversationRefreshTimer = null;
+                    let nextOptions = this.queuedConversationOptions || this.routeTarget || {};
+                    this.queuedConversationOptions = null;
+                    this.getConversationList(nextOptions);
+                }, delay);
+            },
+
+            getRouteOptions(options) {
+                let merged = Object.assign({}, options || {});
+                let parseQuery = (queryString) => {
+                    if (!queryString) return;
+                    queryString.split('&').forEach((pair) => {
+                        if (!pair) return;
+                        let parts = pair.split('=');
+                        let key = decodeURIComponent(parts[0] || '');
+                        let value = decodeURIComponent(parts.slice(1).join('=') || '');
+                        if (key && typeof merged[key] === 'undefined') {
+                            merged[key] = value;
+                        }
+                    });
+                };
+                parseQuery(String(location.search || '').replace(/^\?/, ''));
+                let hash = String(location.hash || '');
+                let hashQuery = hash.indexOf('?') >= 0 ? hash.slice(hash.indexOf('?') + 1) : '';
+                parseQuery(hashQuery);
+                return merged;
+            },
+
+            canCreateTempConversation(targetUserId, targetType) {
+                let raw = sessionStorage.getItem('message_temp_target_once');
+                if (!raw) return false;
+                let flag = null;
+                try {
+                    flag = JSON.parse(raw);
+                } catch (e) {
+                    sessionStorage.removeItem('message_temp_target_once');
+                    return false;
+                }
+                sessionStorage.removeItem('message_temp_target_once');
+                if (!flag) return false;
+                let ts = Number(flag.ts || 0);
+                if (!ts || Date.now() - ts > 2 * 60 * 1000) return false;
+                return String(flag.targetUserId || '') === String(targetUserId || '') &&
+                    String(flag.targetType || '') === String(targetType || '');
+            },
+
+            getOnlineKey(userId, userType) {
+                return `${String(userType)}_${String(userId)}`;
+            },
+
+            getCurrentUserIds() {
+                let ids = [this.user && this.user.userId, this.user && this.user.id, this.user && this.user.teacher && this.user.teacher.id];
+                return Array.from(new Set(ids.map((v) => String(v || '')).filter(Boolean)));
+            },
+
+            getConversationTarget(item) {
+                if (item.isTemp) {
+                    return {
+                        userId: item.target_id,
+                        userType: item.target_type,
+                        name: item.target_name
+                    };
+                }
+                let myIds = this.getCurrentUserIds();
+                let isUserA = myIds.includes(String(item.user_a_id)) && String(item.user_a_type) === this.currentUserType;
+                return isUserA ? {
+                    userId: item.user_b_id,
+                    userType: item.user_b_type,
+                    name: item.user_b_name || item.target_name
+                } : {
+                    userId: item.user_a_id,
+                    userType: item.user_a_type,
+                    name: item.user_a_name || item.target_name
+                };
+            },
+
+            applyConversationOnlineState(item) {
+                let target = this.getConversationTarget(item);
+                let key = this.getOnlineKey(target.userId, target.userType);
+                let hasOnline = Object.prototype.hasOwnProperty.call(this.onlineStatusMap, key);
+                let online = hasOnline ? !!this.onlineStatusMap[key] : !!item.is_online;
+                this.$set(item, 'isOnline', online);
+            },
+
+            syncOnlineStatusFromConversations(list) {
+                (list || []).forEach((item) => {
+                    let target = this.getConversationTarget(item);
+                    if (!target || !target.userId || !target.userType) return;
+                    let key = this.getOnlineKey(target.userId, target.userType);
+                    this.$set(this.onlineStatusMap, key, !!item.is_online);
+                });
+            },
+
+            getConversationList(options) {
+                // in-flight 去重：防止并发请求
+                if (this._convListInFlight) return;
+                this._convListInFlight = true;
+                options = this.getRouteOptions(options || this.routeTarget || {});
+                const reqSeq = ++this.conversationReqSeq;
+                G.get('/api/message/conversations').then((res) => {
+                    if (reqSeq !== this.conversationReqSeq) return;
+                    if (!(res && !res.errorMsg && !res.errormsg && Array.isArray(res.data))) return;
+                    this.conversations = res.data;
+                    this.syncOnlineStatusFromConversations(this.conversations);
+                    this.conversations.forEach((c) => this.applyConversationOnlineState(c));
+                    if (this.currentConversation && this.currentConversation.id) {
+                        let keep = this.conversations.find((c) => String(c.id) === String(this.currentConversation.id));
+                        this.currentConversation = keep || this.currentConversation;
+                    }
+                    this.handleUrlTarget(options);
+                }).catch(() => {
+                    if (reqSeq !== this.conversationReqSeq) return;
+                    // 保留现有会话，避免网络抖动导致列表闪空
+                }).finally(() => {
+                    this._convListInFlight = false;
+                });
+            },
+
+            handleUrlTarget(options) {
+                options = this.getRouteOptions(options || this.routeTarget || {});
+                this.routeTarget = options;
+                let targetUserId = options.targetUserId;
+                let targetType = options.targetType;
+                let targetName = options.targetName ? decodeURIComponent(options.targetName) : '';
+                let courseId = options.courseId;
+
+                if (!targetUserId || !targetType) {
+                    return;
+                }
+
+                let existNode = this.conversations.find((c) => {
+                    let target = this.getConversationTarget(c);
+                    return String(target.userId) === String(targetUserId) && String(target.userType) === String(targetType);
+                });
+                if (!existNode && targetName) {
+                    existNode = this.conversations.find((c) => {
+                        let target = this.getConversationTarget(c);
+                        return String(target.userType) === String(targetType) && String(target.name || '') === String(targetName);
+                    });
+                }
+
+                if (existNode) {
+                    if (!this.currentConversation || String(this.currentConversation.id) !== String(existNode.id)) {
+                        this.selectConversation(existNode);
+                    }
+                    return;
+                }
+
+                if (!this.canCreateTempConversation(targetUserId, targetType)) {
+                    return;
+                }
+
+                let newConv = {
+                    id: 'temp_' + Date.now(),
+                    isTemp: true,
+                    target_id: targetUserId,
+                    target_type: targetType,
+                    origin_course_id: courseId,
+                    origin_course_name: options.courseName ? decodeURIComponent(options.courseName) : '',
+                    target_name: options.targetName ? decodeURIComponent(options.targetName) : '新联系人',
+                    last_message_content: '',
+                    isOnline: !!this.onlineStatusMap[this.getOnlineKey(targetUserId, targetType)]
+                };
+                this.conversations.unshift(newConv);
+                this.selectConversation(newConv);
+            },
+
+            selectConversation(item) {
+                let nextId = item && item.id ? String(item.id) : '';
+                let currentId = this.currentConversation && this.currentConversation.id ? String(this.currentConversation.id) : '';
+                if (nextId && currentId && nextId === currentId) return;
+                this.currentConversation = item;
+                this.$set(item, 'unread_count', 0);
+                this.messages = [];
+                if (!item.isTemp) {
+                    this.getHistoryMessages(item.id);
+                }
+            },
+
+            getHistoryMessages(conversationId) {
+                this.loadingHistory = true;
+                const reqSeq = ++this.historyReqSeq;
+                G.get('/api/message/history', {
+                    conversation_id: conversationId,
+                    pageNum: 1,
+                    pageSize: 50
+                }).then((res) => {
+                    if (reqSeq !== this.historyReqSeq) return;
+                    if (!this.currentConversation || String(this.currentConversation.id) !== String(conversationId)) {
+                        this.loadingHistory = false;
+                        return;
+                    }
+                    this.loadingHistory = false;
+                    this.$nextTick(() => {
+                        let rawMsgs = Array.isArray(res && res.data) ? res.data : [];
+                        let selfCount = rawMsgs.filter(m => m.is_self).length;
+                        let otherCount = rawMsgs.length - selfCount;
+                        let lastFew = rawMsgs.slice(-8).map(m => ({content: (m.content||'').slice(0,6), sender_id: m.sender_id, is_self: m.is_self}));
+                        console.log('[getHistoryMessages] total:', rawMsgs.length, 'self:', selfCount, 'other:', otherCount, 'last 8:', JSON.stringify(lastFew));
+                        this.messages = this.normalizeMessages(rawMsgs);
+                        this.scrollToBottom();
+                    });
+                }).catch(() => {
+                    if (reqSeq !== this.historyReqSeq) return;
+                    this.loadingHistory = false;
+                });
+            },
+
+            normalizeMessages(list) {
+                let seen = new Set();
+                let result = [];
+                // 防御性重读：确保 user 数据最新
+                if (!this.user || !this.user.userId) {
+                    try {
+                        let raw = sessionStorage.getItem('user');
+                        if (raw) {
+                            let freshUser = JSON.parse(raw);
+                            this.user = Object.assign(this.user || {}, freshUser);
+                            this.user.userId = this.user.userId || this.user.id || (this.user.teacher && this.user.teacher.id) || '';
+                        }
+                    } catch (e) {}
+                }
+                let ids = this.getCurrentUserIds();
+                (list || []).forEach((msg) => {
+                    let key = msg && msg.id ? String(msg.id) : `tmp_${result.length}`;
+                    if (seen.has(key)) return;
+                    seen.add(key);
+                    let normalized = Object.assign({}, msg);
+                    // 优先信任后端计算的 is_self（后端有完整的 identity 信息）
+                    if (normalized.is_self !== undefined && normalized.is_self !== null) {
+                        normalized.is_self = normalized.is_self ? 1 : 0;
+                    } else if (ids.length > 0) {
+                        // 本地计算：用于 WS 推送、乐观渲染等无后端 is_self 的消息
+                        normalized.is_self = ids.includes(String(normalized.sender_id)) &&
+                            String(normalized.sender_type) === this.currentUserType ? 1 : 0;
+                    } else {
+                        normalized.is_self = 0;
+                    }
+                    result.push(normalized);
+                });
+                return result;
+            },
+
+            isSelfMessage(msg) {
+                return !!msg.is_self;
+            },
+
+            sendMessage() {
+                if (!this.inputContent.trim() || !this.currentConversation) return;
+
+                let content = this.inputContent.trim();
+                let postData = { content: content };
+                let tempTargetId = this.currentConversation.target_id || this.routeTarget.targetUserId;
+                let tempTargetType = this.currentConversation.target_type || this.routeTarget.targetType;
+                let tempCourseId = this.currentConversation.origin_course_id || this.routeTarget.courseId;
+                let tempCourseName = this.currentConversation.origin_course_name || (this.routeTarget.courseName ? decodeURIComponent(this.routeTarget.courseName) : '');
+
+                if (this.currentConversation.isTemp) {
+                    postData.receiver_id = tempTargetId;
+                    postData.receiver_type = tempTargetType;
+                    postData.origin_course_id = tempCourseId;
+                    postData.origin_course_name = tempCourseName;
+                } else {
+                    postData.conversation_id = this.currentConversation.id;
+                }
+
+                if (this.currentConversation.isTemp && (!postData.receiver_id || !postData.receiver_type)) {
+                    this.$message && this.$message.error('未找到联系人，无法发送消息');
+                    return;
+                }
+
+                let tempMsg = {
+                    id: 'msg_temp_' + Date.now(),
+                    content: content,
+                    is_self: 1,
+                    sender_id: this.user.userId,
+                    sender_type: this.currentUserType,
+                    create_time: Date.now(),
+                    _sending: true
+                };
+                this.messages.push(tempMsg);
+                this.inputContent = '';
+                this.scrollToBottom();
+
+                G.post('/api/message/send', postData).then((res) => {
+                    if (res && !res.errorMsg && !res.errormsg) {
+                        if (res.data && res.data.message) {
+                            let idx = this.messages.findIndex((m) => m.id === tempMsg.id);
+                            if (idx >= 0) this.messages.splice(idx, 1, res.data.message);
+                        }
+                        // 临时会话发送成功后，用返回的真实 conversation_id 更新本地会话
+                        if (this.currentConversation.isTemp && res.data && res.data.conversation_id) {
+                            let realId = res.data.conversation_id;
+                            let tempId = this.currentConversation.id;
+                            // 更新当前会话的 ID 和状态
+                            this.$set(this.currentConversation, 'id', realId);
+                            this.$set(this.currentConversation, 'isTemp', false);
+                            // 更新列表中的临时会话项
+                            let convItem = this.conversations.find((c) => c.id === tempId);
+                            if (convItem) {
+                                this.$set(convItem, 'id', realId);
+                                this.$set(convItem, 'isTemp', false);
+                            }
+                            // 如果返回了完整会话数据，合并更新
+                            if (res.data.conversation) {
+                                Object.assign(this.currentConversation, res.data.conversation);
+                                if (convItem) Object.assign(convItem, res.data.conversation);
+                            }
+                            // 拉取历史消息
+                            this.getHistoryMessages(realId);
+                        }
+                    } else {
+                        this.$message && this.$message.error((res && (res.errorMsg || res.errormsg)) || '发送失败');
+                        // 发送失败：标记消息为失败状态
+                        let idx = this.messages.findIndex((m) => m.id === tempMsg.id);
+                        if (idx >= 0) {
+                            this.$set(this.messages[idx], '_sending', false);
+                            this.$set(this.messages[idx], '_failed', true);
+                        }
+                    }
+                }).catch(() => {
+                    this.$message && this.$message.error('发送失败');
+                    // 发送失败：标记消息为失败状态
+                    let idx = this.messages.findIndex((m) => m.id === tempMsg.id);
+                    if (idx >= 0) {
+                        this.$set(this.messages[idx], '_sending', false);
+                        this.$set(this.messages[idx], '_failed', true);
+                    }
+                });
+            },
+
+            markAsRead(conversationId, opts) {
+                opts = opts || {};
+                if (!conversationId) return;
+                let conv = this.conversations.find((c) => String(c.id) === String(conversationId));
+                if (conv) this.$set(conv, 'unread_count', 0);
+                if (!opts.immediate) {
+                    if (this.readMarkDebounceTimer) clearTimeout(this.readMarkDebounceTimer);
+                    this.readMarkDebounceTimer = setTimeout(() => {
+                        this.readMarkDebounceTimer = null;
+                        this.markAsRead(conversationId, { immediate: true });
+                    }, 220);
+                    return;
+                }
+                if (this._readInFlightConversationId && String(this._readInFlightConversationId) === String(conversationId)) return;
+                this._readInFlightConversationId = String(conversationId);
+                G.post('/api/message/read', { conversation_id: conversationId }).catch(() => {}).finally(() => {
+                    if (String(this._readInFlightConversationId) === String(conversationId)) {
+                        this._readInFlightConversationId = '';
+                    }
+                });
+            },
+
+            recallMessage(msg) {
+                if (!this.isSelfMessage(msg)) return;
+                G.post('/api/message/recall', { message_id: msg.id }).then((res) => {
+                    if (res && !res.errorMsg && !res.errormsg) {
+                        msg.is_recalled = 1;
+                    }
+                }).catch(() => {});
+            },
+
+            getMessageHub() {
+                return window.__messageWsHub || window.MessageWsHub || null;
+            },
+            isWsOpen() {
+                const hub = this.getMessageHub();
+                return !!(hub && typeof hub.isOpen === 'function' && hub.isOpen());
+            },
+            getMessageHubListenerKey() {
+                if (!this.messageHubListenerKey) {
+                    this.messageHubListenerKey = `teacher_msg_page_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+                }
+                return this.messageHubListenerKey;
+            },
+
+            initWebSocket() {
+                const hub = this.getMessageHub();
+                if (!hub) return;
+                hub.subscribe(this.getMessageHubListenerKey(), this.handleWsMessage.bind(this));
+                hub.ensureConnection();
+            },
+
+            closeWebSocket() {
+                const hub = this.getMessageHub();
+                if (hub) {
+                    hub.unsubscribe(this.getMessageHubListenerKey());
+                }
+            },
+
+            handleWsMessage(payload) {
+                let event = payload.event;
+                switch (event) {
+                    case 'init_online_status':
+                        this.handleInitOnlineStatus(payload);
+                        break;
+                    case 'receive_message':
+                        this.handleReceiveMessage(payload);
+                        break;
+                    case 'message_recalled':
+                        this.handleMessageRecalled(payload);
+                        break;
+                    case 'conversation_patch':
+                        this.handleConversationPatch(payload);
+                        break;
+                    case 'online_status':
+                        this.handleOnlineStatus(payload);
+                        break;
+                    case 'connected':
+                        // WS 重连后由 sync 机制补偿数据，不需要主动拉取会话列表
+                        break;
+                    case 'ws_closed':
+                        // 不再启动轮询，由 hub 的 fallback 机制处理
+                        break;
+                    case 'unread_total':
+                        // hub 已处理，页面可忽略或同步本地状态
+                        break;
+                }
+            },
+
+            handleInitOnlineStatus(payload) {
+                this.onlineStatusMap = {};
+                (payload.online_users || payload.users || []).forEach((item) => {
+                    let key = item.key || this.getOnlineKey(item.user_id || item.id, item.user_type || item.type);
+                    this.$set(this.onlineStatusMap, key, true);
+                });
+                this.conversations.forEach((c) => this.applyConversationOnlineState(c));
+            },
+
+            handleReceiveMessage(payload) {
+                let msgData = payload.message || payload.data;
+                if (!msgData) return;
+                let isViewing = this.currentConversation &&
+                    String(this.currentConversation.id) === String(msgData.conversation_id);
+                if (isViewing) {
+                    if (!this.messages.find((m) => String(m.id) === String(msgData.id))) {
+                        this.messages.push(msgData);
+                        this.messages = this.normalizeMessages(this.messages);
+                    }
+                    this.scrollToBottom();
+                    this.markAsRead(msgData.conversation_id);
+                }
+                this.updateConversationListWithMsg(msgData);
+            },
+
+            handleMessageRecalled(payload) {
+                let recMsg = this.messages.find((m) => String(m.id) === String(payload.message_id));
+                if (recMsg) {
+                    this.$set(recMsg, 'is_recalled', 1);
+                }
+                if (this.currentConversation && String(this.currentConversation.id) === String(payload.conversation_id)) {
+                    let lastMsg = this.messages.filter(m => !m.is_recalled).pop();
+                    if (lastMsg && this.currentConversation) {
+                        this.currentConversation.last_message_content = lastMsg.content;
+                    }
+                }
+            },
+
+            handleConversationPatch(payload) {
+                let convId = String(payload.conversation_id);
+                let changes = payload.changes || {};
+                let conv = this.conversations.find(c => String(c.id) === convId);
+                if (conv) {
+                    if (changes.last_message_content !== undefined) this.$set(conv, 'last_message_content', changes.last_message_content);
+                    if (changes.last_message_time !== undefined) this.$set(conv, 'last_message_time', changes.last_message_time);
+                    if (changes.unread_count !== undefined) this.$set(conv, 'unread_count', changes.unread_count);
+                    let isViewing = this.currentConversation && String(this.currentConversation.id) === convId;
+                    if (isViewing) {
+                        this.$set(conv, 'unread_count', 0);
+                    }
+                    this.conversations.sort((a, b) => {
+                        let ta = new Date(a.last_message_time || 0).getTime();
+                        let tb = new Date(b.last_message_time || 0).getTime();
+                        return tb - ta;
+                    });
+                } else {
+                    // 未知会话，延迟拉取列表（合并多个事件）
+                    if (this._convListDebounceTimer) return;
+                    this._convListDebounceTimer = setTimeout(() => {
+                        this._convListDebounceTimer = null;
+                        this.getConversationList();
+                    }, 500);
+                }
+            },
+
+            handleOnlineStatus(payload) {
+                let key = payload.user_key || this.getOnlineKey(payload.user_id || payload.id, payload.user_type || payload.type);
+                let isOnline = payload.is_online !== undefined ? payload.is_online : payload.online;
+                this.$set(this.onlineStatusMap, key, isOnline);
+                this.conversations.forEach((c) => this.applyConversationOnlineState(c));
+                if (this.currentConversation) this.applyConversationOnlineState(this.currentConversation);
+            },
+
+            updateConversationListWithMsg(msg) {
+                let exist = this.conversations.find((c) => String(c.id) === String(msg.conversation_id));
+                if (exist) {
+                    exist.last_message_content = msg.content;
+                    exist.last_message_time = msg.create_time;
+                    // 只有对方发的消息才增加未读数，自己发的消息不计入
+                    let isSelf = this.isSelfMessage(msg);
+                    let isViewing = this.currentConversation && String(this.currentConversation.id) === String(exist.id);
+                    if (!isSelf && !isViewing) {
+                        exist.unread_count = (exist.unread_count || 0) + 1;
+                    }
+                    this.conversations = [exist].concat(this.conversations.filter((c) => String(c.id) !== String(exist.id)));
+                } else {
+                    this.scheduleConversationRefresh();
+                }
+            },
+            messageKey(msg, index) {
+                if (!msg) return `msg_${index}`;
+                let idPart = typeof msg.id !== 'undefined' && msg.id !== null ? String(msg.id) : `idx_${index}`;
+                return [
+                    idPart,
+                    String(msg.sender_type || ''),
+                    String(msg.sender_id || ''),
+                    String(msg.create_time || ''),
+                    String(msg.content || '')
+                ].join('_');
+            },
+
+            getTargetName(item) {
+                let target = this.getConversationTarget(item);
+                return target.name || '联系人';
+            },
+
+            getUnreadCount(item) {
+                return item.unread_count || 0;
+            },
+
+            showTimeDivider(currentMsg, prevMsg) {
+                if (!prevMsg) return true;
+                let t1 = Number(currentMsg.create_time);
+                let t2 = Number(prevMsg.create_time);
+                t1 = isNaN(t1) ? new Date(currentMsg.create_time).getTime() : t1;
+                t2 = isNaN(t2) ? new Date(prevMsg.create_time).getTime() : t2;
+                if (isNaN(t1) || isNaN(t2)) return true;
+                return (t1 - t2) > 10 * 60 * 1000;
+            },
+
+            formatTime(timeStr, isDivider) {
+                if (!timeStr) return '';
+                let timestamp = Number(timeStr);
+                let d = isNaN(timestamp) ? new Date(timeStr) : new Date(timestamp);
+                if (isNaN(d.getTime())) return '';
+                let now = new Date();
+                let pad = (n) => n < 10 ? '0' + n : n;
+                if (!isDivider && d.toDateString() === now.toDateString()) {
+                    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                }
+                return `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            },
+
+            scrollToBottom() {
+                this.$nextTick(() => {
+                    let list = this.$refs.messageList;
+                    if (list) {
+                        list.scrollTop = list.scrollHeight;
+                    }
+                });
+            }
+        }
+    });
+})(Y);
+</script>
+
+<style scoped>
+.message-container {
+    display: flex;
+    height: calc(100vh - 80px);
+    padding: 20px;
+    box-sizing: border-box;
+    background-color: #f5f7fa;
+}
+
+.conversation-list {
+    width: 320px;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    margin-right: 20px;
+}
+
+.list-header {
+    padding: 20px;
+    border-bottom: 1px solid #ebeef5;
+}
+
+.list-header h3 {
+    margin: 0;
+    font-size: 18px;
+    color: #303133;
+}
+
+.list-body {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.conversation-item {
+    display: flex;
+    padding: 15px 20px;
+    cursor: pointer;
+    border-bottom: 1px solid #f2f6fc;
+    transition: background 0.3s;
+}
+
+.conversation-item:hover,
+.conversation-item.active {
+    background: #ecf5ff;
+}
+
+.avatar {
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    background: #409eff;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    position: relative;
+    margin-right: 15px;
+    flex-shrink: 0;
+}
+
+.unread-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    background: #f56c6c;
+    color: #fff;
+    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 10px;
+    line-height: 1;
+}
+
+.online-status {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 10px;
+    height: 10px;
+    background: #909399;
+    border: 2px solid #fff;
+    border-radius: 50%;
+}
+
+.online-status.online {
+    background: #67c23a;
+}
+
+.info {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.name-time {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+    gap: 12px;
+}
+
+.name {
+    font-size: 15px;
+    font-weight: 500;
+    color: #303133;
+}
+
+.time {
+    font-size: 12px;
+    color: #909399;
+    white-space: nowrap;
+}
+
+.last-msg {
+    font-size: 13px;
+    color: #606266;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.course-tag {
+    color: #409eff;
+    margin-right: 5px;
+}
+
+.empty-list {
+    text-align: center;
+    color: #909399;
+    padding: 40px 0;
+}
+
+.chat-area {
+    flex: 1;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.chat-header {
+    padding: 20px;
+    border-bottom: 1px solid #ebeef5;
+    display: flex;
+    align-items: center;
+}
+
+.chat-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #303133;
+    margin-right: 10px;
+}
+
+.online-tag {
+    font-size: 12px;
+    background: #e1f3d8;
+    color: #67c23a;
+    padding: 2px 8px;
+    border-radius: 10px;
+}
+
+.chat-messages {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+    background: #fafafa;
+}
+
+.loading-more {
+    text-align: center;
+    color: #909399;
+    margin-bottom: 16px;
+}
+
+.message-item {
+    margin-bottom: 20px;
+}
+
+.time-divider {
+    text-align: center;
+    color: #909399;
+    font-size: 12px;
+    margin-bottom: 15px;
+}
+
+.message-content-wrapper {
+    display: flex;
+    align-items: flex-start;
+}
+
+.is-self .message-content-wrapper {
+    justify-content: flex-end;
+}
+
+.is-self .avatar {
+    margin-right: 0;
+    margin-left: 15px;
+    background: #67c23a;
+}
+
+.message-bubble {
+    max-width: 60%;
+    padding: 10px 15px;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    font-size: 14px;
+    line-height: 1.5;
+    color: #303133;
+    word-break: break-all;
+}
+
+.is-self .message-bubble {
+    background: #409eff;
+    color: #fff;
+}
+
+.message-recalled {
+    padding: 5px 15px;
+    background: #f4f4f5;
+    color: #909399;
+    border-radius: 15px;
+    font-size: 12px;
+}
+
+.chat-input-area {
+    padding: 15px 20px;
+    border-top: 1px solid #ebeef5;
+    background: #fff;
+    border-radius: 0 0 8px 8px;
+}
+
+.input-actions {
+    margin-top: 10px;
+    text-align: right;
+}
+
+.empty-chat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: #909399;
+}
+
+.empty-chat i {
+    font-size: 60px;
+    margin-bottom: 20px;
+    color: #c0c4cc;
+}
+
+.empty-chat p {
+    margin: 0;
+}
+</style>
+

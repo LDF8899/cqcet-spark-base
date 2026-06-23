@@ -1,0 +1,39 @@
+<template>
+    <div class="chat-input-section">
+        <div class="input-card-wrapper">
+            <div class="input-card">
+                <textarea 
+                    class="custom-textarea" 
+                    :placeholder="placeholder"
+                    :value="value"
+                    @input="handleInput"
+                    @keydown.enter.prevent="handleSend"
+                    :disabled="disabled">
+                </textarea>
+                <div class="input-toolbar">
+                    <div class="toolbar-left">
+                        <div class="tool-btn" @click="handleAttachmentClick" v-if="showAttachment">
+                            <i class="el-icon-paperclip"></i>
+                        </div>
+                        <button 
+                            class="knowledge-base-btn" 
+                            :class="{ active: useKnowledgeBase }" 
+                            @click="handleKnowledgeBaseToggle"
+                            :title="useKnowledgeBase ? '已启用知识库，点击关闭' : '未启用知识库，点击开启'"
+                            v-if="showKnowledgeBase">
+                            <i class="el-icon-document"></i>
+                            <span class="knowledge-base-text">知识库</span>
+                        </button>
+                    </div>
+                    <button 
+                        class="send-btn" 
+                        @click="handleSend" 
+                        :disabled="!value || !value.trim() || disabled">
+                        <i class="el-icon-top"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+

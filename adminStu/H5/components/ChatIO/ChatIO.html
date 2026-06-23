@@ -1,0 +1,30 @@
+<template>
+    <div class="chat-io">
+        <chat-input
+            :value="inputValue"
+            :placeholder="placeholder"
+            :disabled="disabled"
+            :show-attachment="showAttachment"
+            :show-knowledge-base="showKnowledgeBase"
+            :use-knowledge-base="useKnowledgeBase"
+            @input="emitInput"
+            @send="emitSend"
+            @attachment-click="emitAttachmentClick"
+            @knowledge-base-toggle="emitKnowledgeBaseToggle">
+        </chat-input>
+
+        <!-- 功能性组件：处理流式响应，无UI -->
+        <chat-stream-handler
+            ref="streamHandler"
+            :key="'stream-handler-' + streamHandlerKey"
+            :stream-handler-config="streamHandlerConfig"
+            :messages="messages"
+            @message-create="forwardEvent('message-create', $event)"
+            @message-update="forwardEvent('message-update', $event)"
+            @message-clear-thinking="forwardEvent('message-clear-thinking', $event)"
+            @conversation-updated="forwardEvent('conversation-updated', $event)"
+            @error="forwardEvent('error', $event)"
+            @stream-end="forwardEvent('stream-end', $event)">
+        </chat-stream-handler>
+    </div>
+</template>

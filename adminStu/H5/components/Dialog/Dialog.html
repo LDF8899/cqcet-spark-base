@@ -1,0 +1,21 @@
+<div class="components_Dialog_Dialog">
+    <div v-show="visible" class="dialog">
+      <div class="dialogCover" @click="_close" :style="coverStyle"></div>
+      <div class="dialogContent" :style="contentStyle">
+        <div class="dialog-header">
+          <span>{{ title }}</span>
+          <span class="dialog-close" @click="_close">×</span>
+        </div>
+        <div class="dialog-body">
+          <slot>
+            <span>aaaaaaaaaaaaaaaa</span>
+          </slot> <!-- 插槽用于插入内容 -->
+        </div>
+        <div class="dialog-footer">
+          <button class="dialog-button" @click="confirmDialog">确认</button>
+          <button class="dialog-button" @click="_close">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  

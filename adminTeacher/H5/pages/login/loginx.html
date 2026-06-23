@@ -1,0 +1,1912 @@
+<template>
+    <div class="login-container">
+        <!-- 粒子背景层 -->
+        <canvas class="particle-canvas" id="particleCanvas"></canvas>
+
+        <!-- 主布局 -->
+        <div class="layout-container">
+
+            <!-- 左侧品牌区域 -->
+            <div class="left-panel">
+                <!-- 光晕装饰 -->
+                <div class="glow-orb orb-1"></div>
+                <div class="glow-orb orb-2"></div>
+                <div class="glow-orb orb-3"></div>
+
+                <!-- 顶部导航标识 -->
+                <div class="brand-nav">
+                    <div class="brand-badge">
+                        <div class="badge-icon">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                                <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                                <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                                <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linejoin="round"/>
+                            </svg>
+                        </div>
+                        <span class="badge-text">AI Edu Platform</span>
+                    </div>
+                    <div class="version-tag">v2.0</div>
+                </div>
+
+                <!-- 中央核心展示区 -->
+                <div class="hero-section">
+                    <!-- 3D旋转Logo -->
+                    <div class="logo-3d-wrapper">
+                        <div class="logo-3d">
+                            <div class="logo-face front">
+                                <div class="logo-inner">
+                                    <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+                                        <rect x="4" y="8" width="28" height="36" rx="4" fill="rgba(255,255,255,0.9)"/>
+                                        <rect x="4" y="8" width="8" height="36" rx="4" fill="rgba(22,93,255,0.6)"/>
+                                        <rect x="16" y="18" width="12" height="2" rx="1" fill="#165DFF"/>
+                                        <rect x="16" y="24" width="10" height="2" rx="1" fill="#165DFF"/>
+                                        <rect x="16" y="30" width="8" height="2" rx="1" fill="#165DFF"/>
+                                        <circle cx="36" cy="32" r="10" fill="rgba(255,255,255,0.95)"/>
+                                        <path d="M32 32C32 29.8 33.8 28 36 28C38.2 28 40 29.8 40 32C40 34.2 38.2 36 36 36" stroke="#165DFF" stroke-width="2" stroke-linecap="round"/>
+                                        <circle cx="36" cy="32" r="2" fill="#165DFF"/>
+                                    </svg>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- 环形轨道 -->
+                        <div class="orbit orbit-1">
+                            <div class="orbit-dot"></div>
+                        </div>
+                        <div class="orbit orbit-2">
+                            <div class="orbit-dot"></div>
+                        </div>
+                    </div>
+
+                    <!-- 主标题 -->
+                    <div class="hero-title-group">
+                        <h1 class="hero-title">
+                            <span class="title-line-1">智慧教学</span>
+                            <span class="title-line-2">AI赋能</span>
+                        </h1>
+                        <div class="title-underline">
+                            <div class="underline-track"></div>
+                            <div class="underline-glow"></div>
+                        </div>
+                    </div>
+
+                    <!-- 动态slogan -->
+                    <div class="slogan-wrapper">
+                        <span class="slogan-prefix">AI 驱动 · </span>
+                        <span class="dynamic-slogan-text" id="dynamicSlogan">重塑高校教学新纪元</span>
+                        <span class="slogan-cursor">|</span>
+                    </div>
+
+                    <!-- 功能亮点卡片组 -->
+                    <div class="feature-cards">
+                        <div class="feat-card" style="--delay: 0s">
+                            <div class="feat-card-icon">🧠</div>
+                            <div class="feat-card-info">
+                                <div class="feat-card-title">大模型智能体hhhhhhh</div>
+                                <div class="feat-card-desc">多模态教学辅助</div>
+                            </div>
+                        </div>
+                        <div class="feat-card" style="--delay: 0.15s">
+                            <div class="feat-card-icon">📝</div>
+                            <div class="feat-card-info">
+                                <div class="feat-card-title">智能生成大纲</div>
+                                <div class="feat-card-desc">课程知识图谱</div>
+                            </div>
+                        </div>
+                        <div class="feat-card" style="--delay: 0.3s">
+                            <div class="feat-card-icon">🎯</div>
+                            <div class="feat-card-info">
+                                <div class="feat-card-title">智能出题系统</div>
+                                <div class="feat-card-desc">个性化题库生成</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- 右侧登录区域 -->
+            <div class="right-panel">
+                <!-- 毛玻璃装饰球 -->
+                <div class="bg-blob blob-1"></div>
+                <div class="bg-blob blob-2"></div>
+
+                <div class="login-card">
+                    <!-- 卡片顶部光条 -->
+                    <div class="card-top-bar"></div>
+
+                    <!-- 头部区域 -->
+                    <div class="card-header">
+                        <div class="avatar-ring">
+                            <div class="avatar-icon">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+                                    <circle cx="12" cy="8" r="4" stroke="#165DFF" stroke-width="2"/>
+                                    <path d="M4 20C4 17.8 7.6 16 12 16C16.4 16 20 17.8 20 20" stroke="#165DFF" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                            </div>
+                        </div>
+                        <h2 class="card-title">教师登录</h2>
+                        <p class="card-subtitle">欢迎回来，请登录您的账户</p>
+
+                        <!-- 状态指示灯 -->
+                        <div class="status-indicator">
+                            <span class="status-dot"></span>
+                            <span class="status-text">系统运行正常</span>
+                        </div>
+                    </div>
+
+                    <!-- 表单区域 -->
+                    <div class="form-section">
+
+                        <!-- 用户名输入 -->
+                        <div class="field-group">
+                            <label class="field-label">账户信息</label>
+                            <div class="mixinput" :class="{ 'input-error': userNameError, 'focused': userNameFocused }">
+                                <div class="input-icon-wrap">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                        <circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2"/>
+                                        <path d="M4 20C4 17.8 7.6 16 12 16C16.4 16 20 17.8 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                    </svg>
+                                </div>
+                                <input
+                                        class="LoginInputBox"
+                                        type="text"
+                                        v-model="models.userName.value"
+                                        placeholder="手机号 / 邮箱 / 用户名"
+                                        @blur="validateUserName"
+                                        @focus="userNameFocused = true"
+                                        @blur="userNameFocused = false"
+                                />
+                                <div class="input-highlight"></div>
+                                <div class="error-tip" v-if="userNameError">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                                        <circle cx="12" cy="12" r="10" stroke="#F53F3F" stroke-width="2"/>
+                                        <path d="M12 8V12M12 16H12.01" stroke="#F53F3F" stroke-width="2" stroke-linecap="round"/>
+                                    </svg>
+                                    {{ userNameErrorMsg }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 密码输入 -->
+                        <div class="field-group">
+                            <label class="field-label">登录密码</label>
+                            <div class="mixinput" :class="{ 'input-error': passWordError, 'focused': passWordFocused }">
+                                <div class="input-icon-wrap">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                        <rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="2"/>
+                                        <path d="M8 11V7C8 4.8 9.8 3 12 3C14.2 3 16 4.8 16 7V11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                        <circle cx="12" cy="16" r="1.5" fill="currentColor"/>
+                                    </svg>
+                                </div>
+                                <input
+                                        class="LoginInputBox passwordInput"
+                                        :type="showPassword ? 'text' : 'password'"
+                                        v-model="models.passWord.value"
+                                        placeholder="请输入登录密码"
+                                        @blur="validatePassWord"
+                                        @focus="passWordFocused = true"
+                                        @blur="passWordFocused = false"
+                                />
+                                <div class="toggle-pw" @click="togglePasswordVisibility">
+                                    <svg v-if="!showPassword" width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                        <path d="M12 5C7 5 2.73 8.11 1 12.5C2.73 16.89 7 20 12 20C17 20 21.27 16.89 23 12.5C21.27 8.11 17 5 12 5Z" stroke="currentColor" stroke-width="2"/>
+                                        <circle cx="12" cy="12.5" r="3.5" stroke="currentColor" stroke-width="2"/>
+                                    </svg>
+                                    <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                        <path d="M3 3L21 21M10.58 10.58C10.22 10.93 10 11.44 10 12C10 13.1 10.9 14 12 14C12.56 14 13.07 13.78 13.42 13.42M6.36 6.36C4.27 7.7 2.64 9.67 2 12C3.73 16.39 7.52 19.5 12 19.5C14.08 19.5 16 18.83 17.64 17.71M9.88 4.66C10.58 4.56 11.29 4.5 12 4.5C16.48 4.5 20.27 7.61 22 12C21.44 13.38 20.61 14.6 19.57 15.63" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                                    </svg>
+                                </div>
+                                <div class="input-highlight"></div>
+                                <div class="error-tip" v-if="passWordError">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                                        <circle cx="12" cy="12" r="10" stroke="#F53F3F" stroke-width="2"/>
+                                        <path d="M12 8V12M12 16H12.01" stroke="#F53F3F" stroke-width="2" stroke-linecap="round"/>
+                                    </svg>
+                                    {{ passWordErrorMsg }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 密码强度条（装饰性） -->
+                        <div class="password-strength">
+                            <div class="strength-bar">
+                                <div class="strength-fill" id="strengthFill"></div>
+                            </div>
+                            <span class="strength-label" id="strengthLabel">输入密码后显示强度</span>
+                        </div>
+
+                        <!-- 登录按钮 -->
+                        <button
+                                class="loginBtn"
+                                type="button"
+                                :disabled="submiting"
+                                @click="submit"
+                        >
+                            <span class="btn-ripple"></span>
+                            <span class="btn-content">
+                <span class="btn-text">{{ submiting ? '验证身份中...' : '立即登录' }}</span>
+                <svg class="btn-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path d="M5 12H19M13 6L19 12L13 18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+                            <div class="btn-shine"></div>
+                        </button>
+
+                        <!-- 辅助信息行 -->
+                        <div class="aux-row">
+                            <div class="remember-wrap">
+                                <div class="custom-checkbox" @click="rememberMe = !rememberMe" :class="{ checked: rememberMe }">
+                                    <svg v-if="rememberMe" width="10" height="10" viewBox="0 0 12 12" fill="none">
+                                        <path d="M2 6L5 9L10 3" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </div>
+                                <span class="remember-text">记住我</span>
+                            </div>
+                            <a href="#/pages/login/cgPwd" class="forgot-link">忘记密码？</a>
+                        </div>
+
+                        <!-- 用户手册按钮 -->
+                        <div class="manual-btn-container">
+                            <button class="manual-btn" @click="downloadHelpManual">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                                    <path d="M14,2H6C4.89,2 4,2.89 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20M8,15H16V17H8V15M8,11H16V13H8V11Z" fill="currentColor"/>
+                                </svg>
+                                平台使用手册
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 卡片底部 -->
+                    <div class="card-footer">
+                        <div class="divider">
+                            <span class="divider-line"></span>
+                            <span class="divider-text">安全登录</span>
+                            <span class="divider-line"></span>
+                        </div>
+                        <div class="security-badges">
+                            <div class="sec-badge">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                                    <path d="M12 2L3 7V12C3 16.55 7 20.74 12 22C17 20.74 21 16.55 21 12V7L12 2Z" stroke="#52C41A" stroke-width="2" stroke-linejoin="round"/>
+                                    <path d="M9 12L11 14L15 10" stroke="#52C41A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                SSL 加密
+                            </div>
+                            <div class="sec-badge">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                                    <circle cx="12" cy="12" r="10" stroke="#52C41A" stroke-width="2"/>
+                                    <path d="M8 12L11 15L16 9" stroke="#52C41A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                                数据安全
+                            </div>
+                            <div class="sec-badge">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" stroke="#52C41A" stroke-width="2"/>
+                                    <path d="M7 11V7C7 4.24 9.24 2 12 2C14.76 2 17 4.24 17 7V11" stroke="#52C41A" stroke-width="2" stroke-linecap="round"/>
+                                </svg>
+                                隐私保护
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 装饰角标 -->
+                    <div class="corner-deco top-right"></div>
+                    <div class="corner-deco bottom-left"></div>
+                </div>
+
+                <!-- 版权信息 -->
+                <div class="copyright">
+                    © 2026 遵义师范学院 · 计算机设计大赛参赛作品
+                </div>
+            </div>
+        </div>
+
+        <!-- 登录成功动画容器 -->
+        <div class="login-success-overlay" style="display: none;">
+            <div class="success-content">
+                <div class="welcome-text">欢迎回来，已为您接入智慧教学模型中枢，就绪待启！</div>
+                <div class="knowledge-graph">
+                    <div class="graph-node node1">🧠 大模型智能体</div>
+                    <div class="graph-node node2">📝 智能大纲</div>
+                    <div class="graph-node node3">🎯 智能出题</div>
+                    <div class="graph-line line1"></div>
+                    <div class="graph-line line2"></div>
+                    <div class="graph-line line3"></div>
+                </div>
+                <div class="todo-info">知识图谱已激活<br>今日推荐：课程管理 + 学生互动 + 智能评估</div>
+            </div>
+        </div>
+
+        <!-- 错误提示容器 -->
+        <div class="error-toast-container"></div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "formitems": "/components/Form/Items/Items"
+            },
+            "navigationBarTitleText": "教师登录"
+        }, {
+            noLogin: true,
+            data: {
+                logo: G.Storage.get('logo'),
+                faviconUrl: '',
+                schoolName: '',
+                imageLoadError: false,
+                models: {
+                    userName: {
+                        type: 'input',
+                        label: '用户名',
+                        value: '',
+                        rule: { NotNull: true }
+                    },
+                    passWord: {
+                        label: '密码',
+                        type: 'input',
+                        value: '',
+                        attr: { type: 'password' },
+                        rule: { NotNull: true }
+                    }
+                },
+                rememberMe: false,
+                submiting: false,
+                showPassword: false,
+                userNameError: false,
+                userNameErrorMsg: '',
+                passWordError: false,
+                passWordErrorMsg: '',
+                userNameFocused: false,
+                passWordFocused: false
+            },
+            mounted() {
+                const savedUsername = localStorage.getItem('teacher_username');
+                const savedPassword = localStorage.getItem('teacher_password');
+                if (savedUsername && savedPassword) {
+                    this.models.userName.value = savedUsername;
+                    this.models.passWord.value = atob(savedPassword);
+                    this.rememberMe = true;
+                }
+
+                this.loadSchoolInfo();
+
+                this.$nextTick(() => {
+                    const inputs = document.querySelectorAll('.LoginInputBox');
+                    inputs.forEach(input => {
+                        input.addEventListener('focus', this.handleInputFocus);
+                        input.addEventListener('blur', this.handleInputBlur);
+                    });
+
+                    this.initDynamicSlogan();
+                    this.initParticles();
+                    this.initPasswordStrength();
+                });
+
+                setTimeout(() => {
+                    const mixInputs = document.querySelectorAll('.mixinput');
+                    mixInputs.forEach((input, index) => {
+                        input.style.setProperty('--input-index', index);
+                    });
+                }, 100);
+
+                const trySendUrls = (attempt) => {
+                    attempt = attempt || 0;
+                    const retrievedAPIUrl = G.Storage.get('APIURL');
+                    const retrievedJavaUrl = G.Storage.get('JAVAURL');
+                    const retrievedPYTHONURL = G.Storage.get('PYTHONURL');
+                    if (retrievedAPIUrl || retrievedJavaUrl || retrievedPYTHONURL) {
+                        if (window.electronAPI) {
+                            window.electronAPI.sendUrls({
+                                apiUrl: retrievedAPIUrl || '',
+                                javaUrl: retrievedJavaUrl || '',
+                                PYTHONURL: retrievedPYTHONURL || '',
+                            });
+                            console.log('Urls sent to main process', {
+                                apiUrl: retrievedAPIUrl,
+                                javaUrl: retrievedJavaUrl,
+                                PYTHONURL: retrievedPYTHONURL,
+                            });
+                            return;
+                        }
+                    }
+                    if (attempt < 10) {
+                        setTimeout(() => trySendUrls(attempt + 1), 1000);
+                    } else {
+                        console.warn('sendUrls retry timeout');
+                    }
+                };
+                trySendUrls(0);
+
+                const vm = this;
+                window.alert = function (msg) {
+                    if (vm && vm.$message) {
+                        vm.$message.warning(String(msg || ''));
+                    }
+                };
+            },
+            methods: {
+                // ========== 新增增强方法 ==========
+
+                // 粒子背景初始化
+                initParticles() {
+                    const canvas = document.getElementById('particleCanvas');
+                    if (!canvas) return;
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = window.innerWidth;
+                    canvas.height = window.innerHeight;
+
+                    const particles = [];
+                    const count = 60;
+
+                    for (let i = 0; i < count; i++) {
+                        particles.push({
+                            x: Math.random() * canvas.width,
+                            y: Math.random() * canvas.height,
+                            r: Math.random() * 2 + 0.5,
+                            dx: (Math.random() - 0.5) * 0.4,
+                            dy: (Math.random() - 0.5) * 0.4,
+                            opacity: Math.random() * 0.5 + 0.1
+                        });
+                    }
+
+                    const draw = () => {
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        particles.forEach(p => {
+                            ctx.beginPath();
+                            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                            ctx.fillStyle = `rgba(22, 93, 255, ${p.opacity})`;
+                            ctx.fill();
+                            p.x += p.dx;
+                            p.y += p.dy;
+                            if (p.x < 0 || p.x > canvas.width) p.dx *= -1;
+                            if (p.y < 0 || p.y > canvas.height) p.dy *= -1;
+                        });
+
+                        // 连线
+                        for (let i = 0; i < particles.length; i++) {
+                            for (let j = i + 1; j < particles.length; j++) {
+                                const dist = Math.hypot(particles[i].x - particles[j].x, particles[i].y - particles[j].y);
+                                if (dist < 100) {
+                                    ctx.beginPath();
+                                    ctx.moveTo(particles[i].x, particles[i].y);
+                                    ctx.lineTo(particles[j].x, particles[j].y);
+                                    ctx.strokeStyle = `rgba(22, 93, 255, ${0.1 * (1 - dist / 100)})`;
+                                    ctx.lineWidth = 0.5;
+                                    ctx.stroke();
+                                }
+                            }
+                        }
+                        requestAnimationFrame(draw);
+                    };
+                    draw();
+
+                    window.addEventListener('resize', () => {
+                        canvas.width = window.innerWidth;
+                        canvas.height = window.innerHeight;
+                    });
+                },
+
+                // 密码强度检测
+                initPasswordStrength() {
+                    const pwInput = document.querySelector('.passwordInput');
+                    if (!pwInput) return;
+                    pwInput.addEventListener('input', (e) => {
+                        const val = e.target.value;
+                        const fill = document.getElementById('strengthFill');
+                        const label = document.getElementById('strengthLabel');
+                        if (!fill || !label) return;
+
+                        let strength = 0;
+                        if (val.length >= 6) strength++;
+                        if (val.length >= 10) strength++;
+                        if (/[A-Z]/.test(val)) strength++;
+                        if (/[0-9]/.test(val)) strength++;
+                        if (/[^A-Za-z0-9]/.test(val)) strength++;
+
+                        const levels = [
+                            { w: '0%',   color: '#F53F3F', text: '请输入密码' },
+                            { w: '20%',  color: '#F53F3F', text: '强度：非常弱' },
+                            { w: '40%',  color: '#FF7D00', text: '强度：弱' },
+                            { w: '60%',  color: '#FAAD14', text: '强度：中等' },
+                            { w: '80%',  color: '#52C41A', text: '强度：强' },
+                            { w: '100%', color: '#00B42A', text: '强度：非常强 💪' }
+                        ];
+
+                        const lv = val.length === 0 ? 0 : strength;
+                        fill.style.width = levels[lv].w;
+                        fill.style.background = levels[lv].color;
+                        label.textContent = levels[lv].text;
+                        label.style.color = levels[lv].color;
+                    });
+                },
+
+                // 登录成功动画
+                showSuccessAnimation: function() {
+                    return new Promise((resolve) => {
+                        const overlay = document.querySelector('.login-success-overlay');
+                        if (!overlay) return resolve();
+                        overlay.style.display = 'flex';
+                        setTimeout(() => overlay.classList.add('show'), 100);
+                        setTimeout(() => {
+                            overlay.classList.remove('show');
+                            setTimeout(() => {
+                                overlay.style.display = 'none';
+                                resolve();
+                            }, 500);
+                        }, 2000);
+                    });
+                },
+
+                // ========== 保持原有逻辑不变 ==========
+                validateUserName() {
+                    const value = this.models.userName.value.trim();
+                    if (!value) {
+                        this.userNameError = true;
+                        this.userNameErrorMsg = '请输入手机号/邮箱/用户名';
+                    } else if (value.length < 3) {
+                        this.userNameError = true;
+                        this.userNameErrorMsg = '用户名长度不能少于3位';
+                    } else {
+                        this.userNameError = false;
+                        this.userNameErrorMsg = '';
+                    }
+                },
+                validatePassWord() {
+                    const value = this.models.passWord.value.trim();
+                    if (!value) {
+                        this.passWordError = true;
+                        this.passWordErrorMsg = '请输入密码';
+                    } else if (value.length < 6) {
+                        this.passWordError = true;
+                        this.passWordErrorMsg = '密码长度不能少于6位';
+                    } else {
+                        this.passWordError = false;
+                        this.passWordErrorMsg = '';
+                    }
+                },
+                handleInputFocus: function(event) {
+                    const input = event.target;
+                    const mixinput = input.closest('.mixinput');
+                    mixinput.classList.add('focused');
+                    if (input.placeholder.includes('手机号')) {
+                        this.userNameError = false;
+                        this.userNameErrorMsg = '';
+                    } else if (input.type === 'password') {
+                        this.passWordError = false;
+                        this.passWordErrorMsg = '';
+                    }
+                    this.setupInputValidation(input);
+                },
+                handleInputBlur: function(event) {
+                    const input = event.target;
+                    const mixinput = input.closest('.mixinput');
+                    mixinput.classList.remove('focused');
+                    this.removeValidationStatus(input);
+                },
+                setupInputValidation: function(input) {
+                    input.addEventListener('input', (e) => {
+                        this.validateInput(e.target);
+                    });
+                },
+                validateInput: function(input) {
+                    const value = input.value.trim();
+                    const mixinput = input.closest('.mixinput');
+                    const statusDiv = mixinput.querySelector('.input-status') || this.createStatusDiv(mixinput);
+
+                    if (value.length === 0) {
+                        statusDiv.className = 'input-status';
+                    } else if (this.isValidInput(input, value)) {
+                        statusDiv.className = 'input-status valid';
+                        statusDiv.innerHTML = '✓';
+                    } else {
+                        statusDiv.className = 'input-status invalid';
+                        statusDiv.innerHTML = '✗';
+                    }
+                },
+                createStatusDiv: function(mixinput) {
+                    const statusDiv = document.createElement('div');
+                    statusDiv.className = 'input-status';
+                    mixinput.appendChild(statusDiv);
+                    return statusDiv;
+                },
+                removeValidationStatus: function(input) {
+                    const mixinput = input.closest('.mixinput');
+                    const statusDiv = mixinput.querySelector('.input-status');
+                    if (statusDiv && !input.value.trim()) {
+                        statusDiv.className = 'input-status';
+                    }
+                },
+                isValidInput: function(input, value) {
+                    if (input.type === 'text' || input.placeholder.includes('手机号') || input.placeholder.includes('邮箱') || input.placeholder.includes('用户名')) {
+                        return value.length >= 3;
+                    } else if (input.type === 'password') {
+                        return value.length >= 6;
+                    }
+                    return true;
+                },
+                initDynamicSlogan: function() {
+                    const slogans = [
+                        '重塑高校教学新纪元',
+                        'AI赋能智慧教学',
+                        '开启智能教育之旅',
+                        '大模型驱动创新'
+                    ];
+
+                    let currentIndex = 0;
+                    const sloganEl = document.getElementById('dynamicSlogan');
+                    if (!sloganEl) return;
+
+                    const typeWriter = (text, callback) => {
+                        sloganEl.textContent = '';
+                        let i = 0;
+                        const type = () => {
+                            if (i < text.length) {
+                                sloganEl.textContent += text[i++];
+                                setTimeout(type, 120);
+                            } else {
+                                setTimeout(callback, 1800);
+                            }
+                        };
+                        type();
+                    };
+
+                    const erase = (callback) => {
+                        const len = sloganEl.textContent.length;
+                        let i = len;
+                        const del = () => {
+                            if (i > 0) {
+                                sloganEl.textContent = sloganEl.textContent.slice(0, --i);
+                                setTimeout(del, 60);
+                            } else {
+                                callback();
+                            }
+                        };
+                        del();
+                    };
+
+                    const loop = () => {
+                        typeWriter(slogans[currentIndex], () => {
+                            erase(() => {
+                                currentIndex = (currentIndex + 1) % slogans.length;
+                                loop();
+                            });
+                        });
+                    };
+                    loop();
+                },
+                handleImageError: function() {
+                    this.setData({ imageLoadError: true });
+                },
+                loadSchoolInfo: function() {
+                    var _this = this;
+                    G.ajax('/api/school/info', function(ret) {
+                        if (!ret.errorMsg) {
+                            _this.setData({
+                                schoolName: ret.schoolName || '',
+                                faviconUrl: ret.faviconUrl || '',
+                                imageLoadError: false
+                            });
+                        } else {
+                            _this.setData({
+                                schoolName: G.Storage.get('schoolName') || '',
+                                faviconUrl: G.Storage.get('favicon') || '',
+                                imageLoadError: false
+                            });
+                        }
+                    }, { meth: 'GET' }).catch(function(error) {
+                        console.log('获取学院信息时发生网络错误:', error);
+                        _this.setData({
+                            schoolName: G.Storage.get('schoolName') || '',
+                            faviconUrl: G.Storage.get('favicon') || '',
+                            imageLoadError: false
+                        });
+                    });
+                },
+                togglePasswordVisibility: function() {
+                    this.setData({ showPassword: !this.data.showPassword });
+                    const passWordModel = this.data.models.passWord;
+                    passWordModel.attr.type = this.data.showPassword ? 'text' : 'password';
+                    this.setData({ models: this.data.models });
+                },
+                // 用户手册功能
+                downloadHelpManual: function() {
+                    window.open('https://www.kdocs.cn/l/ccu15JAfq7un', '_blank');
+                },
+                submit: function () {
+                    var _this = this;
+
+                    this.validateUserName();
+                    this.validatePassWord();
+                    if (this.userNameError || this.passWordError) {
+                        return false;
+                    }
+
+                    var phone = this.models.userName.value;
+                    var password = this.models.passWord.value;
+
+                    if (!phone || !password) {
+                        this.$message.warning('手机号和密码不能为空');
+                        return false;
+                    }
+
+                    var data = {
+                        userName: phone,
+                        passWord: G.MD5(password),
+                        platform: G.platform || 'Web'
+                    };
+
+                    this.setData({ submiting: true });
+
+                    G.ajax('/teachers/login', function (ret) {
+                        _this.setData({ submiting: false });
+
+                        if (!ret.errorMsg) {
+                            console.log('登录成功', ret)
+
+                            G.Storage.set('user', ret.ret, 1)
+                            sessionStorage.setItem('appRole','teacher')
+
+                            const userId = ret.ret.teacher.id
+
+                            if (window.electronAPI) {
+                                window.electronAPI.sendUserId(userId);
+                                console.log('UserId sent to main process');
+                            }
+
+                            if (_this.data.rememberMe) {
+                                localStorage.setItem('teacher_username', phone);
+                                localStorage.setItem('teacher_password', btoa(password));
+                            } else {
+                                localStorage.removeItem('teacher_username');
+                                localStorage.removeItem('teacher_password');
+                            }
+
+                            // 显示成功动画
+                            _this.showSuccessAnimation()
+                                .then(() => {
+                                    G.Storage.get('autoLogin')(function () {
+                                        G.$go('/pages/courseSelection/list', 'redirectTo');
+                                    });
+                                });
+
+                        } else {
+                            _this.$message.error(ret.errorMsg || '登录失败');
+                        }
+                    }, {
+                        meth: 'POST',
+                        data: data,
+                        errNotify: false
+                    });
+                }
+            }
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    /* ================================================
+       全局重置与变量
+    ================================================ */
+    *, *::before, *::after {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    :root {
+        --primary: #165DFF;
+        --primary-light: #4080FF;
+        --primary-dark: #0E42CC;
+        --primary-glow: rgba(22, 93, 255, 0.3);
+        --primary-ultra: rgba(22, 93, 255, 0.08);
+        --success: #52C41A;
+        --danger: #F53F3F;
+        --warning: #FAAD14;
+        --text-primary: #1D2129;
+        --text-secondary: #4E5969;
+        --text-muted: #86909C;
+        --text-placeholder: #C9CDD4;
+        --border: #E5E8EE;
+        --border-focus: #165DFF;
+        --bg-page: #F0F4FF;
+        --bg-card: #FFFFFF;
+        --bg-input: #F7F9FF;
+        --shadow-sm: 0 2px 8px rgba(0,0,0,0.06);
+        --shadow-md: 0 8px 32px rgba(0,0,0,0.10);
+        --shadow-lg: 0 20px 60px rgba(0,0,0,0.15);
+        --shadow-card: 0 24px 80px rgba(22, 93, 255, 0.12);
+        --radius-sm: 8px;
+        --radius-md: 16px;
+        --radius-lg: 24px;
+        --radius-xl: 32px;
+        --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        --transition-spring: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    body {
+        font-family: 'Inter', 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        background: var(--bg-page);
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* ================================================
+       粒子Canvas背景
+    ================================================ */
+    .particle-canvas {
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        pointer-events: none;
+        z-index: 0;
+        opacity: 0.6;
+    }
+
+    /* ================================================
+       主容器
+    ================================================ */
+    .login-container {
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        position: relative;
+        background: linear-gradient(135deg, #EEF3FF 0%, #F5F0FF 50%, #EEF3FF 100%);
+    }
+
+    .layout-container {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        position: relative;
+        z-index: 1;
+    }
+
+    /* ================================================
+       左侧品牌面板
+    ================================================ */
+    .left-panel {
+        width: 58%;
+        height: 100%;
+        background: linear-gradient(145deg, #0E42CC 0%, #165DFF 35%, #2979FF 65%, #5B8DEF 100%);
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 40px 56px;
+        overflow: hidden;
+    }
+
+    /* 光晕球 */
+    .glow-orb {
+        position: absolute;
+        border-radius: 50%;
+        pointer-events: none;
+    }
+
+    .orb-1 {
+        width: 500px; height: 500px;
+        background: radial-gradient(circle, rgba(255,255,255,0.12) 0%, transparent 70%);
+        top: -150px; left: -100px;
+        animation: orbFloat 8s ease-in-out infinite;
+    }
+
+    .orb-2 {
+        width: 350px; height: 350px;
+        background: radial-gradient(circle, rgba(100,160,255,0.2) 0%, transparent 70%);
+        bottom: 50px; right: -80px;
+        animation: orbFloat 10s ease-in-out infinite reverse;
+    }
+
+    .orb-3 {
+        width: 200px; height: 200px;
+        background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, transparent 70%);
+        top: 50%; left: 50%;
+        transform: translate(-50%, -50%);
+        animation: orbPulse 4s ease-in-out infinite;
+    }
+
+    @keyframes orbFloat {
+        0%, 100% { transform: translate(0, 0) scale(1); }
+        33% { transform: translate(30px, -20px) scale(1.05); }
+        66% { transform: translate(-20px, 30px) scale(0.95); }
+    }
+
+    @keyframes orbPulse {
+        0%, 100% { opacity: 0.5; transform: translate(-50%, -50%) scale(1); }
+        50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+    }
+
+    /* 顶部导航品牌 */
+    .brand-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        position: relative;
+        z-index: 2;
+    }
+
+    .brand-badge {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .badge-icon {
+        width: 36px; height: 36px;
+        background: rgba(255,255,255,0.15);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255,255,255,0.25);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .badge-text {
+        font-size: 15px;
+        font-weight: 600;
+        color: rgba(255,255,255,0.95);
+        letter-spacing: 0.5px;
+    }
+
+    .version-tag {
+        font-size: 11px;
+        color: rgba(255,255,255,0.6);
+        background: rgba(255,255,255,0.12);
+        border: 1px solid rgba(255,255,255,0.2);
+        border-radius: 20px;
+        padding: 3px 10px;
+        letter-spacing: 1px;
+    }
+
+    /* 英雄区域 */
+    .hero-section {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        position: relative;
+        z-index: 2;
+        gap: 28px;
+    }
+
+    /* 3D Logo */
+    .logo-3d-wrapper {
+        position: relative;
+        width: 140px;
+        height: 140px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .logo-3d {
+        width: 100px; height: 100px;
+        background: rgba(255,255,255,0.15);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255,255,255,0.3);
+        border-radius: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow:
+                0 8px 32px rgba(0,0,0,0.15),
+                inset 0 1px 0 rgba(255,255,255,0.4),
+                0 0 0 1px rgba(255,255,255,0.1);
+        animation: logoHover 4s ease-in-out infinite;
+        position: relative;
+        z-index: 1;
+    }
+
+    @keyframes logoHover {
+        0%, 100% { transform: translateY(0) rotate(0deg); box-shadow: 0 8px 32px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.4); }
+        50% { transform: translateY(-8px) rotate(2deg); box-shadow: 0 20px 48px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.4); }
+    }
+
+    .logo-inner {
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15));
+    }
+
+    /* 轨道动画 */
+    .orbit {
+        position: absolute;
+        border-radius: 50%;
+        border: 1px dashed rgba(255,255,255,0.25);
+    }
+
+    .orbit-1 {
+        width: 130px; height: 130px;
+        animation: orbitSpin 8s linear infinite;
+    }
+
+    .orbit-2 {
+        width: 155px; height: 155px;
+        animation: orbitSpin 12s linear infinite reverse;
+    }
+
+    .orbit-dot {
+        width: 8px; height: 8px;
+        background: rgba(255,255,255,0.8);
+        border-radius: 50%;
+        position: absolute;
+        top: -4px; left: 50%;
+        transform: translateX(-50%);
+        box-shadow: 0 0 8px rgba(255,255,255,0.8);
+    }
+
+    @keyframes orbitSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+
+    /* 主标题 */
+    .hero-title-group {
+        text-align: center;
+    }
+
+    .hero-title {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-bottom: 12px;
+    }
+
+    .title-line-1 {
+        display: block;
+        font-size: 42px;
+        font-weight: 800;
+        color: rgba(255,255,255,0.95);
+        letter-spacing: 4px;
+        line-height: 1.2;
+        text-shadow: 0 2px 20px rgba(0,0,0,0.2);
+    }
+
+    .title-line-2 {
+        display: block;
+        font-size: 36px;
+        font-weight: 300;
+        color: rgba(255,255,255,0.75);
+        letter-spacing: 8px;
+        line-height: 1.2;
+    }
+
+    .title-underline {
+        position: relative;
+        height: 3px;
+        width: 80px;
+        margin: 0 auto;
+    }
+
+    .underline-track {
+        width: 100%;
+        height: 100%;
+        background: rgba(255,255,255,0.2);
+        border-radius: 2px;
+    }
+
+    .underline-glow {
+        position: absolute;
+        top: 0; left: 0;
+        width: 40px;
+        height: 100%;
+        background: rgba(255,255,255,0.9);
+        border-radius: 2px;
+        box-shadow: 0 0 8px rgba(255,255,255,0.8);
+        animation: underlineSlide 2s ease-in-out infinite;
+    }
+
+    @keyframes underlineSlide {
+        0% { left: 0; }
+        50% { left: calc(100% - 40px); }
+        100% { left: 0; }
+    }
+
+    /* 动态Slogan */
+    .slogan-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 0;
+        font-size: 16px;
+        color: rgba(255,255,255,0.8);
+        background: rgba(255,255,255,0.1);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255,255,255,0.15);
+        border-radius: 100px;
+        padding: 10px 24px;
+    }
+
+    .slogan-prefix {
+        color: rgba(255,255,255,0.5);
+        font-weight: 300;
+    }
+
+    .dynamic-slogan-text {
+        color: rgba(255,255,255,0.95);
+        font-weight: 600;
+        min-width: 112px;
+        text-align: center;
+    }
+
+    .slogan-cursor {
+        color: rgba(255,255,255,0.9);
+        font-weight: 100;
+        animation: cursorBlink 1s step-end infinite;
+        margin-left: 2px;
+    }
+
+    @keyframes cursorBlink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0; }
+    }
+
+    /* 功能卡片 */
+    .feature-cards {
+        display: flex;
+        gap: 12px;
+    }
+
+    .feat-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: rgba(255,255,255,0.1);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255,255,255,0.2);
+        border-radius: 16px;
+        padding: 12px 16px;
+        cursor: pointer;
+        transition: var(--transition);
+        animation: cardFadeIn 0.6s ease both;
+        animation-delay: var(--delay);
+    }
+
+    .feat-card:hover {
+        background: rgba(255,255,255,0.2);
+        border-color: rgba(255,255,255,0.35);
+        transform: translateY(-3px);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+    }
+
+    @keyframes cardFadeIn {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .feat-card-icon {
+        font-size: 22px;
+        line-height: 1;
+    }
+
+    .feat-card-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: rgba(255,255,255,0.95);
+    }
+
+    .feat-card-desc {
+        font-size: 11px;
+        color: rgba(255,255,255,0.55);
+        margin-top: 1px;
+    }
+
+    /* ================================================
+       右侧登录面板
+    ================================================ */
+    .right-panel {
+        width: 42%;
+        height: 100%;
+        background: #F2F5FF;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 40px 48px;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .bg-blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(60px);
+        pointer-events: none;
+    }
+
+    .blob-1 {
+        width: 300px; height: 300px;
+        background: radial-gradient(circle, rgba(22,93,255,0.08) 0%, transparent 70%);
+        top: -80px; right: -80px;
+    }
+
+    .blob-2 {
+        width: 250px; height: 250px;
+        background: radial-gradient(circle, rgba(91,141,239,0.06) 0%, transparent 70%);
+        bottom: -60px; left: -60px;
+    }
+
+    /* 登录卡片 */
+    .login-card {
+        width: 100%;
+        max-width: 420px;
+        background: var(--bg-card);
+        border-radius: var(--radius-xl);
+        padding: 0 0 32px 0;
+        box-shadow: var(--shadow-card);
+        border: 1px solid rgba(22, 93, 255, 0.08);
+        position: relative;
+        overflow: hidden;
+        animation: cardSlideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes cardSlideUp {
+        from { opacity: 0; transform: translateY(30px) scale(0.97); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* 卡片顶部彩色条 */
+    .card-top-bar {
+        height: 4px;
+        background: linear-gradient(90deg, #165DFF 0%, #6E52EF 50%, #00B2FF 100%);
+        border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .card-top-bar::after {
+        content: '';
+        position: absolute;
+        top: 0; left: -100%;
+        width: 100%; height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
+        animation: topBarShine 3s linear infinite;
+    }
+
+    @keyframes topBarShine {
+        to { left: 200%; }
+    }
+
+    /* 卡片头部 */
+    .card-header {
+        padding: 36px 36px 24px;
+        text-align: center;
+        border-bottom: 1px solid #F2F5FF;
+        margin-bottom: 8px;
+    }
+
+    .avatar-ring {
+        width: 64px; height: 64px;
+        background: linear-gradient(135deg, #EEF3FF 0%, #DDE8FF 100%);
+        border: 3px solid rgba(22, 93, 255, 0.12);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 16px;
+        position: relative;
+    }
+
+    .avatar-ring::before {
+        content: '';
+        position: absolute;
+        inset: -6px;
+        border-radius: 50%;
+        border: 2px dashed rgba(22, 93, 255, 0.2);
+        animation: ringRotate 10s linear infinite;
+    }
+
+    @keyframes ringRotate {
+        to { transform: rotate(360deg); }
+    }
+
+    .avatar-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .card-title {
+        font-size: 22px;
+        font-weight: 800;
+        background: linear-gradient(135deg, #165DFF, #6E52EF);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        letter-spacing: 1px;
+        margin-bottom: 6px;
+    }
+
+    .card-subtitle {
+        font-size: 13px;
+        color: var(--text-muted);
+        font-weight: 400;
+        margin-bottom: 14px;
+    }
+
+    .status-indicator {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #F6FFED;
+        border: 1px solid #B7EB8F;
+        border-radius: 100px;
+        padding: 4px 12px;
+    }
+
+    .status-dot {
+        width: 6px; height: 6px;
+        background: #52C41A;
+        border-radius: 50%;
+        box-shadow: 0 0 6px #52C41A;
+        animation: statusPulse 2s ease-in-out infinite;
+    }
+
+    @keyframes statusPulse {
+        0%, 100% { box-shadow: 0 0 6px #52C41A; }
+        50% { box-shadow: 0 0 12px #52C41A, 0 0 24px rgba(82,196,26,0.3); }
+    }
+
+    .status-text {
+        font-size: 11px;
+        color: #389E0D;
+        font-weight: 500;
+    }
+
+    /* 表单区域 */
+    .form-section {
+        padding: 8px 36px 0;
+    }
+
+    .field-group {
+        margin-bottom: 20px;
+    }
+
+    .field-label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-bottom: 8px;
+        letter-spacing: 0.3px;
+        text-transform: uppercase;
+    }
+
+    /* 输入框重构 */
+    .mixinput {
+        position: relative;
+        width: 100%;
+        border-radius: var(--radius-sm);
+        transition: var(--transition);
+    }
+
+    .LoginInputBox {
+        width: 100%;
+        height: 50px;
+        padding: 0 44px 0 48px;
+        border: 1.5px solid #E5E8EE;
+        border-radius: var(--radius-sm);
+        background: var(--bg-input);
+        font-size: 14px;
+        color: var(--text-primary);
+        outline: none;
+        transition: var(--transition);
+        font-family: inherit;
+    }
+
+    .LoginInputBox::placeholder {
+        color: var(--text-placeholder);
+        font-weight: 400;
+    }
+
+    .LoginInputBox:hover {
+        border-color: #A9BFFF;
+        background: #FAFCFF;
+    }
+
+    .mixinput.focused .LoginInputBox {
+        border-color: var(--primary);
+        background: #FAFCFF;
+        box-shadow: 0 0 0 4px rgba(22, 93, 255, 0.08);
+    }
+
+    .mixinput.input-error .LoginInputBox {
+        border-color: var(--danger);
+        background: #FFF8F8;
+        box-shadow: 0 0 0 4px rgba(245, 63, 63, 0.06);
+    }
+
+    /* 输入框图标 */
+    .input-icon-wrap {
+        position: absolute;
+        left: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        z-index: 2;
+        transition: var(--transition);
+    }
+
+    .mixinput.focused .input-icon-wrap {
+        color: var(--primary);
+    }
+
+    .mixinput.input-error .input-icon-wrap {
+        color: var(--danger);
+    }
+
+    /* 密码切换按钮 */
+    .toggle-pw {
+        position: absolute;
+        right: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--text-muted);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        padding: 4px;
+        border-radius: 6px;
+        transition: var(--transition);
+        z-index: 2;
+    }
+
+    .toggle-pw:hover {
+        color: var(--primary);
+        background: rgba(22, 93, 255, 0.08);
+    }
+
+    /* 输入高亮条 */
+    .input-highlight {
+        position: absolute;
+        bottom: 0; left: 50%;
+        width: 0; height: 2px;
+        background: var(--primary);
+        border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+        transform: translateX(-50%);
+        transition: width 0.3s ease;
+    }
+
+    .mixinput.focused .input-highlight {
+        width: 100%;
+    }
+
+    /* 错误提示 */
+    .error-tip {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        position: absolute;
+        bottom: -20px;
+        left: 4px;
+        font-size: 11px;
+        color: var(--danger);
+        white-space: nowrap;
+        animation: errorShake 0.3s ease;
+    }
+
+    @keyframes errorShake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-4px); }
+        75% { transform: translateX(4px); }
+    }
+
+    /* 密码强度 */
+    .password-strength {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 24px;
+        padding-top: 4px;
+    }
+
+    .strength-bar {
+        flex: 1;
+        height: 4px;
+        background: #F0F0F0;
+        border-radius: 2px;
+        overflow: hidden;
+    }
+
+    .strength-fill {
+        height: 100%;
+        width: 0;
+        border-radius: 2px;
+        transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        background: #F53F3F;
+    }
+
+    .strength-label {
+        font-size: 11px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        min-width: 90px;
+        transition: color 0.3s ease;
+    }
+
+    /* 登录按钮 */
+    .loginBtn {
+        width: 100%;
+        height: 52px;
+        background: linear-gradient(135deg, #165DFF 0%, #2B7BFF 50%, #4E95FF 100%);
+        border: none;
+        border-radius: var(--radius-md);
+        color: white;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+        transition: var(--transition);
+        letter-spacing: 0.5px;
+        margin-bottom: 16px;
+        box-shadow: 0 6px 20px rgba(22, 93, 255, 0.35);
+    }
+
+    .btn-content {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    .btn-arrow {
+        transition: transform 0.3s ease;
+        stroke: white;
+    }
+
+    .loginBtn:hover .btn-arrow {
+        transform: translateX(5px);
+    }
+
+    .btn-shine {
+        position: absolute;
+        top: 0; left: -100%;
+        width: 60%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+        transform: skewX(-15deg);
+        transition: none;
+    }
+
+    .loginBtn:hover .btn-shine {
+        left: 150%;
+        transition: left 0.6s ease;
+    }
+
+    .loginBtn:hover {
+        background: linear-gradient(135deg, #2979FF 0%, #4080FF 50%, #5B8DEF 100%);
+        box-shadow: 0 10px 30px rgba(22, 93, 255, 0.45);
+        transform: translateY(-2px);
+    }
+
+    .loginBtn:active {
+        transform: translateY(0);
+        box-shadow: 0 4px 12px rgba(22, 93, 255, 0.25);
+    }
+
+    .loginBtn:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: 0 4px 12px rgba(22, 93, 255, 0.2);
+    }
+
+    .loginBtn.loading {
+        background: linear-gradient(135deg, #4080FF, #6E9EFF);
+        animation: loadingPulse 1.5s ease-in-out infinite;
+    }
+
+    .loginBtn.error {
+        background: linear-gradient(135deg, var(--danger), #FF6B6B);
+        box-shadow: 0 6px 20px rgba(245, 63, 63, 0.3);
+    }
+
+    @keyframes loadingPulse {
+        0%, 100% { box-shadow: 0 6px 20px rgba(22, 93, 255, 0.35); }
+        50% { box-shadow: 0 6px 30px rgba(22, 93, 255, 0.55); }
+    }
+
+    /* 辅助行 */
+    .aux-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+
+    .remember-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+    }
+
+    .custom-checkbox {
+        width: 18px; height: 18px;
+        border: 1.5px solid #D4D9E1;
+        border-radius: 5px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: var(--transition);
+        background: white;
+    }
+
+    .custom-checkbox.checked {
+        background: var(--primary);
+        border-color: var(--primary);
+        box-shadow: 0 2px 8px rgba(22, 93, 255, 0.3);
+    }
+
+    .remember-text {
+        font-size: 13px;
+        color: var(--text-muted);
+    }
+
+    .forgot-link {
+        font-size: 13px;
+        color: var(--primary);
+        text-decoration: none;
+        font-weight: 500;
+        transition: var(--transition);
+        position: relative;
+    }
+
+    .forgot-link::after {
+        content: '';
+        position: absolute;
+        bottom: -1px; left: 0;
+        width: 0; height: 1px;
+        background: var(--primary);
+        transition: width 0.3s ease;
+    }
+
+    .forgot-link:hover::after { width: 100%; }
+
+    /* 用户手册按钮 */
+    .manual-btn-container {
+        margin-top: 16px;
+        text-align: center;
+    }
+
+    .manual-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: transparent;
+        border: 1px solid #E5E8EE;
+        border-radius: 6px;
+        padding: 6px 12px;
+        color: var(--text-muted);
+        font-size: 12px;
+        cursor: pointer;
+        transition: var(--transition);
+    }
+
+    .manual-btn:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+        background: rgba(22, 93, 255, 0.04);
+    }
+
+    /* 卡片底部 */
+    .card-footer {
+        padding: 16px 36px 0;
+    }
+
+    .divider {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .divider-line {
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, #E5E8EE, transparent);
+    }
+
+    .divider-text {
+        font-size: 11px;
+        color: var(--text-placeholder);
+        white-space: nowrap;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+    }
+
+    .security-badges {
+        display: flex;
+        justify-content: center;
+        gap: 16px;
+    }
+
+    .sec-badge {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: var(--text-muted);
+    }
+
+    /* 装饰角标 */
+    .corner-deco {
+        position: absolute;
+        width: 48px; height: 48px;
+        pointer-events: none;
+    }
+
+    .corner-deco.top-right {
+        top: 0; right: 0;
+        border-top: 3px solid rgba(22, 93, 255, 0.1);
+        border-right: 3px solid rgba(22, 93, 255, 0.1);
+        border-radius: 0 var(--radius-xl) 0 0;
+    }
+
+    .corner-deco.bottom-left {
+        bottom: 0; left: 0;
+        border-bottom: 3px solid rgba(22, 93, 255, 0.1);
+        border-left: 3px solid rgba(22, 93, 255, 0.1);
+        border-radius: 0 0 0 var(--radius-xl);
+    }
+
+    /* 版权 */
+    .copyright {
+        position: absolute;
+        bottom: 20px;
+        font-size: 11px;
+        color: #B0B8CC;
+        letter-spacing: 0.3px;
+    }
+
+    /* ================================================
+       登录成功动画
+    ================================================ */
+    .login-success-overlay {
+        position: fixed;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: linear-gradient(135deg, rgba(14,66,204,0.96), rgba(22,93,255,0.96));
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+        opacity: 0;
+        transition: opacity 0.5s ease;
+        backdrop-filter: blur(10px);
+    }
+
+    .login-success-overlay.show { opacity: 1; }
+
+    .success-content {
+        text-align: center;
+        color: white;
+    }
+
+    .knowledge-graph {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin: 24px 0;
+        position: relative;
+        width: 320px; height: 130px;
+    }
+
+    .graph-node {
+        position: absolute;
+        width: 90px; height: 42px;
+        background: rgba(255,255,255,0.15);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255,255,255,0.3);
+        border-radius: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 11px;
+        font-weight: 600;
+        animation: nodeFloat 3s ease-in-out infinite;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    }
+
+    .node1 { top: 8px; left: 50%; transform: translateX(-50%); animation-delay: 0s; }
+    .node2 { bottom: 8px; left: 18%; animation-delay: 0.5s; }
+    .node3 { bottom: 8px; right: 18%; animation-delay: 1s; }
+
+    .graph-line {
+        position: absolute;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.5), transparent);
+        height: 2px;
+        animation: lineGlow 2s ease-in-out infinite;
+    }
+
+    .line1 { top: 52px; left: 50%; width: 66px; transform: translateX(-50%) rotate(-45deg); animation-delay: 0.2s; }
+    .line2 { top: 52px; left: 50%; width: 66px; transform: translateX(-50%) rotate(45deg); animation-delay: 0.4s; }
+    .line3 { top: 52px; left: 50%; width: 66px; transform: translateX(-50%); animation-delay: 0.6s; }
+
+    @keyframes nodeFloat {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-8px); }
+    }
+
+    .node1 { animation: nodeFloat1 3s ease-in-out infinite; }
+    @keyframes nodeFloat1 {
+        0%, 100% { top: 8px; left: 50%; transform: translateX(-50%) translateY(0); }
+        50% { top: 8px; left: 50%; transform: translateX(-50%) translateY(-8px); }
+    }
+
+    @keyframes lineGlow {
+        0%, 100% { opacity: 0.3; }
+        50% { opacity: 0.8; }
+    }
+
+    .welcome-text {
+        font-size: 17px;
+        font-weight: 600;
+        color: rgba(255,255,255,0.95);
+        margin-bottom: 8px;
+    }
+
+    .todo-info {
+        font-size: 14px;
+        color: rgba(255,255,255,0.7);
+        line-height: 1.8;
+        margin-top: 16px;
+    }
+
+    /* ================================================
+       输入框有效性状态
+    ================================================ */
+    .input-status {
+        position: absolute;
+        right: 44px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 18px; height: 18px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        z-index: 2;
+        transition: var(--transition);
+    }
+
+    .input-status.valid {
+        background: #F6FFED;
+        color: var(--success);
+        border: 1px solid #B7EB8F;
+    }
+
+    .input-status.invalid {
+        background: #FFF2F0;
+        color: var(--danger);
+        border: 1px solid #FFCCC7;
+    }
+    /* 响应式适配 */
+    @media (max-width: 1200px) {
+        .left-panel { width: 55%; padding: 36px 40px; }
+        .right-panel { width: 45%; padding: 32px 36px; }
+        .title-line-1 { font-size: 36px; }
+        .title-line-2 { font-size: 30px; }
+    }
+
+    @media (max-width: 900px) {
+        .left-panel { display: none; }
+        .right-panel { width: 100%; background: linear-gradient(135deg, #EEF3FF, #F5F0FF); }
+        .login-card { max-width: 460px; }
+    }
+
+    @media (max-width: 480px) {
+        .right-panel { padding: 20px; }
+        .form-section { padding: 8px 24px 0; }
+        .card-header { padding: 28px 24px 20px; }
+        .card-footer { padding: 16px 24px 0; }
+    }
+</style>

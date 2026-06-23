@@ -1,0 +1,1438 @@
+<template>
+    <div class="ai-assistant-page">
+        <navbar :show-float-a-i-button="false"  :active-nav-key="2"></navbar>
+        <div class="page-content">
+            <div class="main-layout">
+                <!-- Sidebar -->
+                <div class="sidebar-card">
+                    <div class="sidebar-header">
+                        <div class="app-logo">
+                            <i class="el-icon-cpu"></i>
+                            <span>AI 学习助手</span>
+                        </div>
+                        <div class="app-desc">智能辅助您的学习全过程</div>
+                    </div>
+
+                    <div class="new-chat-wrapper">
+                        <button class="btn-new-chat" @click="startNewChat">
+                            <i class="el-icon-plus"></i> 新建对话
+                        </button>
+                    </div>
+
+                    <div class="nav-section">
+                        <div class="section-label">智能助手</div>
+
+                        <div class="nav-item" @click="handleStaticAssistantClick">
+                            <div class="nav-icon" :style="{ backgroundColor: '#F0F5FF', color: '#2F54EB' }">
+                                <i class="el-icon-star-on"></i>
+                            </div>
+                            <div class="nav-info">
+                                <div class="nav-title">固定助手</div>
+                                <div class="nav-desc" title="前端固定项，可自定义逻辑">
+                                    前端固定项，可自定义逻辑
+                                </div>
+                            </div>
+                        </div>
+
+                        <div v-if="assistantsLoading" class="assistants-state loading">
+                            <!-- <i class="el-icon-loading"></i>
+                            <span>正在加载智能体...</span> -->
+                        </div>
+
+                        <div v-else-if="assistantsError" class="assistants-state error">
+                            <span>{{ assistantsError }}</span>
+                            <button class="link-btn" @click="fetchAssistants">重试</button>
+                        </div>
+
+                        <div v-else-if="assistants.length === 0" class="assistants-state empty">
+                            <span>暂无可用智能体</span>
+                            <button class="link-btn" @click="fetchAssistants">刷新</button>
+                        </div>
+
+                        <template v-else>
+                            <div class="nav-item" v-for="(item, index) in assistants"
+                                :key="item.agent_id || index" :class="{ active: currentAssistant === index }"
+                                @click="selectAssistant(index)">
+                                <div class="nav-icon" :style="{ backgroundColor: item.bg, color: item.color }">
+                                    <i :class="item.icon || 'el-icon-cpu'"></i>
+                                </div>
+                                <div class="nav-info">
+                                    <div class="nav-title-row">
+                                        <div class="nav-title">{{ item.agent_name || item.title }}</div>
+                                        <div class="agent-id-tag" v-if="item.agent_id">ID: {{ item.agent_id }}</div>
+                                    </div>
+                                    <div class="nav-desc" :title="item.desc || item.prompt">
+                                        {{ item.desc || item.prompt || '暂无描述' }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- <div class="assistant-prompt-card" v-if="activeAssistant">
+                                <div class="prompt-header">
+                                    <span class="prompt-name">{{ activeAssistant.agent_name || '智能助手' }}</span>
+                                    <span class="prompt-id" v-if="activeAssistant.agent_id">{{ activeAssistant.agent_id }}</span>
+                                </div>
+                                <div class="prompt-body" :title="activeAssistant.prompt || '暂无提示词'">
+                                    {{ activeAssistant.prompt || '暂无提示词' }}
+                                </div>
+                            </div> -->
+                        </template>
+                    </div>
+
+                    <div class="history-section">
+                        <div class="section-label">历史对话</div>
+                        <div class="history-list">
+                            <div class="history-item" v-for="(item, index) in history" :key="index"
+                                @click="loadConversation(item)">
+                                <div class="history-title">{{ item.title }}</div>
+                                <div class="history-meta">
+                                    <span>{{ item.date }}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Chat Area -->
+                <div class="chat-area-card">
+                    <!-- Welcome Banner (Empty State) -->
+                    <div class="welcome-banner" v-if="messages.length === 0">
+                        <div class="banner-content">
+                            <div class="banner-text">
+                                <div class="banner-title">
+                                    <span class="text-normal">你好，我是</span>
+                                    <span class="text-blue">AI 学习助手</span>
+                                </div>
+                                <div class="banner-desc">
+                                    我可以帮你解答学习困惑、查询校园信息、制定学习计划。
+                                    <br>请在下方输入问题，或选择快捷指令开始。
+                                </div>
+                            </div>
+                            <div class="banner-illustration">
+                                <i class="el-icon-chat-dot-round"></i>
+                            </div>
+                        </div>
+
+                        <div class="quick-cards-row">
+                            <div class="quick-card" v-for="(action, index) in quickActions" :key="index"
+                                @click="sendQuickAction(action)">
+                                <div class="quick-icon">
+                                    <i :class="action.icon"></i>
+                                </div>
+                                <div class="quick-info">
+                                    <div class="quick-title">{{ action.text }}</div>
+                                    <div class="quick-sub">{{ action.sub }}</div>
+                                </div>
+                                <div class="quick-arrow">
+                                    <i class="el-icon-right"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chat Messages -->
+                    <div class="messages-container" v-else ref="messagesContainer"
+                        @scroll.passive="handleMessagesScroll">
+                        <div class="message-wrapper" v-for="(msg, index) in messages"
+                            :key="msg.message_id || msg.role + '-' + index" :class="msg.role">
+                            <div class="message-bubble">
+                                <div v-if="msg.loading && !msg.content" class="loading-dots">
+                                    <span></span><span></span><span></span>
+                                </div>
+                                <div v-if="msg.content" class="message-text" :class="{ 'thinking-content': msg.loading }" v-html="renderMessage(msg)"></div>
+                                <div v-if="msg.loading && msg.content" class="loading-dots thinking-loading">
+                                    <span></span><span></span><span></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" class="back-to-bottom" v-if="messages.length > 0"
+                        :class="{ show: showBackToBottom }" @click="resumeAutoScroll">
+                        <i class="el-icon-arrow-down"></i>
+                    </button>
+
+                    <!-- Chat IO 组合：输入 + 流式处理 -->
+                    <chat-io
+                        ref="chatIO"
+                        :input-value="inputMessage"
+                        :disabled="!canInput"
+                        :use-knowledge-base="useKnowledgeBase"
+                        :stream-handler-config="streamHandlerConfig"
+                        :stream-handler-key="streamHandlerKey"
+                        :messages="messages"
+                        @input="inputMessage = $event"
+                        @send="sendMessage"
+                        @knowledge-base-toggle="toggleKnowledgeBase"
+                        @message-create="handleMessageCreate"
+                        @message-update="handleMessageUpdate"
+                        @message-clear-thinking="handleMessageClearThinking"
+                        @conversation-updated="handleConversationUpdated"
+                        @error="handleStreamError"
+                        @stream-end="handleStreamEnd">
+                    </chat-io>
+                </div>
+            </div>
+        </div>
+        <!-- <pagefooter></pagefooter> -->
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar",
+                "pagefooter": "/components/Footer/Footer",
+                "chat-io": "/components/ChatIO/ChatIO",
+            },
+            "navigationBarTitleText": 'AI 助手',
+        }, {
+            data: {
+                inputMessage: '',
+                currentAssistant: -1,
+                assistants: [],
+                assistantsLoading: false,
+                assistantsError: '',
+                assistantPalettes: [
+                    { color: '#1D39C4', bg: '#E6F7FF', icon: 'el-icon-cpu' },
+                    { color: '#52C41A', bg: '#F6FFED', icon: 'el-icon-connection' },
+                    { color: '#FAAD14', bg: '#FFFBE6', icon: 'el-icon-reading' },
+                    { color: '#13C2C2', bg: '#E6FFFB', icon: 'el-icon-data-analysis' },
+                    { color: '#EB2F96', bg: '#FFF0F6', icon: 'el-icon-s-opportunity' }
+                ],
+                history: [],
+                quickActions: [
+                    { text: '查询今日课表', sub: '查看今天的课程安排', icon: 'el-icon-date' },
+                    { text: '制定学习计划', sub: '生成个性化学习方案', icon: 'el-icon-edit-outline' },
+                    { text: '毕设选题推荐', sub: '根据兴趣推荐题目', icon: 'el-icon-collection' },
+                    { text: '考研经验分享', sub: '获取学长学姐经验', icon: 'el-icon-trophy' }
+                ],
+                messages: [],
+                user: {},
+                userId: '',
+                courseId: '',
+                conversationId: '',
+                loading: false,
+                canInput: true,
+                isTyping: false,
+                conversationCache: {}, // Cache conversations to preserve state when switching
+                autoScroll: true,
+                showBackToBottom: false,
+                scrollThreshold: 60,
+                scrollListenersInitialized: false,
+                useKnowledgeBase: false,  // 是否使用知识库
+                streamHandlerConfig: null,  // 流式处理器配置
+                streamHandlerKey: 0  // 用于强制重新创建组件的 key
+            },
+            computed: {
+                activeAssistant() {
+                    if (!this.assistants || this.assistants.length === 0) return null;
+                    if (this.currentAssistant < 0 || this.currentAssistant >= this.assistants.length) {
+                        return null;
+                    }
+                    return this.assistants[this.currentAssistant];
+                }
+            },
+            methods: {
+                getChatIO() {
+                    return (this.$refs && this.$refs.chatIO) ? this.$refs.chatIO : null;
+                },
+                getStreamHandler() {
+                    const chatIO = this.getChatIO();
+                    if (chatIO && typeof chatIO.getStreamHandlerRef === 'function') {
+                        return chatIO.getStreamHandlerRef();
+                    }
+                    return null;
+                },
+                parseMarkdownContent(text, options = {}) {
+                    const handler = this.getStreamHandler();
+                    const fixIncomplete = options.fixIncomplete || false;
+                    if (handler && typeof handler.parseMarkdown === 'function') {
+                        return handler.parseMarkdown(text || '', { fixIncomplete });
+                    }
+                    const raw = text || '';
+                    const safe = fixIncomplete ? raw.replace(/\n{4,}/g, '\n\n\n') : raw;
+                    return this.escapeHtml(safe).replace(/\n/g, '<br>');
+                },
+                getUserInfo() {
+                    const userInfo = JSON.parse(sessionStorage.getItem('user') || '{}');
+                    this.user = userInfo;
+                    this.userId = userInfo?.stu?.student_id || userInfo?.teacher?.id || '';
+
+                    const course = JSON.parse(sessionStorage.getItem('course') || '{}');
+                    this.courseId = course.id || course.sp_course_id || sessionStorage.getItem('courseId') || '';
+
+                    // console.log('用户信息:', this.userId, '课程ID:', this.courseId);
+                },
+                async fetchAssistants() {
+                    this.assistantsLoading = true;
+                    this.assistantsError = '';
+                    try {
+                        const PYTHONURL = G.Storage.get('PYTHONURL') || '';
+                        const url = `${PYTHONURL}/v1/agents/list`;
+                        const ajaxHeader = G.Storage.get('ajaxHeader') || [];
+                        const token = ajaxHeader.find(item => item.key === 'token')?.value || '';
+
+                        const res = await G.get(url,  { headers: { 'token': token } });
+                        const normalized = this.normalizeAgentList(res);
+
+                        this.assistants = normalized;
+
+                    // 默认不选中任何智能体，只有当已有选中但越界时才重置为未选中
+                    if (this.currentAssistant >= normalized.length) {
+                        this.currentAssistant = -1;
+                    }
+                    } catch (e) {
+                        console.error('Failed to fetch agents:', e);
+                        this.assistantsError = '智能体列表加载失败';
+                    } finally {
+                        this.assistantsLoading = false;
+                    }
+                },
+                normalizeAgentList(res) {
+                    let rawList = [];
+
+                    if (Array.isArray(res)) {
+                        rawList = res;
+                    } else if (res && Array.isArray(res.data)) {
+                        rawList = res.data;
+                    } else if (res && res.data && Array.isArray(res.data.agents)) {
+                        rawList = res.data.agents;
+                    } else if (res && Array.isArray(res.agents)) {
+                        rawList = res.agents;
+                    }
+
+                    const palette = this.assistantPalettes;
+
+                    return rawList.map((agent, index) => {
+                        const paletteItem = palette[index % palette.length];
+                        const promptText = agent?.prompt || agent?.description || agent?.desc || '';
+
+                        return {
+                            agent_id: agent?.agent_id || agent?.id || agent?.agentId || '',
+                            agent_name: agent?.agent_name || agent?.name || agent?.title || `智能体 ${index + 1}`,
+                            prompt: promptText,
+                            desc: agent?.description || this.getPromptPreview(promptText),
+                            icon: agent?.icon || paletteItem.icon,
+                            color: agent?.color || paletteItem.color,
+                            bg: agent?.bg || paletteItem.bg
+                        };
+                    }).filter(item => item.agent_id || item.agent_name);
+                },
+                getPromptPreview(text) {
+                    if (!text) return '暂无描述';
+                    const clean = String(text).replace(/\s+/g, ' ').trim();
+                    return clean.length > 40 ? clean.slice(0, 40) + '...' : clean;
+                },
+                async fetchHistory() {
+                    if (!this.userId) {
+                        console.warn('userId为空，无法获取会话列表');
+                        return;
+                    }
+
+                    try {
+                        const PYTHONURL = G.Storage.get('PYTHONURL') || '';
+                        const url = `${PYTHONURL}/v1/chat/conversations`;
+                        const ajaxHeader = G.Storage.get('ajaxHeader') || [];
+                        const token = ajaxHeader.find(item => item.key === 'token')?.value || '';
+
+                        // console.log('Fetching history from:', url);
+                        // console.log('Params:', { user_id: this.userId, course_id: this.courseId });
+
+                        const res = await G.get(url, {
+                            user_id: this.userId,
+                            // course_id: this.courseId,
+                            page: 1,
+                            page_size: 20,
+                            record_type: 'chat_v2',
+                        }, null, { headers: { 'token': token } });
+
+                        // console.log('History response:', res);
+
+                        if (res && res.code === 200 && res.data && res.data.conversations) {
+                            this.history = res.data.conversations.map(item => ({
+                                conversation_id: item.conversation_id,
+                                title: item.title || '未命名对话',
+                                date: this.formatDate(item.update_time || item.create_time)
+                            }));
+                        }
+                    } catch (e) {
+                        console.error('Failed to fetch history:', e);
+                    }
+                },
+                formatDate(dateStr) {
+                    if (!dateStr) return '';
+                    const date = new Date(dateStr);
+                    const today = new Date();
+                    const yesterday = new Date(today);
+                    yesterday.setDate(yesterday.getDate() - 1);
+
+                    if (date.toDateString() === today.toDateString()) {
+                        return '今天 ' + dateStr.split(' ')[1].substring(0, 5);
+                    } else if (date.toDateString() === yesterday.toDateString()) {
+                        return '昨天';
+                    } else {
+                        return dateStr.split(' ')[0].substring(5); // MM-DD
+                    }
+                },
+                async loadConversation(item) {
+                    if (this.conversationId === item.conversation_id) return;
+
+                    // Save current conversation to cache before switching
+                    if (this.conversationId && this.messages.length > 0) {
+                        this.conversationCache[this.conversationId] = [...this.messages];
+                    }
+
+                    this.conversationId = item.conversation_id;
+
+                    // Check if we have cached messages for this conversation
+                    if (this.conversationCache[item.conversation_id]) {
+                        this.messages = [...this.conversationCache[item.conversation_id]];
+                        this.scrollToBottom(true);
+                        return;
+                    }
+
+                    this.messages = [];
+                    this.loading = true;
+
+                    try {
+                        const PYTHONURL = G.Storage.get('PYTHONURL') || '';
+                        const url = `${PYTHONURL}/v1/chat/conversation/${item.conversation_id}`;
+                        const ajaxHeader = G.Storage.get('ajaxHeader') || [];
+                        const token = ajaxHeader.find(item => item.key === 'token')?.value || '';
+
+                        const res = await G.get(url, null, null, { headers: { 'token': token } });
+
+                        if (res && res.code === 200 && res.data && res.data.history) {
+                            this.messages = res.data.history.map(msg => {
+                                let content = msg.content;
+                                if (msg.role === 'assistant') {
+                                    if (typeof content === 'string') {
+                                        content = content.replace(/\\n/g, '\n');
+                                        content = content.replace(/[ \t]{3,}/g, '  ');
+                                    }
+                                    content = this.parseMarkdownContent(content);
+                                }
+                                return {
+                                    role: msg.role,
+                                    content: content,
+                                    message_id: msg.message_id || null
+                                };
+                            });
+                            // Cache the loaded messages
+                            this.conversationCache[item.conversation_id] = [...this.messages];
+                        }
+                    } catch (e) {
+                        console.error('Failed to load conversation:', e);
+                        this.$message && this.$message.error('加载会话失败');
+                    } finally {
+                        this.loading = false;
+                        this.scrollToBottom(true);
+                    }
+                },
+                startNewChat() {
+                    // Save current conversation to cache before clearing
+                    if (this.conversationId && this.messages.length > 0) {
+                        this.conversationCache[this.conversationId] = [...this.messages];
+                    }
+
+                    this.conversationId = '';
+                    this.messages = [];
+                    this.inputMessage = '';
+                },
+                selectAssistant(index) {
+                    if (index < 0 || index >= this.assistants.length) return;
+                    this.currentAssistant = index;
+                    this.startNewChat();
+                },
+                async sendMessage(messageText) {
+                    // 如果传入了消息文本，使用传入的；否则使用 inputMessage
+                    const query = messageText || this.inputMessage;
+                    if (!this.canInput || !query || !query.trim()) return;
+
+                    this.messages.push({
+                        role: 'user',
+                        content: query
+                    });
+                    this.inputMessage = '';
+                    this.scrollToBottom();
+
+                    this.canInput = false;
+                    this.isTyping = true;
+
+                    const selectedAgent = this.activeAssistant;
+
+                    try {
+                        const PYTHONURL = G.Storage.get('PYTHONURL') || '';
+                        const url = `${PYTHONURL}/v1/chat-messages/v2`;
+                        const ajaxHeader = G.Storage.get('ajaxHeader') || [];
+                        const token = ajaxHeader.find(item => item.key === 'token')?.value || '';
+
+                        const requestBody = {
+                            conversation_id: this.conversationId,
+                            user: this.userId,
+                            courseId: this.courseId,
+                            query: query,
+                            response_mode: 'streaming',
+                            use_knowledge_base: this.useKnowledgeBase  // 使用用户选择的知识库状态
+                        };
+
+                        if (selectedAgent) {
+                            requestBody.agent_id = selectedAgent.agent_id || selectedAgent.agentId || '';
+                            requestBody.agent_name = selectedAgent.agent_name || selectedAgent.title || '';
+                        }
+                        // console.log('requestBody',requestBody);
+                        // console.log('url',url);
+                        // console.log('token',token);
+                        
+                        // 使用 ChatStreamHandler 组件处理流式响应
+                        // 先清空配置，然后设置新配置，并更新 key 强制重新创建组件
+                        this.streamHandlerConfig = null;
+                        this.$nextTick(() => {
+                            this.streamHandlerKey++;
+                            this.streamHandlerConfig = {
+                                url: url,
+                                token: token,
+                                requestBody: requestBody
+                            };
+                        });
+                    } catch (e) {
+                        console.error('Send message error:', e);
+                        this.showError('网络请求失败，请稍后重试。');
+                        this.canInput = true;
+                        this.isTyping = false;
+                    }
+                },
+
+                // ChatStreamHandler 组件事件处理
+                handleMessageCreate(payload) {
+                    const { message_id, showLoading } = payload;
+                    let botMsg = this.messages.find(msg => msg.message_id === message_id);
+                    if (!botMsg) {
+                        botMsg = {
+                            role: 'assistant',
+                            content: '',
+                            loading: showLoading,
+                            message_id: message_id
+                        };
+                        this.messages.push(botMsg);
+                    }
+                    this.scrollToBottom();
+                },
+
+                handleMessageUpdate(payload) {
+                    const { message_id, content, loading, isEnd } = payload;
+                    const botMsg = this.messages.find(msg => msg.message_id === message_id);
+                    if (botMsg) {
+                        botMsg.content = content;
+                        botMsg.loading = loading !== undefined ? loading : false;
+                        this.$forceUpdate();
+                        this.scrollToBottom();
+                        
+                        // 如果是结束标记，刷新历史记录
+                        if (isEnd && this.conversationId && !this.history.find(h => h.conversation_id === this.conversationId)) {
+                            this.fetchHistory();
+                        }
+                    }
+                },
+
+                handleMessageClearThinking(payload) {
+                    const { message_id } = payload;
+                    const botMsg = this.messages.find(msg => msg.message_id === message_id);
+                    if (botMsg && botMsg.loading) {
+                        botMsg.content = '';
+                    }
+                },
+
+                handleConversationUpdated(conversationId) {
+                    this.conversationId = conversationId;
+                },
+
+                handleStreamError(errorMsg) {
+                    this.showError(errorMsg);
+                    this.canInput = true;
+                    this.isTyping = false;
+                },
+
+                handleStreamEnd() {
+                    this.canInput = true;
+                    this.isTyping = false;
+                    this.scrollToBottom();
+                    // 清空配置，以便下次可以重新创建组件
+                    this.$nextTick(() => {
+                        this.streamHandlerConfig = null;
+                    });
+                },
+
+                // 错误提示展示
+                showError(msg) {
+                    console.error('Error:', msg);
+                    // 可以在这里添加错误提示UI
+                    if (this.$message) {
+                        this.$message.error(msg);
+                    }
+                },
+                // 静态助手点击回调，供后续自定义扩展
+                handleStaticAssistantClick() {
+                    if (this.$message) {
+                        this.$message.info('静态助手点击事件，可在此编写逻辑');
+                    }
+                },
+                sendQuickAction(action) {
+                    this.inputMessage = action.text;
+                    this.sendMessage();
+                },
+                toggleKnowledgeBase(value) {
+                    this.useKnowledgeBase = value !== undefined ? value : !this.useKnowledgeBase;
+                },
+                renderMessage(msg) {
+                    if (!msg || !msg.content) return '';
+
+                    // content 已经是解析后的 HTML，直接返回
+                    return msg.content;
+                },
+                // HTML转义工具（XSS防护）
+                escapeHtml(str) {
+                    const handler = this.getStreamHandler();
+                    if (handler && typeof handler.escapeHtml === 'function') {
+                        return handler.escapeHtml(str);
+                    }
+                    if (!str) return '';
+                    return String(str).replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#039;');
+                },
+
+                getMessageContainer() {
+                    return this.$refs.messagesContainer || this.$el.querySelector('.messages-container');
+                },
+                handleMessagesScroll() {
+                    this.$nextTick(() => {
+                        this.checkAutoScrollStatus();
+                    });
+                },
+                checkAutoScrollStatus() {
+                    const container = this.getMessageContainer();
+                    if (!container) return;
+                    const distanceToBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+                    const atBottom = distanceToBottom <= this.scrollThreshold;
+                    this.autoScroll = atBottom;
+                    this.showBackToBottom = !atBottom;
+                },
+                resumeAutoScroll() {
+                    this.autoScroll = true;
+                    this.showBackToBottom = false;
+                    this.scrollToBottom(true);
+                },
+                initScrollHandling() {
+                    if (this.scrollListenersInitialized) return;
+                    this.scrollListenersInitialized = true;
+                    this.$nextTick(() => {
+                        this.checkAutoScrollStatus();
+                    });
+                    this._handleResize = () => {
+                        if (this.autoScroll) {
+                            this.scrollToBottom(true, false);
+                        }
+                    };
+                    window.addEventListener('resize', this._handleResize, { passive: true });
+                },
+                tearDownScrollHandling() {
+                    if (this._handleResize) {
+                        window.removeEventListener('resize', this._handleResize);
+                        this._handleResize = null;
+                    }
+                    this.scrollListenersInitialized = false;
+                },
+                scrollToBottom(force = false, animated = true) {
+                    this.$nextTick(() => {
+                        const container = this.getMessageContainer();
+                        if (!container) return;
+                        if (!force && !this.autoScroll) {
+                            return;
+                        }
+                        const behavior = animated ? 'smooth' : 'auto';
+                        if (typeof container.scrollTo === 'function') {
+                            container.scrollTo({
+                                top: container.scrollHeight,
+                                behavior
+                            });
+                        } else {
+                            container.scrollTop = container.scrollHeight;
+                        }
+                        this.autoScroll = true;
+                        this.showBackToBottom = false;
+                    });
+                }
+            },
+            mounted() {
+                this.getUserInfo();
+                this.fetchAssistants();
+                this.fetchHistory();
+                this.initScrollHandling();
+            },
+            beforeDestroy() {
+                this.tearDownScrollHandling();
+            }
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    /* Global Layout */
+    .ai-assistant-page {
+        min-height: 100vh;
+        background-color: #F8F9FA;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .page-content {
+        flex: 1;
+        padding: 24px;
+        /* max-width: 1600px; */
+        margin: 0 auto;
+        width: 90%;
+        box-sizing: border-box;
+    }
+
+    .main-layout {
+        display: flex;
+        gap: 24px;
+        height: calc(100vh - 144px);
+        /* Adjust based on navbar/footer/padding */
+        min-height: 600px;
+    }
+
+    /* Sidebar Card */
+    .sidebar-card {
+        width: 320px;
+        background: #FFFFFF;
+        border-radius: 16px;
+        box-shadow: 0px 4px 16px 0px rgba(0, 0, 0, 0.06);
+        display: flex;
+        flex-direction: column;
+        padding: 24px;
+        flex-shrink: 0;
+    }
+
+    .sidebar-header {
+        margin-bottom: 24px;
+    }
+
+    .app-logo {
+        font-size: 20px;
+        font-weight: 600;
+        color: #1D39C4;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 4px;
+    }
+
+    .app-desc {
+        font-size: 12px;
+        color: #9CA3AF;
+    }
+
+    .new-chat-wrapper {
+        margin-bottom: 32px;
+    }
+
+    .btn-new-chat {
+        width: 100%;
+        height: 44px;
+        border-radius: 22px;
+        background: linear-gradient(180deg, #3D15EE 0%, #4967DF 100%);
+        border: none;
+        color: white;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: opacity 0.2s;
+        box-shadow: 0 4px 12px rgba(61, 21, 238, 0.2);
+    }
+
+    .btn-new-chat:hover {
+        opacity: 0.9;
+    }
+
+    .section-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: #9CA3AF;
+        margin-bottom: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .nav-section {
+        margin-bottom: 32px;
+    }
+
+    .assistants-state {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 12px;
+        background-color: #F9FAFB;
+        color: #6B7280;
+        font-size: 13px;
+    }
+
+    .assistants-state.loading i {
+        color: #1D39C4;
+    }
+
+    .assistants-state.error {
+        background-color: #FFF1F0;
+        color: #CF1322;
+        justify-content: space-between;
+    }
+
+    .assistants-state.empty {
+        justify-content: space-between;
+    }
+
+    .link-btn {
+        border: none;
+        background: transparent;
+        color: #1D39C4;
+        cursor: pointer;
+        font-size: 13px;
+        padding: 0;
+    }
+
+    .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+        margin-bottom: 8px;
+    }
+
+    .nav-item:hover {
+        background-color: #F3F4F6;
+    }
+
+    .nav-item.active {
+        background-color: #F0F5FF;
+    }
+
+    .nav-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+    }
+
+    .nav-info {
+        flex: 1;
+    }
+
+    .nav-title-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 4px;
+    }
+
+    .nav-title {
+        font-size: 14px;
+        font-weight: 500;
+        color: #111827;
+    }
+
+    .nav-desc {
+        font-size: 12px;
+        color: #6B7280;
+    }
+
+    .agent-id-tag {
+        font-size: 11px;
+        color: #1D39C4;
+        background: #E6F7FF;
+        padding: 2px 6px;
+        border-radius: 8px;
+        line-height: 1.2;
+    }
+
+    .assistant-prompt-card {
+        margin-top: 10px;
+        padding: 12px;
+        border-radius: 12px;
+        background: #F7F9FE;
+        border: 1px solid #E5E7EB;
+    }
+
+    .prompt-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #1D39C4;
+    }
+
+    .prompt-name {
+        font-size: 13px;
+    }
+
+    .prompt-id {
+        font-size: 11px;
+        color: #6B7280;
+        background: #EEF2FF;
+        padding: 2px 6px;
+        border-radius: 8px;
+    }
+
+    .prompt-body {
+        font-size: 12px;
+        color: #4B5563;
+        line-height: 1.5;
+        max-height: 72px;
+        overflow: hidden;
+    }
+
+    .history-section {
+        flex: 1;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .history-list {
+        flex: 1;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+
+    .history-item {
+        padding: 10px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+        margin-bottom: 4px;
+        transition: background-color 0.2s;
+    }
+
+    .history-item:hover {
+        background-color: #F9FAFB;
+    }
+
+    .history-title {
+        font-size: 14px;
+        color: #374151;
+        margin-bottom: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .history-meta {
+        font-size: 12px;
+        color: #9CA3AF;
+    }
+
+    /* Chat Area Card */
+    .chat-area-card {
+        flex: 1;
+        background: #FFFFFF;
+        border-radius: 16px;
+        box-shadow: 0px 4px 16px 0px rgba(0, 0, 0, 0.06);
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .back-to-bottom {
+        position: absolute;
+        left: 50%;
+        bottom: 168px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: none;
+        background: #2563eb;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+        opacity: 0;
+        pointer-events: none;
+        transform: translate(-50%, 12px);
+        transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .back-to-bottom.show {
+        margin-bottom: 20px;
+        opacity: 1;
+        pointer-events: auto;
+        transform: translate(-50%);
+    }
+
+    /* Welcome Banner */
+    .welcome-banner {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 40px;
+    }
+
+    .banner-content {
+        display: flex;
+        align-items: center;
+        gap: 40px;
+        margin-bottom: 60px;
+    }
+
+    .banner-text {
+        text-align: left;
+    }
+
+    .banner-title {
+        font-size: 48px;
+        font-weight: 600;
+        margin-bottom: 16px;
+        line-height: 1.2;
+    }
+
+    .banner-title .text-normal {
+        color: #111827;
+    }
+
+    .banner-title .text-blue {
+        color: #1D39C4;
+    }
+
+    .banner-desc {
+        font-size: 18px;
+        color: #6B7280;
+        line-height: 1.6;
+    }
+
+    .banner-illustration {
+        font-size: 120px;
+        color: #E0E7FF;
+    }
+
+    .quick-cards-row {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 20px;
+        width: 100%;
+        max-width: 800px;
+    }
+
+    .quick-card {
+        background: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 12px;
+        padding: 20px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .quick-card:hover {
+        border-color: #1D39C4;
+        box-shadow: 0 4px 12px rgba(29, 57, 196, 0.08);
+        transform: translateY(-2px);
+    }
+
+    .quick-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        background-color: #F0F5FF;
+        color: #1D39C4;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+    }
+
+    .quick-info {
+        flex: 1;
+    }
+
+    .quick-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: #111827;
+        margin-bottom: 4px;
+    }
+
+    .quick-sub {
+        font-size: 13px;
+        color: #6B7280;
+    }
+
+    .quick-arrow {
+        color: #D1D5DB;
+        font-size: 18px;
+    }
+
+    .quick-card:hover .quick-arrow {
+        color: #1D39C4;
+    }
+
+    /* Chat Messages */
+    .messages-container {
+        flex: 1;
+        overflow-y: auto;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
+
+    .message-wrapper {
+        display: flex;
+        gap: 16px;
+        /* max-width: 80%; */
+    }
+
+    .message-wrapper.user {
+        align-self: flex-end;
+        flex-direction: row-reverse;
+    }
+
+    .avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        flex-shrink: 0;
+    }
+
+    .message-wrapper.assistant .avatar {
+        background-color: #F3F4F6;
+        color: #1D39C4;
+    }
+
+    .message-wrapper.user .avatar {
+        background-color: #1D39C4;
+        color: #FFFFFF;
+    }
+
+    .message-bubble {
+        padding: 9px 16px;
+        border-radius: 12px;
+        font-size: 15px;
+        line-height: 1.6;
+        position: relative;
+        /* box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); */
+    }
+
+    .message-wrapper.assistant .message-bubble {
+        background-color: #ffffff;
+        color: #000000;
+        /* border-radius: 12px; */
+    }
+
+    .message-wrapper.user .message-bubble {
+        max-width: 450px;
+        background-color: #F5F5F5;
+        color: #000000;
+        /* border-radius: 12px;  */
+    }
+
+    .loading-dots span {
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background-color: #9CA3AF;
+        margin: 0 2px;
+        animation: bounce 1.4s infinite ease-in-out both;
+    }
+
+    .loading-dots span:nth-child(1) {
+        animation-delay: -0.32s;
+    }
+
+    .loading-dots span:nth-child(2) {
+        animation-delay: -0.16s;
+    }
+
+    /* thinking 内容样式：显示内容的同时显示 loading dots */
+    .message-text.thinking-content {
+        color: #6B7280;
+        font-style: italic;
+        margin-bottom: 8px;
+    }
+
+    /* thinking 阶段的 loading dots */
+    .thinking-loading {
+        margin-top: 8px;
+    }
+
+    @keyframes bounce {
+
+        0%,
+        80%,
+        100% {
+            transform: scale(0);
+        }
+
+        40% {
+            transform: scale(1);
+        }
+    }
+
+
+    /* MD语法适配样式 - 关键修复 */
+    .message-text {
+        white-space: pre-wrap;
+        /* 保留换行和缩进 */
+        word-wrap: break-word;
+        /* 长文本换行 */
+        line-height: 1.6;
+        font-size: 16px;
+    }
+
+    /* 标题样式 - 多级标题区分层级 */
+    .message-text .chat-heading-1,
+    .message-text .chat-h1,
+    .message-text h1 {
+        font-size: 20px;
+        font-weight: 700;
+        margin: 20px 0 10px;
+        color: #111;
+    }
+
+    .message-text .chat-heading-2,
+    .message-text .chat-h2,
+    .message-text h2 {
+        font-size: 18px;
+        font-weight: 700;
+        margin: 18px 0 8px;
+        color: #111;
+    }
+
+    .message-text .chat-heading-3,
+    .message-text .chat-h3,
+    .message-text h3 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 16px 0 6px;
+        color: #222;
+    }
+
+    .message-text .chat-heading-4,
+    .message-text .chat-h4,
+    .message-text h4 {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 14px 0 4px;
+        color: #333;
+    }
+
+    .message-text .chat-heading-5,
+    .message-text .chat-h5,
+    .message-text h5 {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 12px 0 4px;
+        color: #333;
+    }
+
+    .message-text .chat-heading-6,
+    .message-text .chat-h6,
+    .message-text h6 {
+        font-size: 13px;
+        font-weight: 600;
+        margin: 10px 0 4px;
+        color: #333;
+    }
+
+    /* 列表样式 - 确保列表项显示 */
+    .message-text .chat-list,
+    .message-text ul,
+    .message-text ol {
+        margin: 8px 0;
+        padding-left: 24px;
+        display: block;
+    }
+
+    .message-text .chat-list-item,
+    .message-text .chat-li,
+    .message-text li {
+        margin: 6px 0;
+        line-height: 1.6;
+        color: #444;
+        display: list-item;
+    }
+
+    .message-text .chat-list ul,
+    .message-text ul .chat-list-item,
+    .message-text ul .chat-li,
+    .message-text ul li {
+        list-style-type: disc;
+    }
+
+    .message-text .chat-list ol,
+    .message-text ol .chat-list-item,
+    .message-text ol .chat-li,
+    .message-text ol li {
+        list-style-type: decimal;
+    }
+
+    /* 列表项前的圆点样式 */
+    .message-text .chat-list-item::marker,
+    .message-text .chat-li::marker,
+    .message-text li::marker {
+        color: #666;
+        font-size: 16px;
+    }
+
+    /* 加粗样式 - 确保加粗显示 */
+    .message-text .chat-bold,
+    .message-text strong {
+        font-weight: 600;
+        color: #2563eb;
+        display: inline;
+    }
+
+    /* 段落间距（优化阅读体验） */
+    .message-text p {
+        margin: 8px 0;
+    }
+
+    /* 表格样式 - 增强版表格解析支持 */
+    /* 表格外层滚动容器（核心：移动端适配） */
+    .message-text .chat-table-wrapper {
+        width: 100%;
+        overflow-x: auto;
+        margin: 16px 0;
+        border-radius: 8px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        -webkit-overflow-scrolling: touch;
+        /* iOS 平滑滚动 */
+    }
+
+    /* 表格基础样式 */
+    .message-text .chat-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        background: #ffffff;
+        border-radius: 8px;
+        overflow: hidden;
+        min-width: 100%;
+        /* 确保表格至少占满容器 */
+    }
+
+    /* 表格行样式 */
+    .message-text .chat-tr {
+        border-bottom: 1px solid #e5e7eb;
+        transition: background-color 0.2s ease;
+    }
+
+    /* 表头样式 */
+    .message-text .chat-th {
+        padding: 12px 16px;
+        font-weight: 600;
+        color: #111827;
+        background-color: #f9fafb;
+        border: none;
+        white-space: nowrap;
+        /* 表头不换行 */
+    }
+
+    /* 表单元格样式 */
+    .message-text .chat-td {
+        padding: 12px 16px;
+        color: #4b5563;
+        border: none;
+        vertical-align: middle;
+    }
+
+    /* 行hover效果 */
+    .message-text .chat-tr:hover {
+        background-color: #f9fafb;
+    }
+
+    /* 最后一行取消下边框 */
+    .message-text .chat-table tbody .chat-tr:last-child {
+        border-bottom: none;
+    }
+
+    /* 适配小屏幕 */
+    @media (max-width: 768px) {
+
+        .message-text .chat-th,
+        .message-text .chat-td {
+            padding: 10px 8px;
+            font-size: 13px;
+        }
+    }
+
+    /* 代码块样式 */
+    .message-text .chat-code,
+    .message-text pre {
+        background-color: #f5f5f5;
+        padding: 12px 16px;
+        border-radius: 6px;
+        overflow-x: auto;
+        margin: 8px 0;
+        border: 1px solid #e5e7eb;
+    }
+
+    .message-text .chat-code code,
+    .message-text pre code {
+        font-family: 'Courier New', 'Monaco', 'Consolas', monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        color: #111827;
+    }
+
+    /* 引用样式 */
+    .message-text .chat-quote,
+    .message-text blockquote {
+        border-left: 3px solid #e5e7eb;
+        padding-left: 12px;
+        color: #6b7280;
+        margin: 8px 0;
+        font-style: italic;
+    }
+
+    /* 段落样式 */
+    .message-text p {
+        margin: 8px 0;
+        line-height: 1.6;
+    }
+
+    /* 错误提示 */
+    .chat-error {
+        color: #dc2626;
+        padding: 8px 12px;
+        background-color: #fef2f2;
+        border-radius: 4px;
+        margin: 8px 0;
+    }
+</style>

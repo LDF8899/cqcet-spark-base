@@ -1,0 +1,65 @@
+<div class="components_Navbar_Navbar">
+  <div class="navbar" :style="navbarStyle">
+    <div class="brand" @click="handleBrandClick">
+      <div class="brand-content">
+        <div class="brand-icon">
+          <img src="images/version2/navbar/icon2.png" alt="logo">
+        </div>
+        <div class="brand-name">
+          大模型辅助教学
+        </div>
+      </div>
+      <div class="brand-line">
+        <img src="images/version2/navbar/brand-name-border.png" alt="line">
+      </div>
+    </div>
+
+    <div class="nav-links"></div>
+
+    <div class="user-actions">
+      <button
+        v-for="(action, index) in userActions"
+        :key="index"
+        :class="['action-btn', action.type || 'default']"
+        :style="getActionButtonStyle(action)"
+        @click="handleActionClick(action, index)"
+        v-if="!isLogined">
+        {{ action.text }}
+      </button>
+
+      <div v-if="isLogined" class="user-profile" style="display: flex; align-items: center;">
+        <div class="user-avatar">
+          <div class="avatar-circle">
+            {{ getUserInitial() }}
+          </div>
+        </div>
+
+        <button v-if="shouldShowMessageEntry" class="message-btn" @click="goToMessage" style="margin-right: 15px; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; position: relative;">
+          <i class="el-icon-chat-dot-round" style="font-size: 20px; color: #6C40C3;"></i>
+          <span style="margin-left: 5px; color: #6C40C3; font-weight: 500;">私信问答</span>
+          <span v-if="messageUnreadTotal > 0" class="message-unread-badge">{{ messageUnreadText }}</span>
+        </button>
+
+        <button class="logout-btn" @click="logout">退出登录</button>
+      </div>
+    </div>
+  </div>
+
+  <AiDialog
+    v-if="shouldShowAI"
+    ref="aiDialog"
+    :visible="aiVisible"
+    :initial-question="aiInitialQuestion"
+    @update:visible="aiVisible = $event">
+  </AiDialog>
+
+  <div
+    v-if="showFloatAIButton && !isEmbedded && !hideAIFlag && shouldShowAI"
+    class="float-ai-btn"
+    @click="showAI()"
+    style="position: fixed; bottom: 30px; right: 30px; width: 64px; height: 64px; background: linear-gradient(180deg, #814AE1 0%, #522FEE 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: white; font-weight: bold; z-index: 9999; box-shadow: 0px 4px 10px 0px rgba(66, 114, 243, 0.3),0px 8px 30px 0px rgba(70, 67, 231, 0.31); transition: all 0.3s ease;">
+    <img src="images/version2/aidialog_icon.png" style="width: 32px; height: 32px; object-fit: contain;">
+  </div>
+
+  <PrivateMessageDialog v-if="messageDialogVisible" :visible="messageDialogVisible" @close="closeMessageDialog"></PrivateMessageDialog>
+</div>

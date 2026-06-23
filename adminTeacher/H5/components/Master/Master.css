@@ -1,0 +1,828 @@
+.components_Master_Master {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  height: 100vh;
+  width: 100vw;
+}
+
+.components_Master_Master .master {
+  /* height: 96px; */
+  background: #fff;
+  /* padding-bottom: 32px; */
+  /* min-height: 100%; */
+}
+
+.components_Master_Master .clear {
+  clear: both;
+}
+
+.components_Master_Master .top {
+  height: 96px;
+  position: fixed;
+  left: 0px;
+  top: 0px;
+  right: 0px;
+  display: flex;
+  background-color: #fff;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  /* border-top:1px solid #e4e4e4; */
+  border-bottom: 1px solid #e4e4e4;
+  z-index: 2000;
+  box-shadow: 0 4px 6px -2px rgba(0, 0, 0, 0.1);
+  /* 添加底部阴影 */
+}
+
+.Web .components_Master_Master .top {
+  height: 60px;
+  background-color: #ffffff;
+  color: initial;
+  border: 0px !important;
+}
+
+.components_Master_Master .topEmpty {
+  /* height: 96px;
+  width: 100%; */
+}
+
+.Web .components_Master_Master .topEmpty {
+  /* height: 96px;
+  width: 100%; */
+}
+
+.components_Master_Master .topLeft {
+  text-align: left;
+  line-height: 96px;
+  position: relative;
+  /* 设置相对定位 */
+  display: flex;
+  /* 使用 Flex 布局 */
+  align-items: center;
+  /* 垂直居中 */
+}
+
+.Web .components_Master_Master .topLeft {
+  /* line-height: 60px; */
+  /* background: #5d5c5c; */
+  /* background: #f8f9fa; */
+  background: #eef6ff;
+  border: bottom 0;
+}
+
+.components_Master_Master .sysName {
+  color: #000000;
+  float: left;
+  margin-left: 25px;
+  font-weight: bold;
+  /* 加粗 */
+  font-size: 18px;
+  /* 加大字体 */
+  width: 150px;
+  /* 设置最大宽度 */
+  white-space: nowrap;
+  /* 禁止换行 */
+  overflow: hidden;
+  /* 超出部分隐藏 */
+  text-overflow: ellipsis;
+  /* 超出部分显示省略号 */
+}
+
+.components_Master_Master .logo {
+  width: 96px;
+  height: 96px;
+  text-align: center;
+  font-size: 32px;
+  font-weight: bold;
+  float: right;
+}
+
+.Web .components_Master_Master .logo {
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+}
+
+.components_Master_Master .loginImg {
+  width: 40px;
+  height: 28px;
+}
+
+.Web .components_Master_Master .loginImg {
+  width: 20px;
+  height: 14px;
+}
+
+.Web .components_Master_Master .logo {
+  font-size: 18px;
+  padding: 0px 8px;
+}
+
+.components_Master_Master .title {
+  height: 96px;
+  line-height: 96px;
+  flex: 1;
+  text-align: center;
+}
+
+.components_Master_Master .navtitle {
+  padding: 10px;
+  flex: 1;
+  font-size: 16px;
+  display: flex;
+}
+
+.components_Master_Master .menu {
+  color: #fff;
+}
+
+.Web .components_Master_Master .menu {
+  font-size: 14px;
+}
+
+.components_Master_Master .menuText1 {
+  cursor: pointer;
+  text-align: right;
+  margin: 0px 32px;
+  border-bottom: 1px dashed #737373;
+}
+
+.Web .components_Master_Master .menuText1 {
+  margin: 0px 16px;
+}
+
+.components_Master_Master .menuName1 {
+  float: left;
+}
+
+.components_Master_Master .menuArrow1 {
+  transform: rotate(-90deg);
+  width: 16px;
+  height: 16px;
+}
+
+.Web .components_Master_Master .menuArrow1 {
+  width: 8px;
+  height: 8px;
+}
+
+.components_Master_Master .menuArrow1.active {
+  transform: rotate(0deg);
+}
+
+.components_Master_Master .menuBox1 {
+  background: #3e3e3e;
+}
+
+.components_Master_Master .menu2 {
+  line-height: 80px;
+  padding: 0px 8px;
+  cursor: pointer;
+  clear: both;
+}
+
+.Web .components_Master_Master .menu2 {
+  line-height: 40px;
+  padding: 0px 4px;
+  margin-left: 12px;
+  color: #cac6c6;
+}
+
+.components_Master_Master .menuText2 {
+  margin-left: 32px;
+}
+
+.Web .components_Master_Master .menuText2 {
+  margin-left: 16px;
+}
+
+.components_Master_Master .menuRight2 {
+  float: right;
+}
+
+.components_Master_Master .menuArrow2 {
+  position: relative;
+  transform: rotate(-90deg);
+  width: 16px;
+  height: 16px;
+  margin-left: 32px;
+}
+
+.components_Master_Master .menuArrow2.active {
+  transform: rotate(0deg);
+}
+
+.Web .components_Master_Master .menuArrow2 {
+  width: 8px;
+  height: 8px;
+  margin-left: 16px;
+}
+
+.components_Master_Master .menuBox2 {
+  margin-left: 32px;
+}
+
+.Web .components_Master_Master .menuBox2 {
+  margin-left: 16px;
+}
+
+.components_Master_Master .menu3 {
+  text-align: left;
+  margin: 0px 8px;
+  clear: both;
+}
+
+.Web .components_Master_Master .photo {
+  margin: 0px 4px;
+}
+
+.components_Master_Master .photo {
+  width: 72px;
+  height: 72px;
+  border-radius: 36px;
+  margin-top: 4px;
+  margin-right: 16px;
+  cursor: pointer;
+}
+
+.components_Master_Master .menuText1.active,
+.components_Master_Master .menuText2.active,
+.menuText3.active {
+  color: #e6e23c;
+}
+
+.Web .components_Master_Master .photo {
+  width: 32px;
+  height: 32px;
+  border-radius: 20px;
+  margin-right: 16px;
+}
+
+.components_Master_Master .user {
+  background: #fff;
+  padding: 32px;
+  border-radius: 5px;
+  text-align: left;
+  color: #666;
+}
+
+.Web .components_Master_Master .user {
+  padding: 16px;
+}
+
+.components_Master_Master .nickName {
+  border-bottom: 1px solid #ccc;
+  border-color: rgba(0, 0, 0, 0.1);
+  height: 64px;
+  line-height: 64px;
+  overflow: hidden;
+  display: block;
+  margin-bottom: 16px;
+}
+
+.Web .components_Master_Master .nickName {
+  height: 32px;
+  line-height: 32px;
+  margin-bottom: 8px;
+}
+
+.components_Master_Master .group {
+  cursor: pointer;
+  padding-bottom: 32px;
+  padding-top: 16px;
+  clear: both;
+}
+
+.Web .components_Master_Master .group {
+  padding-bottom: 18px;
+  padding-top: 8px;
+}
+
+.components_Master_Master .groupStyle {
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: #ccc;
+  float: left;
+  margin-right: 16px;
+  margin-top: 6px;
+}
+
+.Web .components_Master_Master .groupStyle {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  margin-right: 8px;
+  margin-top: 4px;
+}
+
+.components_Master_Master .groupActive .groupStyle {
+  background: #2f8ccd;
+}
+
+.components_Master_Master .groupName {
+  float: left;
+}
+
+.components_Master_Master .clear {
+  clear: both;
+}
+
+.components_Master_Master .logout {
+  position: absolute;
+  bottom: 0px;
+  width: 100%;
+}
+
+.components_Master_Master .logoutBtn {
+  display: block;
+  height: 96px;
+  margin: 32px;
+  line-height: 96px;
+  border-radius: 8px;
+  color: #ffffff;
+  background: #ff0000;
+  text-align: center;
+}
+
+.Web .components_Master_Master .logout {
+  position: initial;
+  bottom: auto;
+}
+
+.Web .components_Master_Master .logoutBtn {
+  height: 32px;
+  margin: 16px;
+  line-height: 32px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+
+
+.narbar {
+  background-color: #eef6ff;
+  /* border-right: 1px solid #e6e6e6; */
+  border-top: 0px !important;
+  border-right: 0px !important;
+  display: flex;
+  flex-direction: column;
+  /* height: 90vh; */
+}
+
+.narbar-menu {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex-grow: 1;
+}
+
+.narbar-menu li {
+  margin: 12px;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  /* 移除 li 的 padding，由按钮控制 */
+}
+
+.menu-button {
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 20px;
+  font-size: 14px;
+  color: inherit;
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  will-change: transform, opacity;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ex-item {
+  /* border-radius: 8px 8px 8px 8px; */
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 20px;
+  font-size: 14px;
+  color: inherit;
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  will-change: transform, opacity;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ex-item .el-icon-sort {
+  width: 16px;
+  height: 16px;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+
+.ex-item:hover {
+  background-color: rgba(0, 123, 255, 0.05);
+}
+
+.exl-item {
+  border-radius: 8px 8px 8px 8px;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 20px;
+  font-size: 14px;
+  color: inherit;
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  will-change: transform, opacity;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.exl-item .el-icon-sort {
+  width: 16px;
+  height: 16px;
+  margin-right: 16px;
+  vertical-align: middle;
+  justify-content: center;
+}
+
+.exl-item:hover {
+  background-color: rgba(0, 123, 255, 0.05);
+}
+
+/* 箭头图标 */
+.arrow-icon {
+  margin-left: auto;
+  opacity: 1;
+  /* 默认透明 */
+  transition: all 0.3s;
+  color: #909399;
+  transform: rotate(0deg);
+}
+
+/* 显示箭头 */
+.arrow-icon.visible {
+  opacity: 1;
+}
+
+/* 展开时旋转 */
+.arrow-icon.rotate {
+  transform: rotate(90deg);
+}
+
+.masterleft1_1_1_img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* 确保图片正确填充容器 */
+}
+
+/* 移除一级菜单激活背景色 */
+.narbar-menu li.active>.menu-item>.menu-button {
+  background-color: transparent !important;
+  color: inherit !important;
+  width: 100%;
+}
+
+/* 二级菜单激活状态 */
+.sub-menu li.active .menu-button {
+  background-color: #ffffff;
+  color: #007bff;
+  position: relative;
+}
+
+.menu-button:hover,
+.narbar-menu li.active .menu-button {
+  /* background-color: transparent;
+  color: inherit; */
+}
+
+.narbar-menu .course-switch-button {
+  /* 顶部分割线 */
+  /* border: 1px solid #e4e7ed; */
+  /* 与上方按钮的间距 */
+  /* margin-top: 40px; */
+}
+
+
+
+.narbar-menu .course-switch-button .el-icon-s-switch {
+  font-size: 16px;
+  /* 图标大小 */
+  margin-right: 8px;
+  /* 图标与文字间距 */
+}
+
+.sub-menu li.active .menu-button:after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 60%;
+  background-color: #007bff;
+  border-radius: 2px;
+}
+
+/* 保持原有过渡动画 */
+.slide-enter-active,
+.slide-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-enter,
+.slide-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+/* 调整为仅一级菜单激活状态 */
+.narbar-menu>li.active>.menu-item>.menu-button {
+  background-color: #ffffff;
+  color: #007bff;
+  will-change: transform, opacity;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 确保二级菜单激活样式优先级 */
+.sub-menu li.active .menu-button {
+  background-color: #ffffff !important;
+  color: #007bff !important;
+  position: relative;
+  will-change: transform, opacity;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 添加菜单展开/收起动画 */
+.sub-menu {
+  will-change: height;
+  transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+
+.menu-button i {
+  margin-right: 10px;
+  font-size: 16px;
+}
+
+.menu-unread-badge {
+  display: inline-block;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: #fff;
+  background: #f56c6c;
+  border-radius: 8px;
+  text-align: center;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+
+
+/* 二级菜单按钮独立悬停 */
+.sub-menu .menu-button:hover {
+  background-color: rgba(0, 123, 255, 0.05);
+}
+
+
+.footer-content {
+  text-align: center;
+  font-size: 12px;
+}
+
+.footer-title {
+  font-weight: bold;
+  color: #007bff;
+}
+
+/* 横线样式 */
+.divider {
+  border: 0;
+  height: 1px;
+  background: #e6e6e6;
+  /* margin: 10px 0; */
+}
+
+/* 雨课堂按钮容器 */
+.rain-class-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  /* padding: 10px; */
+  cursor: pointer;
+}
+
+/* 三个特殊按钮的激活状态 */
+.narbar-menu li.active .rain-class-button .menu-button {
+  background-color: #ffffff !important;
+  color: #007bff !important;
+  position: relative;
+}
+
+.narbar-menu li.active .rain-class-button .menu-button:after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 60%;
+  background-color: #007bff;
+  border-radius: 2px;
+}
+
+
+/* 下拉菜单容器 */
+.dropdown {
+  position: relative;
+  display: inline-block;
+  margin-left: 16px;
+  /* 与系统名称的间距 */
+  z-index: 100000;
+  height: 40px;
+  width: 40px;
+}
+
+/* 下拉菜单按钮 */
+.dropdown-button {
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  color: #000000;
+  margin-top: 4px;
+  padding: 4px 10px;
+}
+
+.dropdown-button i {
+  margin-left: 5px;
+}
+
+/* 下拉菜单 */
+.dropdown-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  background-color: #fff;
+  border: 1px solid #e4e4e4;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  z-index: 100000;
+  min-width: 100px;
+}
+
+.dropdown-button:hover {
+  background-color: #fff;
+  /* 悬浮背景色 */
+  color: #000000;
+  /* 悬浮文字颜色 */
+  transition: background-color 0.3s ease, color 0.3s ease;
+  /* 平滑过渡 */
+}
+
+.dropdown-menu ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.dropdown-menu li {
+  padding: 6px 12px;
+  /* 调整内边距，减小高度 */
+  line-height: 1.5;
+  /* 调整行高 */
+  font-size: 14px;
+  /* 调整字体大小 */
+  color: #333;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+  /* 添加悬浮过渡效果 */
+}
+
+/* 下拉菜单选项的悬浮样式 */
+.dropdown-menu li:hover {
+  background-color: #f5f5f5;
+  /* 悬浮背景色 */
+  color: #000000;
+  /* 悬浮文字颜色 */
+  transition: background-color 0.3s ease, color 0.3s ease;
+  /* 平滑过渡 */
+}
+
+/* 设置按钮 */
+.settings-button {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0 15px;
+  /* 与头像的间距 */
+  font-size: 20px;
+  /* 图标大小 */
+  color: #333;
+  /* 图标颜色 */
+  cursor: pointer;
+  transition: color 0.3s ease;
+  /* 悬浮过渡效果 */
+}
+
+.settings-button:hover {
+  color: #007bff;
+  /* 悬浮时图标颜色 */
+}
+
+.icon-btn:hover {
+  background-color: #f5f5f5 !important;
+  /* 悬浮背景色 */
+  border-radius: 4px;
+  /* 圆角 */
+  transition: background-color 0.3s ease;
+  /* 平滑过渡 */
+}
+
+
+/* 自定义图标样式 */
+.custom-icon {
+  width: 16px;
+  /* 图标宽度 */
+  height: 16px;
+  /* 图标高度 */
+  margin-right: 10px;
+  /* 与文字的间距 */
+  vertical-align: middle;
+  /* 垂直居中 */
+}
+
+.drawerContent {
+  border: 0px !important;
+  background-color: #eef6ff;
+}
+
+/* 三个URL按钮的选中状态 */
+.rain-class-button.active,
+.spark-model-button.active,
+.iflysse-model-button.active {
+  background-color: #e6f7ff !important;
+  border-left: 3px solid #1890ff !important;
+}
+
+.rain-class-button.active .menu-button,
+.spark-model-button.active .menu-button,
+.iflysse-model-button.active .menu-button {
+  color: #1890ff !important;
+  font-weight: bold !important;
+}
+
+/* 顶部栏私信按钮 */
+.header-message-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  padding: 8px;
+  margin: 0 8px;
+  border-radius: 50%;
+  transition: background 0.2s;
+  vertical-align: middle;
+}
+
+.header-message-btn:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.header-message-btn i {
+  font-size: 20px;
+  color: #333;
+}
+
+.header-unread-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: #fff;
+  background: #f56c6c;
+  border-radius: 8px;
+  text-align: center;
+  white-space: nowrap;
+}

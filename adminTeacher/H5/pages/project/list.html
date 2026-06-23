@@ -1,0 +1,556 @@
+<template>
+  <master :title="title" :active-path="'/pages/project/list'">
+    <div class="project-page">
+      <listpage ref="listpage"></listpage>
+    </div>
+
+    <el-dialog title="新增项目" :visible.sync="addDialogVisible" width="500px">
+      <el-form :model="addForm" label-width="100px">
+        <el-form-item label="项目名称" required>
+          <el-input v-model.trim="addForm.name" maxlength="100" show-word-limit placeholder="请输入项目名称"></el-input>
+        </el-form-item>
+        <el-form-item label="项目类型">
+          <el-select v-model="addForm.type" placeholder="请选择类型" style="width: 100%">
+            <el-option label="实验" value="1"></el-option>
+            <el-option label="项目" value="2"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="开始时间" required>
+          <el-date-picker v-model="addForm.startTime" type="datetime" value-format="timestamp" placeholder="选择开始时间" style="width: 100%"></el-date-picker>
+        </el-form-item>
+        <el-form-item label="结束时间" required>
+          <el-date-picker v-model="addForm.endTime" type="datetime" value-format="timestamp" placeholder="选择结束时间" style="width: 100%"></el-date-picker>
+        </el-form-item>
+        <el-form-item label="项目说明">
+          <el-input v-model="addForm.content" type="textarea" :rows="3" placeholder="请输入项目说明"></el-input>
+        </el-form-item>
+        <el-form-item label="附件">
+          <el-upload
+            ref="addFileUpload"
+            :auto-upload="false"
+            :on-change="handleAddFileChange"
+            :on-remove="handleAddFileRemove"
+            :file-list="addFileList"
+            :limit="5"
+            action="">
+            <el-button size="small" type="primary">选择文件</el-button>
+            <div slot="tip" class="el-upload__tip">最多上传5个附件</div>
+          </el-upload>
+        </el-form-item>
+        <el-form-item label="发布范围">
+          <el-radio-group v-model="addForm.assign_scope" @change="handleAddAssignScopeChange">
+            <el-radio label="all">全部学生</el-radio>
+            <el-radio label="selected">指定学生</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="addForm.assign_scope === 'selected'" label="选择学生">
+          <el-select
+            v-model="addForm.selectedStudents"
+            multiple
+            filterable
+            placeholder="请选择学生"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="student in studentList"
+              :key="student.student_id"
+              :label="`${student.name} (${student.student_id})`"
+              :value="student.student_id"
+            >
+            </el-option>
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <div slot="footer">
+        <el-button @click="closeAddDialog">取消</el-button>
+        <el-button type="primary" :loading="addSubmitting" @click="submitAdd">保存</el-button>
+      </div>
+    </el-dialog>
+
+    <el-dialog title="编辑项目" :visible.sync="editDialogVisible" width="500px">
+      <el-form :model="editForm" label-width="100px">
+        <el-form-item label="项目名称" required>
+          <el-input v-model.trim="editForm.name" maxlength="100" show-word-limit placeholder="请输入项目名称"></el-input>
+        </el-form-item>
+        <el-form-item label="项目类型">
+          <el-select v-model="editForm.type" placeholder="请选择类型" style="width: 100%">
+            <el-option label="实验" value="1"></el-option>
+            <el-option label="项目" value="2"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="开始时间" required>
+          <el-date-picker
+            v-model="editForm.startTime"
+            type="datetime"
+            placeholder="选择开始时间"
+            style="width: 100%"
+            value-format="timestamp"
+          ></el-date-picker>
+        </el-form-item>
+        <el-form-item label="结束时间" required>
+          <el-date-picker
+            v-model="editForm.endTime"
+            type="datetime"
+            placeholder="选择结束时间"
+            style="width: 100%"
+            value-format="timestamp"
+          ></el-date-picker>
+        </el-form-item>
+        <el-form-item label="项目说明">
+          <el-input v-model="editForm.content" type="textarea" :rows="3" placeholder="请输入项目说明"></el-input>
+        </el-form-item>
+        <el-form-item label="附件">
+          <el-upload
+            ref="editFileUpload"
+            :auto-upload="false"
+            :on-change="handleEditFileChange"
+            :on-remove="handleEditFileRemove"
+            :file-list="editFileList"
+            :limit="5"
+            action="">
+            <el-button size="small" type="primary">选择文件</el-button>
+            <div slot="tip" class="el-upload__tip">最多上传5个附件</div>
+          </el-upload>
+        </el-form-item>
+        <el-form-item label="发布范围">
+          <el-radio-group v-model="editForm.assign_scope" @change="handleEditAssignScopeChange">
+            <el-radio label="all">全部学生</el-radio>
+            <el-radio label="selected">指定学生</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="editForm.assign_scope === 'selected'" label="选择学生">
+          <el-select
+            v-model="editForm.selectedStudents"
+            multiple
+            filterable
+            placeholder="请选择学生"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="student in studentList"
+              :key="student.student_id"
+              :label="`${student.name} (${student.student_id})`"
+              :value="student.student_id"
+            >
+            </el-option>
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <div slot="footer">
+        <el-button @click="closeEditDialog">取消</el-button>
+        <el-button type="primary" :loading="editSubmitting" @click="submitEdit">保存</el-button>
+      </div>
+    </el-dialog>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "navigationBarTitleText": "实验项目",
+  "enablePullDownRefresh": true
+},G.modelList({///配置listpage组件
+  	modelName:'project',///entity名称
+    title:'实验项目',
+    listPage(list,query){///query为前一个页面传过来的参数
+      list.getUrl = '/api/model/project?sp_course_id=' + JSON.parse(sessionStorage.getItem('course')).id 
+      list.searchKey = 'name'
+      delete list.models.sp_course_id
+      list.actions.score = {
+        name:'评分标准设置',
+        action(item){
+          G.$go('/pages/project/score?id=' + item.detail.id)
+        }
+      }
+      list.actions.students = {
+        name:'学生完成情况',
+        action(item){
+          G.$go('/pages/project/student?id=' + item.detail.id)
+        }
+      }
+      list.actions.edit = {
+        name:'编辑',
+        action(item){
+          _this.openEditDialog(item.detail)
+        }
+      }
+      list.actions.add = {
+        name:'新增',
+        action(item){
+          _this.openAddDialog()
+        }
+      }
+    }
+},{
+    data:{
+      addDialogVisible: false,
+      addSubmitting: false,
+      addForm: {
+        name: '',
+        type: '2',
+        startTime: '',
+        endTime: '',
+        content: '',
+        assign_scope: 'all',
+        selectedStudents: []
+      },
+      addFileList: [],
+      editDialogVisible: false,
+      editSubmitting: false,
+      editForm: {
+        id: '',
+        name: '',
+        type: '2',
+        startTime: '',
+        endTime: '',
+        content: '',
+        assign_scope: 'all',
+        selectedStudents: []
+      },
+      editFileList: [],
+      editExistingFiles: [],
+      studentList: []
+    },
+    mounted:function(query){
+      _this = this
+      this.getStudentList()
+    },
+    methods: {
+      getStudentList: function() {
+        var courseId = JSON.parse(sessionStorage.getItem('course')).id
+        var _this = this
+        G.get('/v1/students', {
+          sp_course_id: courseId,
+          state: 1,
+          pageSize: 1000
+        }, function(ret) {
+          var rows = Array.isArray(ret) ? ret : (ret && ret.rows) ? ret.rows : []
+          _this.studentList = rows
+        })
+      },
+      handleAddFileChange: function(file, fileList) {
+        this.addFileList = fileList
+      },
+      handleAddFileRemove: function(file, fileList) {
+        this.addFileList = fileList
+      },
+      uploadFiles: function(files, callback) {
+        var _this = this
+        var uploadedFiles = []
+        var uploadCount = 0
+        var totalFiles = files.length
+        
+        if (totalFiles === 0) {
+          callback([])
+          return
+        }
+        
+        var APIURL = G.Storage.get('APIURL')
+        
+        for (var i = 0; i < totalFiles; i++) {
+          var file = files[i].raw || files[i]
+          var formData = new FormData()
+          formData.append('file', file)
+          
+          G.ajax(APIURL + '/upload', function(ret) {
+            uploadCount++
+            if (ret && !ret.errorMsg) {
+              var url = ret.url || (APIURL + '/file/' + ret.id)
+              if (url.charAt(0) === '/') {
+                url = APIURL + url
+              }
+              uploadedFiles.push({
+                url: url,
+                originalname: ret.originalname || ret.filename || file.name
+              })
+            }
+            if (uploadCount === totalFiles) {
+              callback(uploadedFiles)
+            }
+          }, {
+            data: formData,
+            meth: 'POST'
+          })
+        }
+      },
+      openAddDialog: function() {
+        this.addForm = {
+          name: '',
+          type: '2',
+          startTime: '',
+          endTime: '',
+          content: '',
+          assign_scope: 'all',
+          selectedStudents: []
+        }
+        this.addFileList = []
+        this.addDialogVisible = true
+      },
+      closeAddDialog: function() {
+        this.addDialogVisible = false
+        this.addForm = {
+          name: '',
+          type: '2',
+          startTime: '',
+          endTime: '',
+          content: '',
+          assign_scope: 'all',
+          selectedStudents: []
+        }
+        this.addFileList = []
+      },
+      handleAddAssignScopeChange: function(value) {
+        if (value === 'all') {
+          this.addForm.selectedStudents = []
+        }
+      },
+      submitAdd: function() {
+        var _this = this
+        if (!this.addForm.name || !this.addForm.name.trim()) {
+          G.alertx('请输入项目名称')
+          return
+        }
+        if (!this.addForm.startTime) {
+          G.alertx('请选择开始时间')
+          return
+        }
+        if (!this.addForm.endTime) {
+          G.alertx('请选择结束时间')
+          return
+        }
+        if (Number(this.addForm.startTime) > Number(this.addForm.endTime)) {
+          G.alertx('开始时间不能晚于结束时间')
+          return
+        }
+        if (this.addForm.assign_scope === 'selected' && this.addForm.selectedStudents.length === 0) {
+          G.alertx('请选择至少一个学生')
+          return
+        }
+        
+        this.addSubmitting = true
+        var courseId = JSON.parse(sessionStorage.getItem('course')).id
+        
+        _this.uploadFiles(_this.addFileList, function(uploadedFiles) {
+          var filesData = uploadedFiles.length > 0 ? JSON.stringify(uploadedFiles) : ''
+          
+          G.post('/api/model/project', {
+            name: _this.addForm.name.trim(),
+            sp_course_id: courseId,
+            type: _this.addForm.type,
+            startTime: _this.addForm.startTime,
+            endTime: _this.addForm.endTime,
+            content: _this.addForm.content,
+            files: filesData,
+            assign_scope: _this.addForm.assign_scope,
+            status: 1
+          }, function(ret) {
+            _this.addSubmitting = false
+            if (ret.errorMsg) {
+              G.alertx(ret.errorMsg)
+              return
+            }
+            
+            var projectId = ret.id
+            
+            if (_this.addForm.assign_scope === 'selected' && _this.addForm.selectedStudents.length > 0) {
+              var savedCount = 0
+              var totalStudents = _this.addForm.selectedStudents.length
+              
+              for (var i = 0; i < totalStudents; i++) {
+                var studentId = _this.addForm.selectedStudents[i]
+                G.post('/api/model/project_assign_student', {
+                  project_id: projectId,
+                  sp_students_id: studentId,
+                  sp_course_id: courseId,
+                  createTime: Date.now()
+                }, function(insertRet) {
+                  savedCount++
+                  if (insertRet.errorMsg) {
+                    console.error('保存学生关联失败:', insertRet.errorMsg)
+                  }
+                  if (savedCount === totalStudents) {
+                    console.log('已保存学生关联:', totalStudents, '人')
+                  }
+                })
+              }
+            }
+            
+            _this.$message.success('新增成功')
+            _this.addDialogVisible = false
+            _this.$refs.listpage.refresh()
+          })
+        })
+      },
+      openEditDialog: function(item) {
+        var _this = this
+        this.editForm.id = item.id
+        this.editForm.name = item.name
+        this.editForm.type = item.type || '2'
+        this.editForm.startTime = item.startTime || ''
+        this.editForm.endTime = item.endTime || ''
+        this.editForm.content = item.content || ''
+        this.editForm.assign_scope = item.assign_scope || 'all'
+        this.editForm.selectedStudents = []
+        
+        // 处理已有文件
+        this.editFileList = []
+        this.editExistingFiles = []
+        if (item.files) {
+          try {
+            var filesData = typeof item.files === 'string' ? JSON.parse(item.files) : item.files
+            if (Array.isArray(filesData)) {
+              this.editExistingFiles = filesData
+              this.editFileList = filesData.map(function(file, index) {
+                return {
+                  name: file.originalname || file.name || '文件' + (index + 1),
+                  url: file.url,
+                  uid: 'existing_' + index,
+                  isExisting: true
+                }
+              })
+            }
+          } catch (e) {
+            console.error('解析文件数据失败:', e)
+          }
+        }
+        
+        if (item.assign_scope === 'selected') {
+          G.get('/api/model/project_assign_student', {
+            project_id: item.id,
+            state: 1,
+            pageSize: 1000
+          }, function(ret) {
+            var rows = Array.isArray(ret) ? ret : (ret && ret.rows) ? ret.rows : []
+            _this.editForm.selectedStudents = rows.map(function(item) { return item.sp_students_id })
+            console.log('已关联的学生:', _this.editForm.selectedStudents)
+          })
+        }
+        
+        this.editDialogVisible = true
+      },
+      closeEditDialog: function() {
+        this.editDialogVisible = false
+        this.editForm = {
+          id: '',
+          name: '',
+          type: '2',
+          startTime: '',
+          endTime: '',
+          content: '',
+          assign_scope: 'all',
+          selectedStudents: []
+        }
+        this.editFileList = []
+        this.editExistingFiles = []
+      },
+      handleEditFileChange: function(file, fileList) {
+        this.editFileList = fileList
+      },
+      handleEditFileRemove: function(file, fileList) {
+        this.editFileList = fileList
+        if (file.isExisting) {
+          this.editExistingFiles = this.editExistingFiles.filter(function(f) {
+            return f.url !== file.url
+          })
+        }
+      },
+      handleEditAssignScopeChange: function(value) {
+        if (value === 'all') {
+          this.editForm.selectedStudents = []
+        }
+      },
+      submitEdit: function() {
+        var _this = this
+        if (!this.editForm.name || !this.editForm.name.trim()) {
+          G.alertx('请输入项目名称')
+          return
+        }
+        if (!this.editForm.startTime) {
+          G.alertx('请选择开始时间')
+          return
+        }
+        if (!this.editForm.endTime) {
+          G.alertx('请选择结束时间')
+          return
+        }
+        if (Number(this.editForm.startTime) > Number(this.editForm.endTime)) {
+          G.alertx('开始时间不能晚于结束时间')
+          return
+        }
+        this.editSubmitting = true
+        
+        // 处理新上传的文件
+        var newFiles = this.editFileList.filter(function(file) {
+          return !file.isExisting && file.raw
+        })
+        
+        _this.uploadFiles(newFiles, function(uploadedFiles) {
+          // 合并已有文件和新上传的文件
+          var allFiles = _this.editExistingFiles.concat(uploadedFiles)
+          var filesData = allFiles.length > 0 ? JSON.stringify(allFiles) : ''
+          
+          G.put('/api/model/project', {
+            id: _this.editForm.id,
+            name: _this.editForm.name.trim(),
+            type: _this.editForm.type,
+            startTime: _this.editForm.startTime,
+            endTime: _this.editForm.endTime,
+            content: _this.editForm.content,
+            files: filesData,
+            assign_scope: _this.editForm.assign_scope
+          }, function(ret) {
+            _this.editSubmitting = false
+            if (ret.errorMsg) {
+              G.alertx(ret.errorMsg)
+              return
+            }
+            
+            if (_this.editForm.assign_scope === 'selected') {
+              G.delete('/api/model/project_assign_student', {
+                project_id: _this.editForm.id
+              }, function() {
+                console.log('已删除旧的学生关联')
+                
+                if (_this.editForm.selectedStudents.length > 0) {
+                  for (var i = 0; i < _this.editForm.selectedStudents.length; i++) {
+                    var studentId = _this.editForm.selectedStudents[i]
+                    G.post('/api/model/project_assign_student', {
+                      project_id: _this.editForm.id,
+                      sp_students_id: studentId,
+                      sp_course_id: JSON.parse(sessionStorage.getItem('course')).id,
+                      createTime: Date.now()
+                    }, function(insertRet) {
+                      if (insertRet.errorMsg) {
+                        console.error('保存学生关联失败:', studentId, insertRet.errorMsg)
+                      }
+                    })
+                  }
+                  console.log('已保存学生关联:', _this.editForm.selectedStudents.length, '人')
+                }
+              })
+            } else {
+              G.delete('/api/model/project_assign_student', {
+                project_id: _this.editForm.id
+              }, function() {
+                console.log('已清除学生关联')
+              })
+            }
+            
+            _this.$message.success('更新成功')
+            _this.editDialogVisible = false
+            _this.$refs.listpage.refresh()
+          })
+        })
+      }
+    }
+  }))
+})(Y)
+</script>
+<style scoped>
+  
+</style>

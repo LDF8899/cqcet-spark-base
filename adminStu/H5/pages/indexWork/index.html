@@ -1,0 +1,1075 @@
+<template>
+    <master :activenum="2">
+        <div class="content-container">
+            <div class="content-container-box">
+                <!-- 顶部搜索和排序栏 -->
+                <div class="search-sort-row">
+                    <div class="search-input-container">
+                        <input type="text" v-model="inputText" class="search-input" placeholder="搜索作业"
+                            @keyup.enter="sendSearch">
+                        <img src="images/search.png" class="search-icon" @click="sendSearch">
+                    </div>
+
+                    <!-- 作业类型指示器 -->
+                    <div v-if="practiceType" class="type-indicator">
+                        当前显示: {{ getPracticeTypeName(practiceType) }}
+                        <span class="clear-filter" @click="clearTypeFilter">×</span>
+                    </div>
+
+                    <div class="sort-dropdown" @click.stop="toggleSortDropdown">
+                        <span>{{selectedSort}}</span>
+                        <i class="dropdown-arrow"></i>
+                        <div class="sort-options" v-if="showSortDropdown">
+                            <div class="sort-option" v-for="option in ['最新发布', '近一周发布', '近一月发布']" :key="option"
+                                @click.stop="selectSort(option)">
+                                {{option}}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 标签栏 -->
+                <div class="tabs-container">
+                    <div class="tabs">
+                        <div :class="['tab', activeName === 'all' ? 'active' : '']" @click="changeTab('all')">
+                            全部作业<span class="tab-count" v-if="tabCounts.all">({{tabCounts.all}})</span>
+                        </div>
+                        <div :class="['tab', activeName === 'todo' ? 'active' : '']" @click="changeTab('todo')">
+                            待完成<span class="tab-count" v-if="tabCounts.todo">({{tabCounts.todo}})</span>
+                        </div>
+                        <div :class="['tab', activeName === 'done' ? 'active' : '']" @click="changeTab('done')">
+                            已完成<span class="tab-count" v-if="tabCounts.done">({{tabCounts.done}})</span>
+                        </div>
+                        <div :class="['tab', activeName === 'expired' ? 'active' : '']" @click="changeTab('expired')">
+                            已截止<span class="tab-count" v-if="tabCounts.expired">({{tabCounts.expired}})</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 作业卡片网格 -->
+                <div class="assignments-container">
+                    <div class="assignments-grid">
+                        <div class="assignment-card" v-for="(item, index) in showworkerList" :key="index">
+                            <div class="card-content">
+                                <div class="assignment-title-row">
+                                    <h3 class="assignment-title" :title="item.name">{{item.name}}</h3>
+                                    <span class="assignment-status" :class="{
+                                    'status-done': item.record_id != null && item.status != 2,
+                                    'status-todo': item.record_id == null && item.status != 2,
+                                    'status-expired': item.status == 2
+                                }">
+                                        {{item.status == 2 ? '已截止' : item.record_id == null ? '待完成' : '已完成'}}
+                                    </span>
+                                </div>
+                                <div class="assignment-desc"
+                                    :title="item.remark == null ? '无' : item.remark == '' ? '无' : item.remark">
+                                    作业说明: {{item.remark == null ? '无' : item.remark == '' ? '无' : item.remark}}
+                                </div>
+                                <div class="assignment-bottom-row">
+                                    <div class="deadline-info">
+                                        <img src="images/time.png" class="time-icon">
+                                        <span class="deadline-text" :title="item.createTimeString">发布时间:
+                                            {{item.createTimeString}}</span>
+                                    </div>
+                                    <button class="assignment-button" :class="{
+                                    'view-button': item.status == 2 || item.record_id != null,
+                                    'complete-button': item.record_id == null && item.status != 2
+                                }" @click="item.status == 2 || item.record_id != null ? toResultPage(item) : toQuestionPage(item)">
+                                        {{item.status == 2 || item.record_id != null ? '查看' : '去完成'}}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 分页功能 -->
+                    <div class="pagination" v-if="totalPages > 1">
+                        <div class="pagination-buttons">
+                            <button class="pagination-button prev" :disabled="params.pageNum <= 1"
+                                @click="goToPage(params.pageNum - 1)">
+                                <i class="arrow left"></i>上一页
+                            </button>
+                            <div class="pagination-pages">
+                                <span class="page-button" v-for="page in displayedPages" :key="page"
+                                    :class="{ active: page === params.pageNum }"
+                                    @click="page !== '...' && goToPage(page)">
+                                    {{ page }}
+                                </span>
+                            </div>
+                            <div class="pagination-jump">
+                                <span>前往</span>
+                                <input type="number" class="jump-input" v-model.number="jumpPage" min="1"
+                                    :max="totalPages">
+                                <span>页</span>
+                                <button class="jump-button" @click="jumpToPage">确定</button>
+                            </div>
+                            <button class="pagination-button next" :disabled="params.pageNum >= totalPages"
+                                @click="goToPage(params.pageNum + 1)">
+                                下一页<i class="arrow right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </master>
+</template>
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "navigationBarTitleText": '课程作业',
+            "enablePullDownRefresh": true
+        }, {
+            data: {
+                params: {
+                    pageSize: 16,
+                    pageNum: 1,
+                    total: 0
+                },
+                title: '课程作业',
+                inputText: '',
+                activeName: 'all',
+                workerList: [],
+                showworkerList: [],
+                isLoading: false,
+                tabCounts: {
+                    all: 0,
+                    todo: 0,
+                    done: 0,
+                    expired: 0
+                },
+                jumpPage: 1,
+                selectedSort: '最新发布',
+                showSortDropdown: false,
+                practiceType: null
+            },
+            computed: {
+                totalPages() {
+                    return Math.ceil(this.params.total / this.params.pageSize);
+                },
+                displayedPages() {
+                    const current = this.params.pageNum;
+                    const total = this.totalPages;
+                    let pages = [];
+
+                    if (total <= 7) {
+                        for (let i = 1; i <= total; i++) {
+                            pages.push(i);
+                        }
+                    } else {
+                        pages.push(1);
+
+                        if (current <= 3) {
+                            for (let i = 2; i <= 5; i++) {
+                                pages.push(i);
+                            }
+                            pages.push('...');
+                            pages.push(total);
+                        } else if (current >= total - 2) {
+                            pages.push('...');
+                            for (let i = total - 4; i <= total; i++) {
+                                pages.push(i);
+                            }
+                        } else {
+                            pages.push('...');
+                            for (let i = current - 1; i <= current + 1; i++) {
+                                pages.push(i);
+                            }
+                            pages.push('...');
+                            pages.push(total);
+                        }
+                    }
+
+                    return pages;
+                }
+            },
+            beforeDestroy() {
+                // 组件销毁前移除事件监听器
+                document.removeEventListener('click', this.closeDropdown);
+            },
+            methods: {
+                closeDropdown() {
+                    this.showSortDropdown = false;
+                },
+
+                toggleSortDropdown(event) {
+                    event.stopPropagation(); // 阻止事件冒泡
+                    this.showSortDropdown = !this.showSortDropdown;
+                },
+
+                selectSort(sort) {
+                    this.selectedSort = sort;
+                    this.showSortDropdown = false; // 选择后关闭下拉框
+                    this.resetPagination(); // 重置分页到第一页
+
+
+                },
+                filterAndSortList() {
+                    let filteredList = [...this.workerList];
+                    const searchText = this.inputText.trim();
+                    const now = new Date();
+
+                    // 先根据搜索条件过滤
+                    filteredList = filteredList.filter(item => {
+                        const itemName = item.name || '';
+                        return itemName.includes(searchText);
+                    });
+
+                    // 根据时间范围过滤
+                    if (this.selectedSort === '近一周发布') {
+                        const oneWeekAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
+                        filteredList = filteredList.filter(item => {
+                            const dateStr = item.createTimeString.split(' ')[0]; // 只取日期部分
+                            const itemDate = new Date(dateStr);
+                            return itemDate >= oneWeekAgo;
+                        });
+                    } else if (this.selectedSort === '近一月发布') {
+                        const oneMonthAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+                        filteredList = filteredList.filter(item => {
+                            const dateStr = item.createTimeString.split(' ')[0]; // 只取日期部分
+                            const itemDate = new Date(dateStr);
+                            return itemDate >= oneMonthAgo;
+                        });
+                    }
+
+                    // 按状态和时间排序（最新的在前），并优先显示待完成的作业
+                    filteredList.sort((a, b) => {
+                        // 定义状态优先级
+                        const statusPriority = {
+                            'todo': 0,  // 待完成优先级最高
+                            'done': 1,  // 已完成次之
+                            'expired': 2  // 已截止最后
+                        };
+
+                        const statusA = a.record_id == null && a.status != 2 ? 'todo' : (a.status == 2 ? 'expired' : 'done');
+                        const statusB = b.record_id == null && b.status != 2 ? 'todo' : (b.status == 2 ? 'expired' : 'done');
+
+                        // 如果两个作业状态不同，则按优先级排序
+                        if (statusPriority[statusA] !== statusPriority[statusB]) {
+                            return statusPriority[statusA] - statusPriority[statusB];
+                        }
+
+                        // 如果两个作业状态相同，则按时间排序
+                        if (a.createTimeString && b.createTimeString) {
+                            const dateA = new Date(a.createTimeString.split(' ')[0]);
+                            const dateB = new Date(b.createTimeString.split(' ')[0]);
+                            return dateB - dateA;
+                        }
+
+                    });
+
+
+                    // 在控制台打印排序后的作业列表
+                    console.log('优先级排序后的作业列表:', filteredList);
+
+                    // 更新标签计数
+                    this.tabCounts.all = filteredList.length;
+                    this.tabCounts.todo = filteredList.filter(item => item.record_id == null && item.status != 2).length;
+                    this.tabCounts.done = filteredList.filter(item => item.record_id != null && item.status != 2).length;
+                    this.tabCounts.expired = filteredList.filter(item => item.status == 2).length;
+
+                    // 根据状态过滤
+                    if (this.activeName == 'todo') {
+                        filteredList = filteredList.filter(item => item.record_id == null && item.status != 2);
+                    } else if (this.activeName == 'done') {
+                        filteredList = filteredList.filter(item => item.record_id != null && item.status != 2);
+                    } else if (this.activeName == 'expired') {
+                        filteredList = filteredList.filter(item => item.status == 2);
+                    }
+
+                    // 分页处理
+                    const start = (this.params.pageNum - 1) * this.params.pageSize;
+                    const end = start + this.params.pageSize;
+                    this.showworkerList = filteredList.slice(start, end);
+                    this.params.total = filteredList.length;
+                },
+                // 根据接收到的作业ID过滤列表
+                filterByPracticeIds() {
+                    if (!this.practiceIds || !this.practiceIds.length) {
+                        console.error('practiceIds 为空或未定义');
+                        return;
+                    }
+                    console.log('this.workerList', this.workerList);
+
+                    console.log('过滤前作业总数:', this.workerList.length);
+                    console.log('要保留的作业ID:', this.practiceIds);
+
+                    this.workerList = this.workerList.filter(item => {
+                        const isMatch = this.practiceIds.includes(item.id);
+                        if (!isMatch) {
+                            console.log(`过滤掉作业ID: ${item.id} (${item.name})`);
+                        }
+                        return isMatch;
+                    });
+
+                    console.log(`过滤后剩余 ${this.workerList.length} 个作业`);
+                    console.log('保留的作业:', this.workerList.map(item => `${item.id}:${item.name}`));
+                    this.filterAndSortList();
+                },
+                changeTab(tab) {
+                    this.activeName = tab;
+                    this.resetPagination();
+                },
+
+                async toResultPage(item) {
+                    var user = JSON.parse(G.Storage.get('user') || '{}');
+                    var studentId = user.stu ? user.stu.student_id : null;
+                    console.log(item);
+                    const existingCourseRecord = await G.get('/api/model/sp_practice_record', {
+                        sp_practice_id: item.id,
+                        sp_students_id: studentId
+                    });
+                    if (Array.isArray(existingCourseRecord) && existingCourseRecord.length > 0) {
+                        const firstRecord = existingCourseRecord[0];
+                        console.log('firstRecord.id',firstRecord.id);
+                        
+                        if (firstRecord.id) {
+                            G.$go('/pages/index3/index?id=' + firstRecord.id);
+                        } else {
+                            console.error('返回的记录中没有 id 属性');
+                        }
+                    } else {
+                        console.error('未找到符合条件的课程记录');
+                    }
+                },
+
+                toQuestionPage(item) {
+                    console.log('item:',item);
+                    G.$go('/pages/practice/entry/index?sp_practice=' + item.id)
+                },
+
+                showworkerListFunc() {
+                    this.filterAndSortList();
+                },
+
+                goToPage(page) {
+                    if (page < 1 || page > this.totalPages) return;
+                    this.params.pageNum = page;
+                    // 同步更新跳转输入框的值
+                    this.jumpPage = page;
+                    this.showworkerListFunc();
+                    this.$nextTick(() => {
+                        const containerElement = this.$el.querySelector('.assignments-container');
+                        if (containerElement) {
+                            containerElement.scrollTop = 0;
+                        }
+                    });
+                },
+
+                jumpToPage() {
+                    let page = this.jumpPage;
+                    if (page < 1) page = 1;
+                    if (page > this.totalPages) page = this.totalPages;
+
+                    // 更新页码
+                    this.params.pageNum = page;
+                    // 确保跳转输入框和当前页码同步
+                    this.jumpPage = page;
+                    this.showworkerListFunc();
+                    this.$nextTick(() => {
+                        const containerElement = this.$el.querySelector('.assignments-container');
+                        if (containerElement) {
+                            containerElement.scrollTop = 0;
+                        }
+                    });
+                },
+
+                resetPagination() {
+                    this.params.pageNum = 1;
+                    this.jumpPage = 1;
+                    this.showworkerListFunc();
+                },
+
+                sendSearch() {
+                    this.resetPagination();
+                },
+
+                backPrePage() {
+                    G.$back()
+                },
+
+                // 根据作业类型过滤课程列表
+                filterByPracticeType() {
+                    if (!this.practiceType) {
+                        console.log('没有指定作业类型，显示所有作业');
+                        return;
+                    }
+
+                    const typeMap = {
+                        '0': '课后练习',
+                        '1': '单元测试',
+                        '2': '期中测试',
+                        '3': '期末测试',
+                        '4': '错题再练',
+                        '6': '自主练习'
+                    };
+
+                    console.log(`过滤前作业总数: ${this.workerList.length}`);
+                    console.log(`要过滤的作业类型: ${this.practiceType} (${typeMap[this.practiceType] || '未知类型'})`);
+
+                    // 将type转为字符串进行比较
+                    this.workerList = this.workerList.filter(item => {
+                        const isMatch = String(item.type) === String(this.practiceType);
+                        if (!isMatch) {
+                            console.log(`过滤掉作业: ${item.id} (${item.name}), 类型: ${item.type}`);
+                        }
+                        return isMatch;
+                    });
+
+                    console.log(`过滤后剩余 ${this.workerList.length} 个作业`);
+                    console.log('保留的作业:', this.workerList.map(item => `${item.id}:${item.name}`));
+
+                    // 更新显示的作业列表
+                    this.filterAndSortList();
+                },
+
+                getworkList() {
+                    return new Promise((resolve, reject) => {
+                        let stu_id = JSON.parse(sessionStorage.getItem('user')).stu.student_id
+                        console.log('stu_id', stu_id);
+                        let course = JSON.parse(sessionStorage.getItem('course'))
+                        console.log('course', course);
+                        G.get('/v1/dataset', { id: '1898956967834161152', student_id: stu_id, sp_course_id: course.sp_course_id }
+                        ).then(res => {
+                            if (!res.errorMsg) {
+                                console.log('res1898956967834161152', res);
+                                this.workerList = res
+
+                                // 过滤掉type=6的数据，除非明确请求这种类型
+                                if (this.practiceType !== '6' && this.practiceType !== '4') {
+                                    this.workerList = res.filter(item => item.type !== 6 && item.type !== '6' && item.type !== 4 && item.type !== '4');
+                                }
+
+
+
+                                console.log('过滤后的workerList', this.workerList);
+
+                                G.get('/v1/dataset', { id: '1898957387382001664', student_id: stu_id }
+                                ).then(res1 => {
+                                    if (!res1.errorMsg) {
+                                        console.log('res1898957387382001664', res1);
+                                        this.workerList = this.workerList.map(work => {
+                                            const matched = res1.find(item =>
+                                                item.sp_students_id === work.sp_student_id &&
+                                                item.sp_practice_id === work.id
+                                            );
+                                            return {
+                                                ...work,
+                                                record_id: matched ? matched.id : null
+                                            };
+                                        });
+
+                                        console.log('完整的作业列表:', this.workerList);
+
+                                        // 应用过滤条件（优先级：ID列表 > 类型）
+                                        if (this.practiceIds && this.practiceIds.length) {
+                                            // 如果指定了ID列表，先按ID过滤
+                                            this.filterByPracticeIds();
+                                        } else if (this.practiceType) {
+                                            // 如果指定了类型，按类型过滤
+                                            this.filterByPracticeType();
+                                        } else {
+                                            // 无过滤条件，显示所有作业
+                                            this.showworkerListFunc();
+                                        }
+
+                                        resolve(this.workerList);
+                                    } else {
+                                        reject(res1.errorMsg);
+                                    }
+                                }).catch(err => reject(err));
+                            } else {
+                                reject(res.errorMsg);
+                            }
+                        }).catch(err => reject(err));
+                    });
+                },
+
+                getPracticeTypeName(type) {
+                    const typeMap = {
+                        '0': '课后练习',
+                        '1': '单元测试',
+                        '2': '期中测试',
+                        '3': '期末测试',
+                        '4': '错题再练',
+                        '6': '自主练习'
+                    };
+                    return typeMap[type] || `类型${type}`;
+                },
+
+                clearTypeFilter() {
+                    // 清除作业类型过滤
+                    this.practiceType = null;
+                    // 刷新作业列表
+                    this.getworkList();
+                },
+            },
+            mounted: function (query) {
+                // 添加全局点击事件监听器
+                document.addEventListener('click', this.closeDropdown);
+
+                // 从路由参数中获取各种过滤参数
+                console.log('接收到的参数:', query);
+
+                // 处理作业ID列表参数
+                const practiceIdsStr = query.practice_ids || query.sp_practice_ids; // 兼容不同参数名
+                if (practiceIdsStr) {
+                    // 将参数转换为数组
+                    this.practiceIds = practiceIdsStr.split(',');
+                    console.log('作业ID列表:', this.practiceIds);
+                }
+
+                // 处理作业类型参数
+                const practiceTypeStr = query.type;
+                if (practiceTypeStr) {
+                    this.practiceType = practiceTypeStr;
+                    console.log('作业类型:', this.practiceType);
+                }
+
+                // 获取作业列表数据
+                this.getworkList();
+            },
+        });
+    })(Y)
+</script>
+<style scoped>
+    .content-container {
+        /* width: calc(100vw - 300px);  控制宽度小一点 */
+        /* max-width: 1300px;        限制最大宽度 */
+        margin-left: 35px;
+        /* 左侧留白 */
+        /* margin-right: 30px;       右侧留白 */
+        padding: 20px 0 20px 0;
+        /* background: #f5f7fa; */
+        height: calc(100vh - 40px);
+        /* 添加高度 */
+        display: flex;
+        /* 使用弹性布局 */
+        flex-direction: column;
+        /* 垂直方向布局 */
+        overflow-y: auto;
+    }
+
+    /* 顶部搜索和排序栏 */
+    .search-sort-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 0 16px 0;
+        /* 移除左侧内边距 */
+        /* border-bottom: 1px solid #ebeef5; */
+        /* box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05); */
+    }
+
+    /* 搜索框和图标样式 */
+    .search-input-container {
+        /* margin-left: 20px; */
+        position: relative;
+        /* 确保相对定位存在 */
+        display: flex;
+        align-items: center;
+        background: #fff;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        padding: 0 16px 0 40px;
+        /* 修改左内边距为图标留出空间 */
+        height: 38px;
+        width: 448px;
+        transition: all 0.3s;
+
+    }
+
+    .search-input-container:hover {
+        border-color: #c0c4cc;
+    }
+
+    .search-input-container:focus-within {
+        border-color: #409eff;
+    }
+
+    .search-input {
+        border: none;
+        outline: none;
+        background: transparent;
+        width: 100%;
+        height: 100%;
+        font-size: 14px;
+        color: #606266;
+        padding: 0;
+        /* 移除输入框的内边距 */
+    }
+
+    .search-input::placeholder {
+        color: #c0c4cc;
+    }
+
+    .search-icon {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 16px;
+        height: 16px;
+        cursor: pointer;
+        color: #909399;
+        transition: color 0.3s;
+        z-index: 1;
+        /* 确保图标在上层 */
+    }
+
+    .search-icon:hover {
+        color: #374151;
+    }
+
+    .sort-dropdown {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        font-size: 14px;
+        color: #374151;
+        padding: 0 10px;
+        height: 36px;
+        background: #ffffff;
+        border-radius: 4px;
+        transition: background-color 0.3s;
+        position: relative;
+        min-width: 120px;
+        justify-content: space-between;
+    }
+
+    .sort-dropdown:hover {
+        background-color: #e5e7eb;
+        border-color: #c0c4cc;
+    }
+
+    .dropdown-arrow {
+        display: inline-block;
+        margin-left: 8px;
+        border-left: 5px solid transparent;
+        border-right: 5px solid transparent;
+        border-top: 5px solid #606266;
+        transition: transform 0.3s;
+    }
+
+    .sort-dropdown[aria-expanded="true"] .dropdown-arrow {
+        transform: rotate(180deg);
+    }
+
+    .sort-options {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        background: white;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+        z-index: 100;
+        overflow: hidden;
+    }
+
+    .sort-option {
+        padding: 10px 16px;
+        font-size: 14px;
+        color: #606266;
+        cursor: pointer;
+        transition: all 0.3s;
+        line-height: 1.4;
+    }
+
+    .sort-option:hover {
+        background-color: #f5f7fa;
+        color: #409eff;
+    }
+
+    /* 标签栏 */
+    .tabs-container {
+        width: 100%;
+        padding: 0;
+        border-bottom: 1px solid #E5E7EB;
+        background: rgba(0, 0, 0, 0);
+    }
+
+    .tabs {
+        display: flex;
+        width: 100%;
+        overflow-x: auto;
+        white-space: nowrap;
+        justify-content: flex-start;
+        /* 添加左对齐 */
+        padding-left: 0;
+        /* 移除左内边距 */
+        margin-left: 0;
+        /* 移除左外边距 */
+    }
+
+    .tab {
+        padding: 12px 20px;
+        padding-top: 25px;
+        padding-bottom: 25px;
+        font-size: 14px;
+        color: #606266;
+        cursor: pointer;
+        position: relative;
+        transition: color 0.3s;
+    }
+
+    .tab:first-child {
+        padding-left: 0;
+        /* 第一个标签左内边距设为0 */
+        margin-left: 0;
+        /* 第一个标签左外边距设为0 */
+    }
+
+    .tab:hover {
+        color: #6366F1;
+    }
+
+    .tab.active {
+        color: #6366F1;
+    }
+
+    .tab.active::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background-color: #6366F1;
+    }
+
+    .tab-count {
+        font-size: 12px;
+        color: #909399;
+        margin-left: 4px;
+    }
+
+    /* 作业容器 */
+    .assignments-container {
+        flex: 1;
+        overflow-y: auto;
+        margin-top: 20px;
+        /* padding: 24px; */
+    }
+
+    .assignments-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 19px;
+    }
+
+    /* 作业卡片 - 固定大小 */
+    .assignment-card {
+        position: relative;
+        height: 129px;
+        width: 100%;
+        background: transparent;
+        border-radius: 8px;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        cursor: pointer;
+    }
+
+    .assignment-card:hover {
+        transform: translateY(-5px);
+    }
+
+    .card-content {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: #fff;
+        border-radius: 8px;
+        padding: 16px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        display: flex;
+        flex-direction: column;
+        transition: box-shadow 0.3s ease;
+    }
+
+    .assignment-card:hover .card-content {
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    }
+
+    .assignment-title-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+    }
+
+    .assignment-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 500;
+        color: #000000;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+        margin-right: 8px;
+    }
+
+    .assignment-status {
+        padding: -1px 8px;
+        border-radius: 10px;
+        line-height: 18px;
+        font-size: 13px;
+        text-align: center;
+        white-space: nowrap;
+        min-width: 50px;
+    }
+
+    .status-done {
+        background-color: #dcfce7;
+        color: #16a34a;
+    }
+
+    .status-todo {
+        background-color: #fee2e2;
+        color: #dc2626;
+    }
+
+    .status-expired {
+        background-color: #f3f4f6;
+        color: #4b5563;
+    }
+
+    .assignment-desc {
+        font-size: 12px;
+        color: #606266;
+        margin: 9px 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+    }
+
+    .assignment-bottom-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: auto;
+    }
+
+    .deadline-info {
+        display: flex;
+        align-items: center;
+        max-width: 65%;
+    }
+
+    .time-icon {
+        width: 11px;
+        height: 11px;
+        /* min-width: 10px; */
+        margin-right: 4px;
+    }
+
+    .deadline-text {
+        font-size: 11px;
+        color: #6B7280;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .assignment-button {
+        width: 74px;
+        height: 36px;
+        padding: 4px 12px;
+        border-radius: 8px 8px 8px 8px;
+        font-size: 14px;
+        border: none;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.3s;
+    }
+
+    .complete-button {
+        background-color: #6366F1;
+        color: white;
+    }
+
+    .complete-button:hover {
+        background-color: #2563eb;
+    }
+
+    .view-button {
+        background-color: #f3f4f6;
+        color: #4b5563;
+    }
+
+    .view-button:hover {
+        background-color: #e5e7eb;
+    }
+
+    /* 分页功能 - 优化设计 */
+    .pagination {
+        display: flex;
+        justify-content: center;
+        margin-top: 32px;
+        padding: 16px 0;
+        position: relative;
+        z-index: 10;
+
+    }
+
+    .pagination-buttons {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: #fff;
+        border-radius: 8px;
+        padding: 12px 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .pagination-button {
+        display: flex;
+        align-items: center;
+        padding: 6px 12px;
+        background: #f3f4f6;
+        border: none;
+        border-radius: 4px;
+        color: #4b5563;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.2s;
+    }
+
+    .pagination-button:hover:not(:disabled) {
+        background: #e5e7eb;
+    }
+
+    .pagination-button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .pagination-pages {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .page-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 4px;
+        font-size: 14px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .page-button:not(.active):hover {
+        background-color: #f3f4f6;
+    }
+
+    .page-button.active {
+        background-color: #3b82f6;
+        color: white;
+    }
+
+    .pagination-jump {
+        display: flex;
+        align-items: center;
+        font-size: 14px;
+        color: #606266;
+    }
+
+    .jump-input {
+        width: 40px;
+        height: 24px;
+        margin: 0 4px;
+        text-align: center;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+    }
+
+    .jump-button {
+        margin-left: 8px;
+        padding: 4px 8px;
+        background: #f3f4f6;
+        border: none;
+        border-radius: 4px;
+        color: #4b5563;
+        cursor: pointer;
+        font-size: 12px;
+        transition: all 0.2s;
+    }
+
+    .jump-button:hover {
+        background: #e5e7eb;
+    }
+
+    .arrow {
+        display: inline-block;
+        width: 0;
+        height: 0;
+        border-top: 4px solid transparent;
+        border-bottom: 4px solid transparent;
+    }
+
+    .arrow .left {
+        border-right: 4px solid #4b5563;
+        margin-right: 4px;
+    }
+
+    .arrow.right {
+        border-left: 4px solid #4b5563;
+        margin-left: 4px;
+    }
+
+    /* 响应式布局 */
+    @media (max-width: 1200px) {
+        .assignments-grid {
+            grid-template-columns: repeat(3, 1fr);
+        }
+    }
+
+    @media (max-width: 900px) {
+        .assignments-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+
+    @media (max-width: 600px) {
+        .assignments-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .content-container-box {
+        padding: 20px 20px 0 20px;
+    }
+
+    .type-indicator {
+        display: flex;
+        align-items: center;
+        background: #e6f7ff;
+        color: #1890ff;
+        border: 1px solid #91d5ff;
+        padding: 4px 12px;
+        border-radius: 4px;
+        font-size: 14px;
+        margin-right: 10px;
+    }
+
+    .clear-filter {
+        margin-left: 8px;
+        font-size: 16px;
+        cursor: pointer;
+        padding: 0 4px;
+    }
+
+    .clear-filter:hover {
+        color: #f56c6c;
+    }
+</style>

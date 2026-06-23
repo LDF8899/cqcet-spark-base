@@ -1,0 +1,131 @@
+<template>
+    <master activenum="1">
+        <Chat type="student" :user="user" :chat_id="chat_id" :agent_info="agent_info"></Chat>
+    </master>
+</template>
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {///引入组件
+                "master": "/components/Master/Master",///母版组件
+                "Chat": "/components/Chat/Index"
+            },
+            "navigationBarTitleText": "智慧伴学",
+            "enablePullDownRefresh": true
+        }, {
+            data: {
+                token: '',
+                chat_id: '',
+                agent_info: '',
+                user: '',
+                dify_url: G.Storage.get('dify_url'),
+                param1: '',
+                historyList: [], // 历史对话列表
+                currentChat: [{
+                    sender: 'bot',
+                    content: '你好！我是你的AI学习助手。你可以问我任何问题。',
+                }], // 当前对话内容
+                inputMessage: '', // 输入框内容
+                conversation_id: '', // 会话id
+                courseList: [], // 新增课程列表
+                isTyping: false, // 新增状态，表示是否正在输入
+            },
+            methods: {
+                getCourseList() {
+                    G.get('/api/model/course_students'
+                        , {
+                            sql: {
+                                join: {
+                                    sp_course_id: {
+                                        type: 'LEFT',
+                                        name: 'sp_course',
+                                        key: 'id',
+                                        query: {
+                                            status: 1,
+                                            state: 1
+                                        },
+                                        projection: {
+                                            name: 'csname'
+                                        }
+                                    }
+                                }
+                            },
+                            sp_student_id: JSON.parse(sessionStorage.getItem('user')).stu.student_id
+                        }
+                    ).then(res => {
+                        if (!res.errormsg) {
+                            this.courseList = res;
+                            // console.log('res', res);
+
+                            let course = sessionStorage.getItem('course') ? null : JSON.parse(sessionStorage.getItem('course'))
+                            // console.log('course0', course);
+
+                            if (course === null || !course) {
+                                let course2 = res[0];
+                                // console.log('course2', res[0]);
+
+                                sessionStorage.setItem('course', JSON.stringify(course2))
+                                // console.log("sessionStorage.getItem('course')", sessionStorage.getItem('course'))
+
+                            }
+                            let course1 = JSON.parse(sessionStorage.getItem('course'))
+                            // console.log('course1', course1);
+
+                            this.chat_id = JSON.parse(sessionStorage.getItem('course')).id
+                            
+                            this.user = JSON.parse(sessionStorage.getItem('user')).userId
+
+                            this.agent_info = {
+                                'user': sessionStorage.getItem('user'),
+                                'course': sessionStorage.getItem('course')
+                            }
+                            this.$set(this, 'title', course1.csname)
+                        }
+                    })
+                },
+                safeParse(str) {
+                    console.log('str==', str);
+
+                    if (str === "undefined") return null;
+                    try {
+                        return JSON.parse(str);
+                    } catch {
+                        return str;
+                    }
+                },
+
+            },
+            async mounted() {
+                let course1 = this.safeParse(sessionStorage.getItem('course'))
+                if (course1) {
+                    let course = typeof course1 === 'string' ? JSON.parse(course1) : course1;
+                    this.$set(this, 'title', course.csname);
+                    this.selectedCourse = course;
+                    this.chat_id = JSON.parse(sessionStorage.getItem('course')).id
+                    this.user = JSON.parse(sessionStorage.getItem('user')).userId
+                    this.agent_info = {
+                        'user': sessionStorage.getItem('user'),
+                        'course': sessionStorage.getItem('course')
+                    }
+                } else {
+                    this.getCourseList();
+                }
+
+            }
+        });
+    })(Y)
+</script>
+<style scoped>
+    .courseName {
+        position: fixed;
+        top: 25px;
+        left: 20px;
+        font-size: 30px;
+        font-weight: 700;
+        color: #000;
+    }
+
+    .courseName2 {
+        margin-top: 20px;
+    }
+</style>

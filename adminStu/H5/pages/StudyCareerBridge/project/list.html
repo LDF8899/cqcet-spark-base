@@ -1,0 +1,717 @@
+<template>
+  <div class="scb-project-page">
+    <navbar title="实验项目" showBack="true"></navbar>
+    <div class="scb-project-main">
+      <course-detail :active-tab="activeTab" @tab-change="handleTabChange"></course-detail>
+
+      <project-type-nav
+        :current-type="currentType"
+        @change="handleTypeChange"
+      ></project-type-nav>
+
+      <section class="project-list-section">
+        <header class="project-list-header">
+          <div class="header-left">
+            <span class="section-icon"></span>
+            <div class="section-title">
+              <div class="title-text">实验项目列表</div>
+              <div class="title-subtext">实时查看实验项目开放与提交情况</div>
+            </div>
+          </div>
+          <div class="header-right">
+            <span class="project-count">共 {{ projectTotal }} 个项目</span>
+            <button class="refresh-btn" :disabled="loading" @click="refreshList">
+              <i class="el-icon-refresh"></i>
+              <span>{{ loading ? '刷新中' : '刷新列表' }}</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="project-state project-loading" v-if="loading">
+          <i class="el-icon-loading"></i>
+          <span>项目加载中...</span>
+        </div>
+
+        <div class="project-state project-empty" v-else-if="!projectList.length">
+          <div class="project-empty-icon">📚</div>
+          <p>当前课程暂未发布实验项目</p>
+          <small>请稍后再来查看或尝试刷新页面</small>
+        </div>
+
+        <div class="project-card-list" v-else>
+          <article class="project-card1" v-for="project in projectList" :key="project.id">
+            <div class="project-card-main">
+              <div class="project-card-title">
+                <span>{{ project.name }}</span>
+                <span class="project-unit" v-if="project.unitName">{{ project.unitName }}</span>
+              </div>
+              <p class="project-card-desc">{{ project.remark || '该项目暂无详细说明' }}</p>
+              <ul class="project-card-meta">
+                <li>
+                  <label>开放时间</label>
+                  <span>{{ project.startTimeView || '待定' }}</span>
+                </li>
+                <li>
+                  <label>截止时间</label>
+                  <span>{{ project.endTimeView || '待定' }}</span>
+                </li>
+                <li>
+                  <label>剩余时间</label>
+                  <span class="days-left" :class="project.daysLeftClass">{{ project.daysLeftText }}</span>
+                </li>
+              </ul>
+            </div>
+            <div class="project-card-side">
+              <div class="side-top">
+                <div class="side-left">
+                  <div class="project-score" v-if="project.scoreDisplay">
+                    <span class="score-label">得分</span>
+                    <span class="score-value">{{ project.scoreDisplay }}</span>
+                  </div>
+                </div>
+                <div class="side-right">
+                  <div class="submission-status" :class="project.submissionStatusClass">{{ project.submissionStatusText }}</div>
+                  <span class="status-tag" :class="project.statusClass">{{ project.statusText }}</span>
+                </div>
+              </div>
+
+              <button class="project-action-btn" :class="project.actionClass" :disabled="project.actionDisabled"
+                @click="handleProjectAction(project)">
+                {{ project.actionText }}
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {
+        "navbar": "/components/Navbar/Navbar",
+        "course-detail": "/components/CourseDetail/CourseDetail",
+        "project-type-nav": "/components/ProjectTypeNav/ProjectTypeNav"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "实验项目"
+    }, {
+      data: {
+        activeTab: 4,
+        loading: false,
+        projectList: [],
+        projectTotal: 0,
+        nowTime: Date.now(),
+        currentType: 1,
+        courseId: '',
+        studentId: ''
+      },
+      mounted(query) {
+        _this = this;
+        this.courseId = (query && query.courseId) || this.getCourseId();
+        this.studentId = this.resolveStudentIdFromStorage();
+        this.currentType = this.normalizeType(query && query.type);
+        if (this.currentType !== 1) {
+          this.navigateToType(this.currentType);
+          return;
+        }
+        this.fetchProjectList();
+      },
+      methods: {
+        normalizeType(value) {
+          var num = Number(value);
+          return num === 2 ? 2 : 1;
+        },
+        navigateToType(type) {
+          var base = type === 2
+            ? '/pages/StudyCareerBridge/project/projectList'
+            : '/pages/StudyCareerBridge/project/list';
+          var querys = [];
+          if (type) querys.push('type=' + type);
+          if (this.courseId) querys.push('courseId=' + encodeURIComponent(this.courseId));
+          var queryString = querys.length ? ('?' + querys.join('&')) : '';
+          G.$go(base + queryString);
+        },
+        handleTypeChange(type) {
+          if (type === this.currentType) return;
+          this.navigateToType(type);
+        },
+        handleTabChange(index) {
+          this.activeTab = index;
+        },
+        getCourseId() {
+          try {
+            const course = JSON.parse(sessionStorage.getItem('course') || '{}');
+            return course.sp_course_id || '';
+          } catch (error) {
+            console.warn('解析课程信息失败：', error);
+            return '';
+          }
+        },
+        async fetchProjectList() {
+          const sp_course_id = this.getCourseId();
+          if (!sp_course_id) {
+            console.warn('未获取到课程ID，无法加载实验项目');
+            this.projectList = [];
+            this.projectTotal = 0;
+            return;
+          }
+          this.loading = true;
+          const nowTime = Date.now();
+          this.nowTime = nowTime;
+          try {
+          const params = {
+              unitId: 'all',
+              sp_course_id,
+              sp_students_id: this.studentId,
+              status: 1,
+            startTime: { "$lte": nowTime },
+            type: this.currentType
+            };
+            const response = await G.get('/api/model/project', params);
+            const rows = Array.isArray(response) ? response : (response && response.list) ? response.list : [];
+            const projectIds = rows.map(item => item.id).filter(Boolean);
+            const submissionMap = await this.fetchSubmissionMap(projectIds);
+            const list = rows.map(item => {
+              const submission = submissionMap[String(item.id)] || null;
+              return this.decorateProject(item, nowTime, submission);
+            });
+            this.projectList = list;
+            this.projectTotal = list.length;
+          } catch (error) {
+            console.error('获取实验项目失败：', error);
+            this.projectList = [];
+            this.projectTotal = 0;
+          } finally {
+            this.loading = false;
+            if (typeof G.stopPullDownRefresh === 'function') {
+              G.stopPullDownRefresh();
+            }
+          }
+        },
+        async fetchSubmissionMap(projectIds) {
+          const idList = Array.isArray(projectIds) ? projectIds : [];
+          if (!idList.length) return {};
+          const studentId = this.ensureStudentId();
+          if (!studentId) return {};
+          try {
+            const response = await G.get('/api/model/project_student', {
+              projectId: { "$in": idList },
+              sp_students_id: studentId
+            });
+            const rows = Array.isArray(response) ? response : (response && response.list) ? response.list : [];
+            return rows.reduce((map, record) => {
+              const projectKey = record.projectId || record.project_id || record.projectid;
+              if (!projectKey) return map;
+              map[String(projectKey)] = record;
+              return map;
+            }, {});
+          } catch (error) {
+            console.error('获取项目提交记录失败：', error);
+            return {};
+          }
+        },
+        decorateProject(item, nowTime, submissionRecord) {
+          const project = Object.assign({}, item);
+          const startTime = Number(project.startTime) || 0;
+          const endTime = Number(project.endTime) || 0;
+          const submission = submissionRecord || null;
+          const hasSubmission = !!(submission && (submission.id || submission.projectId));
+          const scoreValue = submission ? submission.score : null;
+          const hasScore = scoreValue !== undefined && scoreValue !== null && scoreValue !== '';
+          let statusText = '未开始';
+          let statusClass = 'status-upcoming';
+          let actionText = '等待开始';
+          let actionClass = 'action-disabled';
+          let actionDisabled = true;
+          let actionTarget = 'evaluate';
+
+          const isFinished = endTime && nowTime > endTime;
+
+          if (startTime && nowTime < startTime) {
+            statusText = '未开始';
+            statusClass = 'status-upcoming';
+            actionText = '等待开始';
+            actionClass = 'action-disabled';
+            actionDisabled = true;
+          } else if (!endTime || nowTime <= endTime) {
+            if (startTime && nowTime >= startTime) {
+              statusText = '进行中';
+              statusClass = 'status-running';
+              actionText = '去完成';
+              actionClass = 'action-primary';
+              actionDisabled = false;
+            }
+          } else if (endTime && nowTime > endTime) {
+            statusText = '已结束';
+            statusClass = 'status-finished';
+            actionText = '查看详情';
+            actionClass = 'action-secondary';
+            actionDisabled = false;
+            actionTarget = 'detail';
+          }
+
+          if (hasSubmission) {
+            actionDisabled = false;
+            if (isFinished) {
+              actionText = '查看详情';
+              actionClass = 'action-secondary';
+              actionTarget = 'detail';
+            } else {
+              actionText = statusText === '进行中' ? '继续完善' : '查看进度';
+              actionClass = statusText === '进行中' ? 'action-primary' : 'action-secondary';
+              actionTarget = 'evaluate';
+            }
+          }
+          const daysInfo = this.getDaysLeftInfo(nowTime, endTime);
+
+          return Object.assign(project, {
+            statusText,
+            statusClass,
+            actionText,
+            actionClass,
+            actionDisabled,
+            actionTarget,
+            hasSubmission,
+            submissionStatusText: hasSubmission ? '已提交' : '未提交',
+            submissionStatusClass: hasSubmission ? 'submission-done' : 'submission-pending',
+            scoreDisplay: hasScore ? (this.formatScoreDisplay(scoreValue) + ' 分') : '',
+            daysLeftText: daysInfo.text,
+            daysLeftClass: daysInfo.className,
+            startTimeView: project.startTimeString || this.formatTime(startTime),
+            endTimeView: project.endTimeString || this.formatTime(endTime)
+          });
+        },
+        getDaysLeftInfo(nowTime, endTime) {
+          const dayMs = 24 * 60 * 60 * 1000;
+          if (!endTime) {
+            return { text: '未设置截止', className: 'days-left-unknown' };
+          }
+          const diff = endTime - nowTime;
+          if (diff <= 0) {
+            return { text: '已截止', className: 'days-left-expired' };
+          }
+          const days = Math.ceil(diff / dayMs);
+          const text = `还剩 ${days} 天截止`;
+          const className = days <= 3 ? 'days-left-warning' : 'days-left-safe';
+          return { text, className };
+        },
+        formatScoreDisplay(value) {
+          const num = Number(value);
+          if (isNaN(num)) return String(value);
+          return Number.isInteger(num) ? String(num) : String(Math.round(num * 100) / 100);
+        },
+        formatTime(value) {
+          if (!value) return '';
+          const date = new Date(Number(value));
+          if (isNaN(date.getTime())) return '';
+          const pad = (n) => n < 10 ? '0' + n : n;
+          return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        },
+        ensureStudentId() {
+          if (this.studentId) return this.studentId;
+          this.studentId = this.resolveStudentIdFromStorage();
+          return this.studentId;
+        },
+        resolveStudentIdFromStorage() {
+          let studentId = '';
+          try {
+            const userInfoStr = sessionStorage.getItem('userInfo');
+            if (!studentId && userInfoStr) {
+              const userInfo = JSON.parse(userInfoStr);
+              studentId = userInfo && userInfo.stu && userInfo.stu.student_id ? userInfo.stu.student_id : '';
+            }
+            if (!studentId) {
+              const storedUser = G.Storage.get('user');
+              if (storedUser) {
+                const user = typeof storedUser === 'string' ? JSON.parse(storedUser) : storedUser;
+                studentId = user && user.stu && user.stu.student_id ? user.stu.student_id : '';
+              }
+            }
+            if (!studentId) {
+              const userStr = sessionStorage.getItem('user');
+              if (userStr) {
+                const user = typeof userStr === 'string' ? JSON.parse(userStr) : userStr;
+                studentId = user && user.stu && user.stu.student_id ? user.stu.student_id : '';
+              }
+            }
+            if (!studentId) {
+              const courseStr = sessionStorage.getItem('course');
+              if (courseStr) {
+                const course = JSON.parse(courseStr);
+                studentId = course && course.sp_student_id ? course.sp_student_id : '';
+              }
+            }
+          } catch (error) {
+            console.error('获取学生信息失败：', error);
+          }
+          return studentId || '';
+        },
+        handleProjectAction(project) {
+          if (project.actionDisabled) {
+            if (project.statusText === '未开始') {
+              G.alert && G.alert('提交时间未到，请提交时间开始后再进行提交');
+            } else if (project.statusText === '已结束') {
+              G.alert && G.alert('提交时间已过，无法提交');
+            }
+            return;
+          }
+          const studentId = this.ensureStudentId();
+          if (!studentId) {
+            G.alert && G.alert('未获取到学生信息，请重新登录后再试');
+            return;
+          }
+          const targetPath = project.actionTarget === 'detail'
+            ? '/pages/StudyCareerBridge/project/detail'
+            : '/pages/StudyCareerBridge/project/evaluate';
+          G.$go(`${targetPath}?projectId=${project.id}&sp_students_id=${studentId}`);
+        },
+        refreshList() {
+          if (this.loading) return;
+          this.fetchProjectList();
+        }
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  .scb-project-page {
+    min-height: 100vh;
+    background: rgb(248, 249, 250);
+  }
+
+  .scb-project-main {
+    display: flex;
+    flex-direction: column;
+    /* gap: 20px; */
+    padding: 44px 0 20px 0;
+    background-color: #F8F9FA !important;
+    justify-content: center !important;
+    width: 100%;
+    max-width: 1152px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+
+  .project-list-section {
+    /* margin-top: 16px; */
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 12px 30px rgba(27, 73, 170, 0.08);
+  }
+
+  .project-list-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .section-icon {
+    width: 8px;
+    height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #9481FF 0%, #3374F5 100%);
+  }
+
+  .section-title .title-text {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1b2344;
+  }
+
+  .section-title .title-subtext {
+    margin-top: 4px;
+    font-size: 13px;
+    color: #8a93a6;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .project-count {
+    font-size: 14px;
+    color: #5f6680;
+  }
+
+  .refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: none;
+    background: #edf2ff;
+    color: #365cf5;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .refresh-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .project-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 180px;
+    color: #8a93a6;
+    gap: 8px;
+  }
+
+  .project-empty-icon {
+    font-size: 48px;
+  }
+
+  .project-empty p {
+    font-size: 15px;
+    color: #5f6680;
+    margin: 0;
+  }
+
+  .project-empty small {
+    color: #a0a7bd;
+  }
+
+  .project-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .project-card1 {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 20px 24px;
+    border-radius: 14px;
+    border: 1px solid #eef1fb;
+    background: #fdfdff;
+  }
+
+  .project-card-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 100%;
+  }
+
+  .project-card-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 17px;
+    font-weight: 600;
+    color: #1b2344;
+  }
+
+  .project-unit {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f0f5ff;
+    color: #4a64f6;
+  }
+
+  .project-card-desc {
+    /* margin: 10px 0 12px 0; */
+    font-size: 14px;
+    color: #5f6680;
+    line-height: 1.6;
+  }
+
+  .project-card-meta {
+    display: flex;
+    gap: 24px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    font-size: 13px;
+    color: #5f6680;
+  }
+
+  .project-card-meta .days-left {
+    font-weight: 600;
+  }
+
+  .days-left-safe {
+    color: #28a745;
+  }
+
+  .days-left-warning {
+    color: #f0ad4e;
+  }
+
+  .days-left-expired {
+    color: #dc3545;
+  }
+
+  .days-left-unknown {
+    color: #8a93a6;
+  }
+
+  .project-card-meta label {
+    display: inline-block;
+    color: #a0a7bd;
+    margin-right: 6px;
+  }
+
+  .project-card-side {
+    width: 180px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .side-top {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .side-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .side-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .submission-status {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;
+  }
+
+  .submission-done {
+    background: #e8f7f0;
+    color: #1f9d55;
+  }
+
+  .submission-pending {
+    background: #fff5e6;
+    color: #ff8c00;
+  }
+
+  .project-score {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  .score-label {
+    font-size: 12px;
+    color: #8a93a6;
+  }
+
+  .score-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: #1b2344;
+  }
+
+  .status-tag {
+    padding: 4px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .status-upcoming {
+    background: #fff4e5;
+    color: #ff9d2b;
+  }
+
+  .status-running {
+    background: #e9f5ff;
+    color: #1585ff;
+  }
+
+  .status-finished {
+    background: #f0f3f8;
+    color: #98a0b8;
+  }
+
+  .project-action-btn {
+    width: 100%;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 0;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .action-primary {
+    background: linear-gradient(135deg, #4a64f6 0%, #3374f5 100%);
+    color: #fff;
+    box-shadow: 0 10px 18px rgba(78, 104, 246, 0.25);
+  }
+
+  .action-secondary {
+    background: #ffffff;
+    color: #4a64f6;
+    border: 1px solid rgba(74, 100, 246, 0.3);
+    box-shadow: none;
+  }
+
+  .action-disabled {
+    background: #eff1f7;
+    color: #96a0ba;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  @media (max-width: 960px) {
+    .project-card1 {
+      flex-direction: column;
+    }
+
+    .project-card-side {
+      width: 100%;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .side-top {
+      width: auto;
+      flex: 1;
+    }
+
+    .project-action-btn {
+      width: auto;
+      padding: 10px 24px;
+    }
+  }
+</style>

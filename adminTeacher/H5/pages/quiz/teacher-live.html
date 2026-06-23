@@ -1,0 +1,1194 @@
+<template>
+    <master :title="title">
+        <div class="quiz-live-container">
+            <div class="content-header">
+                <h1>🔥 课堂抢答直播</h1>
+                <!--                <p>实时监控抢答情况，刷新页面后自动恢复</p>-->
+                <p style="color: #f56c6c; font-weight: 600;">(每一次发布抢答后或者结束抢答后请点击刷新)</p>
+            </div>
+
+            <div id="loadingState" class="loading-state">
+                <div class="icon">⏳</div>
+                <h3>加载中...</h3>
+                <p>正在获取抢答信息</p>
+                <p style="color: #f56c6c; font-weight: 600;">(如果没有发布抢答，请先发布抢答)</p>
+            </div>
+
+            <div id="quizSelector" class="quiz-selector-card" style="display: none;">
+                <h3>📋 选择要开始的抢答</h3>
+                <div id="quizList" class="quiz-list"></div>
+                <div class="action-bar">
+                    <button class="btn btn-primary" @click="loadQuizList()">🔄 刷新列表</button>
+                </div>
+            </div>
+
+
+
+
+            <div id="quizContent" style="display: none;">
+                <div class="quiz-info-card">
+                    <h2 id="currentQuizTitle">问题标题</h2>
+                    <p id="currentQuizContent">问题内容...</p>
+                    <p class="quiz-meta">
+                        满分：<strong id="quizScore">10</strong>分 |
+                        限时：<strong id="quizCountdown">30</strong>秒
+                    </p>
+                </div>
+
+                <div class="countdown-display">
+                    <div id="bigCountdown" class="countdown-number">30</div>
+                    <div class="countdown-label">秒后截止</div>
+                </div>
+
+                <div class="action-buttons">
+                    <button class="btn btn-success" id="startBtn" @click="startQuiz()" :disabled="isActive">▶️ 开始抢答</button>
+                    <button class="btn btn-danger" id="endBtn" @click="endQuiz()" :disabled="!isActive">⏹️ 结束抢答</button>
+                    <button v-if="isActive"
+                            class="btn btn-warning"
+                            :id="isCountdownPaused ? 'resumeBtn' : 'pauseBtn'"
+                            @click="isCountdownPaused ? resumeCountdown() : pauseCountdown()">
+                        {{ isCountdownPaused ? '▶️ 继续计时' : '⏸️ 暂停计时' }}
+                    </button>
+                </div>
+
+                <div class="stats-card">
+                    <h3>📊 实时统计</h3>
+                    <div class="stats-grid">
+                        <div class="stat-item">
+                            <div class="stat-number total" id="totalCount">0</div>
+                            <div class="stat-label">总抢答人数</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number correct" id="correctCount">0</div>
+                            <div class="stat-label">正确人数</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number wrong" id="wrongCount">0</div>
+                            <div class="stat-label">错误人数</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="student-list-card">
+                    <h3>📋 抢答情况（<span id="answerCount">0</span>人抢答）</h3>
+                    <div id="studentList" class="student-list"></div>
+                </div>
+
+                <div id="resultPanel" class="result-panel" :style="{display: showResultPanel ? 'block' : 'none'}">
+                    <h3>🎉 抢答结果统计</h3>
+                    <div class="result-stats">
+                        <div class="result-stat">
+                            <div class="result-stat-number" id="resultTotal">0</div>
+                            <div class="result-stat-label">总抢答人数</div>
+                        </div>
+                        <div class="result-stat">
+                            <div class="result-stat-number" id="resultCorrect">0</div>
+                            <div class="result-stat-label">正确人数</div>
+                        </div>
+                        <div class="result-stat">
+                            <div class="result-stat-number" id="resultWrong">0</div>
+                            <div class="result-stat-label">错误人数</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </master>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "抢答直播"
+        }, {
+            data: {
+                title: '抢答直播',
+                countdown: 30,
+                timer: null,
+                isActive: false,
+                isCountdownPaused: false,
+                pausedRemainingTime: 0,
+                currentQuizId: null,
+                currentQuizData: null,
+                pollingTimer: null,
+                quizListData: [],
+                countdownTimer: null,
+                showResultPanel: false,
+                API_BASE: window.location.origin || 'http://localhost:3001'
+            },
+            mounted() {
+                const vm = this;
+                vm.$nextTick(() => {
+                    console.log('✅ DOM已加载，开始初始化');
+                    try {
+                        vm.showLoading();
+                        // 不要调用 /api/quiz/active，直接从列表加载
+                        const savedId = sessionStorage.getItem('currentQuizId');
+                        if (savedId) {
+                            G.get('/api/quiz/list').then(res => {
+                                if (res.success && res.data) {
+                                    const quiz = res.data.find(q => q.id === savedId && q.status !== 'ended');
+                                    if (quiz) vm.loadQuiz(quiz);
+                                    else vm.loadQuizList();
+                                } else {
+                                    vm.loadQuizList();
+                                }
+                            }).catch(() => vm.loadQuizList());
+                        } else {
+                            vm.loadQuizList();
+                        }
+                    } catch (e) {
+                        vm.loadQuizList();
+                    }
+                });
+                window.addEventListener('beforeunload', () => {
+                    if (vm.timer) clearInterval(vm.timer);
+                    if (vm.pollingTimer) clearTimeout(vm.pollingTimer);
+                });
+            },
+            beforeDestroy() {
+                if (this.timer) clearInterval(this.timer);
+                if (this.pollingTimer) clearTimeout(this.pollingTimer);
+            },
+            methods: {
+                clearTimers() {
+                    if (this.timer) clearInterval(this.timer);
+                    if (this.pollingTimer) clearTimeout(this.pollingTimer);
+                },
+                showLoading() {
+                    const loadingState = document.getElementById('loadingState');
+                    const quizSelector = document.getElementById('quizSelector');
+                    const quizContent = document.getElementById('quizContent');
+                    if (loadingState) loadingState.style.display = 'block';
+                    if (quizSelector) quizSelector.style.display = 'none';
+                    if (quizContent) quizContent.style.display = 'none';
+                },
+                showStatusTip(msg, type) {
+                    console.log(`${type}: ${msg}`);
+                    // 可选：添加一个简单的提示
+                    if (type === 'error') {
+                        alert(msg);
+                    }
+                },
+                showQuizSelector(quizzes) {
+                    this.quizListData = quizzes || [];
+                    const loadingState = document.getElementById('loadingState');
+                    const quizSelector = document.getElementById('quizSelector');
+                    const quizContent = document.getElementById('quizContent');
+                    if (loadingState) loadingState.style.display = 'none';
+                    if (quizSelector) quizSelector.style.display = 'block';
+                    if (quizContent) quizContent.style.display = 'none';
+
+                    const container = document.getElementById('quizList');
+                    if (!container) return;
+                    container.innerHTML = '';
+                    const availableQuizzes = this.quizListData.filter(q => q.status !== 'ended');
+                    if (availableQuizzes.length === 0) {
+                        container.innerHTML = '<div style="text-align: center; padding: 40px; color: #909399;">暂无可用抢答，请前往发布新抢答</div>';
+                    } else {
+                        availableQuizzes.forEach(quiz => {
+                            const div = document.createElement('div');
+                            div.className = 'quiz-option';
+                            div.onclick = () => this.selectQuiz(quiz.id);
+                            const statusText = quiz.status === 'active' ? '进行中' : '待开始';
+                            const statusClass = quiz.status === 'active' ? 'status-active' : 'status-pending';
+                            div.innerHTML = `<div class="quiz-option-info"><div class="quiz-option-title">${this.escapeHtml(quiz.title)}</div><div class="quiz-option-meta">限时 ${quiz.countdown}秒 | 满分 ${quiz.score}分</div></div><span class="quiz-option-status ${statusClass}">${statusText}</span>`;
+                            container.appendChild(div);
+                        });
+                    }
+                },
+                async startQuiz() {
+                    if (this.isActive) return;
+
+                    try {
+                        const res = await G.post('/api/quiz/start', { quizId: this.currentQuizId });
+                        if (res.success) {
+                            this.isActive = true;
+                            const startBtn = document.getElementById('startBtn');
+                            const endBtn = document.getElementById('endBtn');
+                            if (startBtn) startBtn.disabled = true;
+                            if (endBtn) endBtn.disabled = false;
+                            this.startCountdownFromServer(res.data);
+                            this.pollStudentAnswers();
+                            console.log('✅ 抢答已开始');
+                        } else {
+                            console.error('开始失败:', res.message);
+                            alert('开始失败：' + (res.message || '未知错误'));
+                        }
+                    } catch (error) {
+                        console.error('开始抢答失败:', error);
+                        alert('开始失败，请重试');
+                    }
+                },
+                async showQuizSelectorFromList() {
+                    this.showLoading();
+                    await this.loadQuizList();
+                },
+                async selectQuiz(quizId) {
+                    this.showLoading();
+                    try {
+                        const result = await G.get('/api/quiz/list');
+                        if (result.success && result.data) {
+                            const quiz = result.data.find(q => q.id === quizId && q.status !== 'ended');
+                            if (quiz) this.loadQuiz(quiz);
+                            else {
+                                alert('该抢答已结束，请选择其他抢答');
+                                this.showQuizSelector(result.data);
+                            }
+                        }
+                    } catch (error) {
+                        this.showQuizSelector(this.quizListData);
+                    }
+                },
+                async loadQuizList() {
+                    this.showLoading();
+                    try {
+                        const result = await G.get('/api/quiz/list');
+                        if (result.success && result.data && result.data.length > 0) {
+                            this.showQuizSelector(result.data);
+                        } else {
+                            this.showQuizSelector([]);
+                        }
+                    } catch (error) {
+                        this.showQuizSelector([]);
+                    }
+                },
+                loadQuiz(quiz) {
+                    this.currentQuizId = quiz.id;
+                    this.currentQuizData = quiz;
+                    sessionStorage.setItem('currentQuizId', quiz.id);
+                    const titleEl = document.getElementById('currentQuizTitle');
+                    const contentEl = document.getElementById('currentQuizContent');
+                    if (titleEl) titleEl.textContent = quiz.title || '抢答问题';
+                    if (contentEl) contentEl.textContent = quiz.content || '问题内容...';
+                    const quizScoreEl = document.getElementById('quizScore');
+                    const quizCountdownEl = document.getElementById('quizCountdown');
+                    if (quizScoreEl) quizScoreEl.textContent = quiz.score || 10;
+                    if (quizCountdownEl) quizCountdownEl.textContent = quiz.countdown || 30;
+                    this.countdown = quiz.countdown || 30;
+                    const bigCountdownEl = document.getElementById('bigCountdown');
+                    if (bigCountdownEl) {
+                        bigCountdownEl.textContent = this.countdown;
+                        bigCountdownEl.classList.remove('urgent');
+                    }
+
+                    if (quiz.status === 'active') {
+                        this.isActive = true;
+                        const startBtn = document.getElementById('startBtn');
+                        const endBtn = document.getElementById('endBtn');
+                        if (startBtn) startBtn.disabled = true;
+                        if (endBtn) endBtn.disabled = false;
+                        // 直接使用传入的 quiz 数据，不要再去请求 /api/quiz/active
+                        this.startCountdownFromServer(quiz);
+                        this.pollStudentAnswers();
+                    } else {
+                        this.isActive = false;
+                        const startBtn = document.getElementById('startBtn');
+                        const endBtn = document.getElementById('endBtn');
+                        if (startBtn) startBtn.disabled = false;
+                        if (endBtn) endBtn.disabled = true;
+                        if (this.timer) clearInterval(this.timer);
+                    }
+
+                    const loadingState = document.getElementById('loadingState');
+                    const quizSelector = document.getElementById('quizSelector');
+                    const quizContent = document.getElementById('quizContent');
+                    if (loadingState) loadingState.style.display = 'none';
+                    if (quizSelector) quizSelector.style.display = 'none';
+                    if (quizContent) quizContent.style.display = 'block';
+                    this.loadStudentAnswers();
+                },
+                async loadActiveQuiz() {
+                    try {
+                        const result = await G.post('/api/quiz/active', {});
+                        if (result.success && result.data) {
+                            this.loadQuiz(result.data);
+                            return true;
+                        }
+                    } catch (error) {
+                    }
+                    return false;
+                },
+                async restoreFromSession() {
+                    const savedQuizId = sessionStorage.getItem('currentQuizId');
+                    if (savedQuizId) {
+                        try {
+                            const result = await G.get('/api/quiz/list');
+                            if (result.success && result.data) {
+                                const quiz = result.data.find(q => q.id === savedQuizId && q.status !== 'ended');
+                                if (quiz) {
+                                    this.loadQuiz(quiz);
+                                    return true;
+                                } else {
+                                    sessionStorage.clear();
+                                    return false;
+                                }
+                            }
+                        } catch (error) {
+                        }
+                    }
+                    return false;
+                },
+                // ... existing code ...
+
+                startCountdownFromServer(quiz) {
+                    if (this.timer) clearInterval(this.timer);
+
+                    const total = parseInt(quiz.countdown) || 30;
+                    let remaining = total;
+
+                    // 优先使用服务器返回的剩余时间
+                    if (quiz.remaining_time !== undefined && quiz.remaining_time !== null && quiz.remaining_time >= 0) {
+                        remaining = Number(quiz.remaining_time);
+                        console.log('📡 使用服务器剩余时间:', remaining);
+                    } else if (quiz.started_at && quiz.started_at !== '0000-00-00 00:00:00') {
+                        try {
+                            const match = quiz.started_at.match(/(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+                            if (match) {
+                                const [, year, month, day, hour, minute, second] = match;
+                                const start = new Date(year, month - 1, day, hour, minute, second).getTime();
+                                const now = Date.now();
+                                const elapsed = Math.floor((now - start) / 1000);
+                                remaining = Math.max(0, total - elapsed);
+                                console.log('📡 本地计算剩余时间:', remaining);
+                            }
+                        } catch (e) {
+                            console.error('计算剩余时间失败:', e);
+                        }
+                    }
+
+                    this.countdown = remaining;
+                    this.isCountdownPaused = quiz.is_paused === 1;
+                    this.pausedRemainingTime = remaining;
+
+                    const el = document.getElementById('bigCountdown');
+                    if (el) {
+                        el.textContent = remaining;
+                        if (remaining <= 10 && remaining > 0) {
+                            el.classList.add('urgent');
+                        } else {
+                            el.classList.remove('urgent');
+                        }
+                    }
+
+                    if (remaining <= 0) {
+                        this.endQuiz();
+                        return;
+                    }
+
+                    // 如果已暂停，不启动倒计时
+                    if (this.isCountdownPaused) return;
+
+                    // 启动倒计时
+                    this.startCountdownTimer();
+                },
+                startCountdownTimer() {
+                    if (this.timer) clearInterval(this.timer);
+
+                    this.timer = setInterval(() => {
+                        if (this.isCountdownPaused) return;
+
+                        if (this.countdown > 0) {
+                            this.countdown--;
+                            const el = document.getElementById('bigCountdown');
+                            if (el) {
+                                el.textContent = Math.max(0, this.countdown);
+                                if (this.countdown <= 10 && this.countdown > 0) {
+                                    el.classList.add('urgent');
+                                } else {
+                                    el.classList.remove('urgent');
+                                }
+                            }
+
+                            if (this.countdown <= 0) {
+                                clearInterval(this.timer);
+                                this.timer = null;
+                                this.endQuiz();
+                            }
+                        } else {
+                            clearInterval(this.timer);
+                            this.timer = null;
+                            this.endQuiz();
+                        }
+                    }, 1000);
+                },
+
+// ... existing code ...
+
+                async pauseCountdown() {
+                    if (!this.isActive) return;
+                    if (this.isCountdownPaused) return;
+
+                    try {
+                        const result = await G.post('/api/quiz/pause-countdown', {
+                            quizId: this.currentQuizId
+                        });
+
+                        if (result.success && result.data) {
+                            // 使用服务器返回的剩余时间
+                            this.countdown = result.data.remaining_time;
+                            this.pausedRemainingTime = result.data.remaining_time;
+                            this.isCountdownPaused = true;
+
+                            // 停止本地倒计时
+                            if (this.timer) {
+                                clearInterval(this.timer);
+                                this.timer = null;
+                            }
+
+                            console.log('⏸️ 倒计时已暂停，剩余时间:', this.countdown);
+                        }
+                    } catch (error) {
+                        console.error('暂停倒计时失败:', error);
+                        this.showStatusTip('暂停失败，请重试', 'error');
+                    }
+                },
+
+                async resumeCountdown() {
+                    if (!this.isActive) return;
+                    if (!this.isCountdownPaused) return;
+
+                    try {
+                        const result = await G.post('/api/quiz/resume-countdown', {
+                            quizId: this.currentQuizId
+                        });
+
+                        if (result.success && result.data) {
+                            // 使用服务器返回的剩余时间
+                            this.countdown = result.data.remaining_time;
+                            this.pausedRemainingTime = result.data.remaining_time;
+                            this.isCountdownPaused = false;
+
+                            // 停止现有定时器
+                            if (this.timer) {
+                                clearInterval(this.timer);
+                                this.timer = null;
+                            }
+
+                            // 如果还有剩余时间，重新开始倒计时
+                            if (this.countdown > 0) {
+                                this.startCountdownTimer();
+                            } else {
+                                this.endQuiz();
+                            }
+
+                            console.log('▶️ 倒计时已继续，剩余时间:', this.countdown);
+                        }
+                    } catch (error) {
+                        console.error('继续倒计时失败:', error);
+                        this.showStatusTip('继续失败，请重试', 'error');
+                    }
+                },
+
+
+                async loadStudentAnswers() {
+                    if (!this.currentQuizId) return;
+                    const res = await G.get(`/api/quiz/${this.currentQuizId}/answers`);
+                    if (res.success) {
+                        this.updateStudentList(res.data);
+                        this.updateStats(res.data);
+                    }
+                },
+                async pollStudentAnswers() {
+                    if (!this.isActive || !this.currentQuizId) return;
+                    const res = await G.get(`/api/quiz/${this.currentQuizId}/answers`);
+                    if (res.success) {
+                        this.updateStudentList(res.data);
+                        this.updateStats(res.data);
+                        this.autoGradeAnswers(res.data);
+                    }
+                    this.pollingTimer = setTimeout(() => this.pollStudentAnswers(), 2000);
+                },
+                autoGradeAnswers(answers) {
+                    if (!this.currentQuizData) return;
+                    const type = this.currentQuizData.answer_type;
+                    if (type === 'oral') return;
+
+                    const correct = (this.currentQuizData.correct_answer || '')
+                        .split(',').map(i => i.trim()).filter(Boolean);
+
+                    answers.forEach(async ans => {
+                        if (ans.is_correct !== 0) return;
+                        const match = correct.includes(ans.answer?.trim());
+                        const score = match ? (this.currentQuizData.score || 10) : 0;
+                        await G.post('/api/quiz/grade-answer', {
+                            answerId: ans.id,
+                            isCorrect: match ? 1 : 2,
+                            score
+                        });
+                    });
+                },
+                updateStudentList(answers) {
+                    const list = document.getElementById('studentList');
+                    document.getElementById('answerCount').textContent = answers.length;
+                    if (!list) return;
+                    if (answers.length === 0) {
+                        list.innerHTML = '<div style="text-align:center;padding:20px;color:#999;">暂无学生抢答</div>';
+                        return;
+                    }
+                    list.innerHTML = '';
+                    answers.forEach((item, i) => {
+                        const div = document.createElement('div');
+                        const cls = item.is_correct === 1 ? 'correct' : (item.is_correct === 0 ? 'pending' : 'wrong');
+                        div.className = `student-item ${cls}`;
+                        const status = item.is_correct === 1 ? '✔ 正确' : (item.is_correct === 0 ? '⏳ 待批改' : '✘ 错误');
+                        const oral = this.currentQuizData?.answer_type === 'oral';
+                        const gradeBtn = oral && item.is_correct === 0 ? `
+                    <div class="grade-buttons">
+                        <button class="btn-grade btn-correct" data-id="${item.id}">✔ 正确</button>
+                        <button class="btn-grade btn-wrong" data-id="${item.id}">✘ 错误</button>
+                    </div>` : '';
+                        div.innerHTML = `
+                    <div class="student-info">
+                        <div class="student-name">${i + 1}. ${this.escapeHtml(item.student_name)}</div>
+                        <div class="student-answer">
+                            ${oral ? '<span class="oral-tag">🗣️ 口述题</span>' : ''}
+                            答案：${this.escapeHtml(item.answer)}
+                        </div>
+                        <div class="student-meta">用时 ${item.answer_time}秒</div>
+                    </div>
+                    <div class="action-column">${gradeBtn}<span class="student-status ${cls}">${status}</span></div>`;
+                        list.appendChild(div);
+                    });
+                    document.querySelectorAll('.btn-grade.btn-correct').forEach(b => {
+                        b.onclick = () => this.gradeAnswer(b.dataset.id, 1);
+                    });
+                    document.querySelectorAll('.btn-grade.btn-wrong').forEach(b => {
+                        b.onclick = () => this.gradeAnswer(b.dataset.id, 2);
+                    });
+                },
+                updateStats(answers) {
+                    const t = answers.length;
+                    const c = answers.filter(a => a.is_correct === 1).length;
+                    const w = answers.filter(a => a.is_correct === 2).length;
+                    document.getElementById('totalCount').textContent = t;
+                    document.getElementById('correctCount').textContent = c;
+                    document.getElementById('wrongCount').textContent = w;
+                },
+                async endQuiz() {
+                    clearInterval(this.timer);
+                    clearTimeout(this.pollingTimer);
+                    this.isActive = false;
+                    await G.post('/api/quiz/end', {quizId: this.currentQuizId});
+                    await this.loadStudentAnswers();
+                    document.getElementById('resultPanel').style.display = 'block';
+                    alert('✅ 抢答已结束');
+                    this.loadQuizList();
+                },
+                async gradeAnswer(answerId, isCorrect) {
+                    const score = isCorrect ? (this.currentQuizData.score || 10) : 0;
+                    await G.post('/api/quiz/grade-answer', {answerId, isCorrect, score});
+                    this.loadStudentAnswers();
+                },
+                escapeHtml(s) {
+                    if (!s) return '';
+                    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                }
+            }
+        });
+    })(Y)
+</script>
+
+
+
+
+
+<style>
+    .quiz-live-container {
+        padding: 20px;
+        background: #f5f7fa;
+        min-height: calc(100vh - 60px);
+    }
+
+    .content-header {
+        background: #fff;
+        padding: 20px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    .content-header h1 {
+        font-size: 24px;
+        color: #333;
+        font-weight: 600;
+        margin-bottom: 10px;
+    }
+
+    .content-header p {
+        color: #999;
+        font-size: 14px;
+    }
+
+    .loading-state {
+        background: #fff;
+        border-radius: 8px;
+        padding: 60px;
+        text-align: center;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    .loading-state .icon {
+        font-size: 48px;
+        margin-bottom: 20px;
+    }
+
+    .quiz-selector-card {
+        background: #fff;
+        border-radius: 8px;
+        padding: 30px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    .quiz-selector-card h3 {
+        font-size: 18px;
+        color: #333;
+        margin-bottom: 20px;
+    }
+
+    .quiz-list {
+        margin-bottom: 20px;
+        max-height: 500px;
+        overflow-y: auto;
+    }
+
+    .quiz-option {
+        padding: 15px;
+        margin-bottom: 10px;
+        border: 1px solid #e6e8eb;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.3s;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .quiz-option:hover {
+        border-color: #409eff;
+        background: #ecf5ff;
+    }
+
+    .quiz-option-info {
+        flex: 1;
+    }
+
+    .quiz-option-title {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 5px;
+    }
+
+    .quiz-option-meta {
+        font-size: 12px;
+        color: #909399;
+    }
+
+    .quiz-option-status {
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+    }
+
+    .status-active {
+        background: #67c23a;
+        color: white;
+    }
+
+    .status-pending {
+        background: #e6a23c;
+        color: white;
+    }
+
+    .action-bar {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+    }
+
+    .quiz-info-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        padding: 25px;
+        border-radius: 8px;
+        color: white;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+    }
+
+    .quiz-info-card h2 {
+        font-size: 20px;
+        margin-bottom: 10px;
+        word-break: break-word;
+    }
+
+    .quiz-info-card p {
+        font-size: 14px;
+        opacity: 0.95;
+        margin-bottom: 5px;
+        word-break: break-word;
+    }
+
+    .quiz-meta {
+        margin-top: 10px;
+        font-size: 13px;
+        opacity: 0.9;
+    }
+
+    .countdown-display {
+        background: #fff;
+        padding: 30px;
+        border-radius: 8px;
+        text-align: center;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    .countdown-number {
+        font-size: 72px;
+        font-weight: bold;
+        color: #f56c6c;
+        line-height: 1;
+        margin-bottom: 10px;
+    }
+
+    .countdown-number.urgent {
+        animation: pulse 0.5s infinite;
+    }
+
+    @keyframes pulse {
+        0%, 100% {
+            transform: scale(1);
+        }
+        50% {
+            transform: scale(1.05);
+        }
+    }
+
+    .countdown-label {
+        color: #909399;
+        font-size: 14px;
+    }
+
+    .action-buttons {
+        background: #fff;
+        padding: 20px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .btn {
+        padding: 12px 24px;
+        border: none;
+        border-radius: 4px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s;
+        flex: 1;
+        min-width: 100px;
+    }
+
+    .btn-success {
+        background: #67c23a;
+        color: #fff;
+    }
+
+    .btn-success:hover:not(:disabled) {
+        background: #85ce61;
+    }
+
+    .btn-success:disabled {
+        background: #a0cfff;
+        cursor: not-allowed;
+    }
+
+    .btn-danger {
+        background: #f56c6c;
+        color: #fff;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+        background: #f78989;
+    }
+
+    .btn-danger:disabled {
+        background: #fab6b6;
+        cursor: not-allowed;
+    }
+
+    .btn-primary {
+        background: #409eff;
+        color: #fff;
+    }
+
+    .btn-primary:hover {
+        background: #66b1ff;
+    }
+
+    .btn-default {
+        background: #f5f7fa;
+        color: #606266;
+        border: 1px solid #dcdfe6;
+    }
+
+    .btn-default:hover {
+        background: #ecf5ff;
+        border-color: #409eff;
+        color: #409eff;
+    }
+
+    .stats-card {
+        background: #fff;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    .stats-card h3 {
+        font-size: 16px;
+        color: #333;
+        margin-bottom: 15px;
+        font-weight: 600;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 15px;
+    }
+
+    .stat-item {
+        text-align: center;
+        padding: 15px;
+        background: #f5f7fa;
+        border-radius: 6px;
+    }
+
+    .stat-number {
+        font-size: 28px;
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+
+    .stat-number.total {
+        color: #409eff;
+    }
+
+    .stat-number.correct {
+        color: #67c23a;
+    }
+
+    .stat-number.wrong {
+        color: #f56c6c;
+    }
+
+    .stat-label {
+        font-size: 13px;
+        color: #909399;
+    }
+
+    .student-list-card {
+        background: #fff;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    .student-list-card h3 {
+        font-size: 16px;
+        color: #333;
+        margin-bottom: 15px;
+        font-weight: 600;
+    }
+
+    .student-list {
+        max-height: 400px;
+        overflow-y: auto;
+    }
+
+    .student-item {
+        padding: 15px;
+        margin-bottom: 10px;
+        border-radius: 6px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #f5f7fa;
+        transition: all 0.3s;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .student-item.correct {
+        background: #f0f9eb;
+        border-left: 4px solid #67c23a;
+    }
+
+    .student-item.wrong {
+        background: #fef0f0;
+        border-left: 4px solid #f56c6c;
+    }
+
+    .student-item.pending {
+        background: #f4f4f5;
+        border-left: 4px solid #909399;
+    }
+
+    .student-info {
+        flex: 1;
+        min-width: 200px;
+    }
+
+    .action-column {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        min-width: 150px;
+    }
+
+    .grade-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .btn-grade {
+        padding: 6px 14px;
+        border: none;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .btn-grade.btn-correct {
+        background: linear-gradient(135deg, #67c23a 0%, #85ce61 100%);
+        color: white;
+    }
+
+    .btn-grade.btn-correct:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(103, 194, 58, 0.4);
+    }
+
+    .btn-grade.btn-wrong {
+        background: linear-gradient(135deg, #f56c6c 0%, #f78989 100%);
+        color: white;
+    }
+
+    .btn-grade.btn-wrong:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(245, 108, 108, 0.4);
+    }
+
+    .student-name {
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 5px;
+    }
+
+    .student-answer {
+        font-size: 13px;
+        color: #606266;
+        margin-bottom: 5px;
+        word-break: break-word;
+    }
+
+    .student-meta {
+        font-size: 12px;
+        color: #909399;
+    }
+
+    .student-status {
+        padding: 6px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .student-status.correct {
+        background: #67c23a;
+        color: white;
+    }
+
+    .student-status.wrong {
+        background: #f56c6c;
+        color: white;
+    }
+
+    .student-status.pending {
+        background: #909399;
+        color: white;
+    }
+
+    .score-badge {
+        margin-left: 10px;
+        padding: 4px 10px;
+        background: #e6a23c;
+        color: white;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .result-panel {
+        background: #ecf5ff;
+        border-radius: 8px;
+        padding: 25px;
+        margin-top: 20px;
+    }
+
+    .result-panel h3 {
+        font-size: 18px;
+        color: #409eff;
+        margin-bottom: 20px;
+        font-weight: 600;
+    }
+
+    .result-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 15px;
+        margin-bottom: 20px;
+    }
+
+    .result-stat {
+        text-align: center;
+        padding: 15px;
+        background: white;
+        border-radius: 6px;
+    }
+
+    .result-stat-number {
+        font-size: 32px;
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+
+    .result-stat-label {
+        font-size: 13px;
+        color: #909399;
+    }
+
+    .oral-tag {
+        display: inline-block;
+        padding: 4px 10px;
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        color: white;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-right: 8px;
+    }
+
+    .oral-answer-display {
+        color: #f56c6c;
+        font-style: italic;
+        font-weight: 600;
+    }
+
+    .grade-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .btn-grade {
+        padding: 6px 14px;
+        border: none;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .btn-grade.btn-correct {
+        background: linear-gradient(135deg, #67c23a 0%, #85ce61 100%);
+        color: white;
+    }
+
+    .btn-grade.btn-correct:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(103, 194, 58, 0.4);
+    }
+
+    .btn-grade.btn-wrong {
+        background: linear-gradient(135deg, #f56c6c 0%, #f78989 100%);
+        color: white;
+    }
+
+    .countdown-control-buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .btn-countdown-control {
+        padding: 6px 14px;
+        border: none;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .btn-countdown-control.btn-pause {
+        background: linear-gradient(135deg, #e6a23c 0%, #f5c542 100%);
+        color: white;
+    }
+
+    .btn-countdown-control.btn-pause:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(230, 162, 60, 0.4);
+    }
+
+    .btn-countdown-control.btn-resume {
+        background: linear-gradient(135deg, #409eff 0%, #66b1ff 100%);
+        color: white;
+    }
+
+    .btn-countdown-control.btn-resume:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(64, 158, 255, 0.4);
+    }
+
+    .graded-badge {
+
+        .graded-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            background: linear-gradient(135deg, #e6a23c 0%, #f5c542 100%);
+            color: white;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-left: 8px;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+    }
+</style>

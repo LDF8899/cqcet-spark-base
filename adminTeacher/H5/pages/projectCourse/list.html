@@ -1,0 +1,2141 @@
+<template>
+  <master :title="title" :active-path="'/pages/projectCourse/list'">
+    <div class="project-course-page" v-if="course">
+      <!-- 课程信息卡片 -->
+      <el-card class="course-info-card" shadow="never">
+        <div slot="header" class="card-header">
+          <span class="course-name">{{ course.name }}</span>
+          <el-tag :type="course.is_project_course === 1 ? 'success' : 'info'" style="margin-left: 10px;">
+            {{ course.is_project_course === 1 ? '项目课程' : '普通课程' }}
+          </el-tag>
+        </div>
+        <div class="course-info">
+          <!-- <div class="info-item">
+            <span class="label">课程类型：</span>
+            <span>{{ course.type }}</span>
+          </div> -->
+          <div class="info-item" v-if="course.is_project_course === 1">
+            <span class="label">访问范围：</span>
+            <el-tag :type="course.access_scope === 'public' ? 'success' : 'info'" size="small">
+              {{ course.access_scope === 'public' ? '所有学生' : '班级' }}
+            </el-tag>
+          </div>
+          <div class="info-item" v-if="course.project_env_required">
+            <span class="label">运行环境：</span>
+            <span>{{ course.project_env_required }}</span>
+          </div>
+        </div>
+      </el-card>
+
+      <!-- 操作区域 -->
+      <el-card class="action-card" shadow="never">
+        <div slot="header">
+          <span>项目课程设置</span>
+        </div>
+        <div class="action-buttons">
+          <el-button type="primary" @click="course.is_project_course === 1 ? handleEditCourseInfo() : handleSetProjectCourseWizard()">
+            {{ course.is_project_course === 1 ? '编辑课程信息' : '设置为项目课程' }}
+          </el-button>
+          <!-- <el-button type="primary" @click="handleManageSoftware" v-if="course.is_project_course === 1">
+            管理运行环境
+          </el-button> -->
+          <el-button type="success" @click="handleUploadResource" v-if="course.is_project_course === 1">
+            上传项目资源
+          </el-button>
+          <el-button
+            type="warning"
+            @click="handleParseProjectCourse"
+            v-if="course.is_project_course === 1"
+            :disabled="parsingProject"
+            :loading="parsingProject"
+          >
+            解析项目并生成章节
+          </el-button>
+          <!-- <el-button
+            type="info"
+            @click="handleGenerateInstallGuide"
+            v-if="course.is_project_course === 1"
+            :disabled="generatingInstallGuide"
+            :loading="generatingInstallGuide"
+          >
+            生成安装指导
+          </el-button> -->
+        </div>
+      </el-card>
+
+      <!-- 已上传资源列表 -->
+      <el-card class="resources-card" shadow="never" v-if="course.is_project_course === 1">
+        <div slot="header">
+          <span>已上传资源</span>
+          <el-button type="text" @click="loadResources" style="float: right; padding: 0;">
+            <i class="el-icon-refresh"></i> 刷新
+          </el-button>
+        </div>
+        <el-table :data="resourceList" v-loading="resourcesLoading" style="width: 100%">
+          <el-table-column prop="title" label="资源标题" min-width="150">
+            <template slot-scope="scope">
+              {{ scope.row.title || scope.row.file_name || '未命名' }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="artifact_type" label="资源类型" width="120">
+            <template slot-scope="scope">
+              <el-tag :type="getTypeTagType(scope.row.artifact_type)" size="small">
+                {{ getTypeLabel(scope.row.artifact_type) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="file_name" label="文件名" min-width="200" show-overflow-tooltip></el-table-column>
+          <el-table-column prop="file_size" label="文件大小" width="120">
+            <template slot-scope="scope">
+              {{ formatFileSize(scope.row.file_size) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="status" label="状态" width="100">
+            <template slot-scope="scope">
+              <el-tag :type="getStatusTagType(scope.row.status)" size="small">
+                {{ getStatusLabel(scope.row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="createTimeString" label="上传时间" width="180"></el-table-column>
+          <el-table-column label="操作" width="200" fixed="right">
+            <template slot-scope="scope">
+              <el-button size="mini" @click="handleViewResource(scope.row)">查看</el-button>
+              <el-button size="mini" type="danger" @click="handleDeleteResource(scope.row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div style="margin-top: 20px; text-align: right;">
+          <el-pagination
+            @size-change="handleResourcePageSizeChange"
+            @current-change="handleResourcePageChange"
+            :current-page="resourcePageNum"
+            :page-sizes="[10, 20, 50, 100]"
+            :page-size="resourcePageSize"
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="resourceTotal">
+          </el-pagination>
+        </div>
+        <div v-if="!resourcesLoading && resourceList.length === 0" class="empty-resources">
+          <i class="el-icon-document"></i>
+          <p>暂无上传资源</p>
+        </div>
+      </el-card>
+
+      <!-- 设置为项目课程 - 步骤条对话框 -->
+      <el-dialog 
+        title="设置为项目课程" 
+        :visible.sync="setProjectCourseWizardVisible" 
+        width="900px"
+        :close-on-click-modal="false"
+        @open="handleWizardDialogOpen"
+        @close="handleWizardDialogClose">
+        <el-steps :active="wizardActiveStep" finish-status="success" style="margin-bottom: 30px;">
+          <el-step title="基本信息" description="设置项目课程的基本信息"></el-step>
+          <el-step title="上传代码包" description="上传项目的代码压缩包"></el-step>
+          <el-step title="上传视频" description="上传项目演示或教学视频"></el-step>
+          <el-step title="上传文档" description="上传项目说明文档"></el-step>
+        </el-steps>
+
+        <!-- 步骤1：基本信息 -->
+        <div v-if="wizardActiveStep === 0" class="wizard-step-content">
+          <el-form :model="wizardForm" :rules="wizardRules" ref="wizardBasicForm" label-width="120px">
+            <el-form-item label="访问范围">
+              <el-tag type="success" size="medium">所有学生</el-tag>
+              <span style="margin-left: 10px; color: #909399; font-size: 12px;">项目课程的访问范围为所有学生</span>
+            </el-form-item>
+            <el-form-item label="项目类型" prop="pro_type">
+              <el-autocomplete
+                v-model="wizardForm.pro_type"
+                :fetch-suggestions="queryProjectTypes"
+                placeholder="选择或输入项目类型"
+                style="width: 100%;"
+                :trigger-on-focus="false"
+                clearable>
+                <template slot-scope="{ item }">
+                  <div>{{ item.value }}</div>
+                </template>
+              </el-autocomplete>
+              <div style="margin-top: 5px; color: #909399; font-size: 12px;">
+                可以从已有类型中选择，也可以输入新的项目类型
+              </div>
+            </el-form-item>
+            <el-form-item label="适合年级" prop="for_grade">
+              <el-select v-model="wizardForm.for_grade" placeholder="请选择适合年级" style="width: 100%;">
+                <el-option label="适合大一" value="1"></el-option>
+                <el-option label="适合大二" value="2"></el-option>
+                <el-option label="适合大三" value="3"></el-option>
+                <el-option label="适合大四" value="4"></el-option>
+              </el-select>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <!-- 步骤2：上传代码包 -->
+        <div v-if="wizardActiveStep === 1" class="wizard-step-content">
+          <el-form label-width="120px">
+            <el-form-item label="资源标题">
+              <el-input v-model="wizardUploadForm.codeTitle" placeholder="请输入资源标题"></el-input>
+            </el-form-item>
+            <el-form-item label="选择文件">
+              <el-upload
+                ref="wizardCodeUpload"
+                :auto-upload="false"
+                :on-change="handleWizardCodeFileChange"
+                :on-remove="handleWizardCodeFileRemove"
+                :file-list="wizardCodeFileList"
+                :limit="1"
+                accept=".zip,.rar,.7z">
+                <el-button size="small" type="primary">选择代码包</el-button>
+                <div slot="tip" class="el-upload__tip">支持 .zip、.rar、.7z 格式，大小不超过100MB</div>
+              </el-upload>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <!-- 步骤3：上传视频 -->
+        <div v-if="wizardActiveStep === 2" class="wizard-step-content">
+          <el-form label-width="120px">
+            <el-form-item label="资源标题">
+              <el-input v-model="wizardUploadForm.videoTitle" placeholder="请输入资源标题"></el-input>
+            </el-form-item>
+            <el-form-item label="选择视频">
+              <el-upload
+                ref="wizardVideoUpload"
+                :auto-upload="false"
+                :on-change="handleWizardVideoFileChange"
+                :on-remove="handleWizardVideoFileRemove"
+                :file-list="wizardVideoFileList"
+                :limit="1"
+                accept="video/*">
+                <el-button size="small" type="primary">选择视频文件</el-button>
+                <div slot="tip" class="el-upload__tip">支持 mp4、avi、mov 等格式，大小不超过500MB</div>
+              </el-upload>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <!-- 步骤4：上传文档 -->
+        <div v-if="wizardActiveStep === 3" class="wizard-step-content">
+          <el-form label-width="120px">
+            <el-form-item label="资源标题">
+              <el-input v-model="wizardUploadForm.docTitle" placeholder="请输入资源标题"></el-input>
+            </el-form-item>
+            <el-form-item label="选择文档">
+              <el-upload
+                ref="wizardDocUpload"
+                :auto-upload="false"
+                :on-change="handleWizardDocFileChange"
+                :on-remove="handleWizardDocFileRemove"
+                :file-list="wizardDocFileList"
+                :limit="1"
+                accept=".pdf,.doc,.docx,.txt,.md">
+                <el-button size="small" type="primary">选择文档</el-button>
+                <div slot="tip" class="el-upload__tip">支持 .pdf、.doc、.docx、.txt、.md 格式</div>
+              </el-upload>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <div slot="footer" style="text-align: right;">
+          <el-button @click="handleWizardCancel">取消</el-button>
+          <el-button v-if="wizardActiveStep > 0" @click="handleWizardPrev">上一步</el-button>
+          <el-button 
+            v-if="wizardActiveStep < 3" 
+            type="primary" 
+            @click="handleWizardNext"
+            :loading="wizardUploading">
+            下一步
+          </el-button>
+          <el-button 
+            v-if="wizardActiveStep === 3" 
+            type="primary" 
+            @click="handleWizardFinish"
+            :loading="wizardSaving">
+            完成并保存
+          </el-button>
+        </div>
+      </el-dialog>
+
+      <!-- 编辑课程信息对话框 -->
+      <el-dialog 
+        title="编辑课程信息" 
+        :visible.sync="editCourseDialogVisible" 
+        width="700px">
+        <el-form :model="editCourseForm" :rules="editCourseRules" ref="editCourseForm" label-width="120px">
+          <el-form-item label="备注" prop="remark">
+            <el-input type="textarea" v-model="editCourseForm.remark" :rows="3" placeholder="请输入备注"></el-input>
+          </el-form-item>
+          <el-form-item label="是否项目课程" prop="is_project_course">
+            <el-switch
+              v-model="editCourseForm.is_project_course"
+              :active-value="1"
+              :inactive-value="0">
+            </el-switch>
+          </el-form-item>
+          <el-form-item label="访问范围" v-if="editCourseForm.is_project_course === 1">
+            <el-tag type="success" size="medium">所有学生</el-tag>
+            <span style="margin-left: 10px; color: #909399; font-size: 12px;">项目课程的访问范围为所有学生</span>
+          </el-form-item>
+          <el-form-item label="访问范围" v-else>
+            <el-tag type="info" size="medium">班级</el-tag>
+            <span style="margin-left: 10px; color: #909399; font-size: 12px;">普通课程的访问范围为班级</span>
+          </el-form-item>
+          <el-form-item label="项目类型" prop="pro_type" v-if="editCourseForm.is_project_course === 1">
+            <el-autocomplete
+              v-model="editCourseForm.pro_type"
+              :fetch-suggestions="queryProjectTypes"
+              placeholder="选择或输入项目类型"
+              style="width: 100%;"
+              :trigger-on-focus="false"
+              clearable>
+              <template slot-scope="{ item }">
+                <div>{{ item.value }}</div>
+              </template>
+            </el-autocomplete>
+            <div style="margin-top: 5px; color: #909399; font-size: 12px;">
+              可以从已有类型中选择，也可以输入新的项目类型
+            </div>
+          </el-form-item>
+          <el-form-item label="适合年级" prop="for_grade" v-if="editCourseForm.is_project_course === 1">
+            <el-select v-model="editCourseForm.for_grade" placeholder="请选择适合年级" style="width: 100%;">
+              <el-option label="适合大一" value="1"></el-option>
+              <el-option label="适合大二" value="2"></el-option>
+              <el-option label="适合大三" value="3"></el-option>
+              <el-option label="适合大四" value="4"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-form>
+        <div slot="footer">
+          <el-button @click="editCourseDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="handleSaveCourseInfo" :loading="savingCourseInfo">保存</el-button>
+        </div>
+      </el-dialog>
+
+
+      <!-- 管理软件环境对话框 -->
+      <el-dialog title="管理运行环境" :visible.sync="softwareDialogVisible" width="900px" @close="handleSoftwareDialogClose">
+        <div style="margin-bottom: 20px;">
+          <el-input
+            v-model="softwareSearchKeyword"
+            placeholder="搜索软件名称或版本"
+            style="width: 300px; margin-right: 10px;"
+            clearable
+            @input="filterSoftwareList">
+            <el-button slot="append" icon="el-icon-search"></el-button>
+          </el-input>
+          <el-select
+            v-model="softwareCategoryFilter"
+            placeholder="按分类筛选"
+            style="width: 150px; margin-right: 10px;"
+            clearable
+            @change="filterSoftwareList">
+            <el-option label="全部" value=""></el-option>
+            <el-option label="开发工具" value="开发工具"></el-option>
+            <el-option label="数据库" value="数据库"></el-option>
+            <el-option label="构建工具" value="构建工具"></el-option>
+            <el-option label="运行环境" value="运行环境"></el-option>
+            <el-option label="其他" value="其他"></el-option>
+          </el-select>
+          <el-button size="small" type="text" @click="showSoftwareManage = true">管理软件库</el-button>
+        </div>
+        <el-table
+          ref="softwareTable"
+          :data="filteredSoftwareList"
+          max-height="400"
+          @selection-change="handleSoftwareSelectionChange">
+          <el-table-column type="selection" width="55" :reserve-selection="true"></el-table-column>
+          <el-table-column prop="name" label="软件名称" width="150"></el-table-column>
+          <el-table-column prop="version" label="版本要求" width="150"></el-table-column>
+          <el-table-column prop="category" label="分类" width="120"></el-table-column>
+          <el-table-column prop="description" label="描述" show-overflow-tooltip></el-table-column>
+        </el-table>
+        <div slot="footer">
+          <el-button @click="softwareDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="handleSaveSoftware" :loading="savingSoftware">保存</el-button>
+        </div>
+      </el-dialog>
+
+      <!-- 软件库管理对话框 -->
+      <el-dialog title="软件库管理" :visible.sync="showSoftwareManage" width="900px">
+        <div style="margin-bottom: 20px;">
+          <el-button type="primary" size="small" @click="handleAddSoftware">新增软件</el-button>
+          <el-input
+            v-model="manageSoftwareSearchKeyword"
+            placeholder="搜索软件名称或版本"
+            style="width: 300px; margin-left: 10px;"
+            clearable
+            @input="filterManageSoftwareList">
+            <el-button slot="append" icon="el-icon-search"></el-button>
+          </el-input>
+          <el-select
+            v-model="manageSoftwareCategoryFilter"
+            placeholder="按分类筛选"
+            style="width: 150px; margin-left: 10px;"
+            clearable
+            @change="filterManageSoftwareList">
+            <el-option label="全部" value=""></el-option>
+            <el-option label="开发工具" value="开发工具"></el-option>
+            <el-option label="数据库" value="数据库"></el-option>
+            <el-option label="构建工具" value="构建工具"></el-option>
+            <el-option label="运行环境" value="运行环境"></el-option>
+            <el-option label="其他" value="其他"></el-option>
+          </el-select>
+        </div>
+        <el-table
+          :data="paginatedManageSoftwareList"
+          v-loading="manageSoftwareLoading"
+          style="width: 100%"
+          max-height="400">
+          <el-table-column prop="name" label="软件名称" width="150"></el-table-column>
+          <el-table-column prop="version" label="版本要求" width="150"></el-table-column>
+          <el-table-column prop="category" label="分类" width="120"></el-table-column>
+          <el-table-column prop="description" label="描述" show-overflow-tooltip></el-table-column>
+          <el-table-column prop="status" label="状态" width="80">
+            <template slot-scope="scope">
+              <el-tag :type="scope.row.status === 1 ? 'success' : 'info'">
+                {{ scope.row.status === 1 ? '启用' : '停用' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="120">
+            <template slot-scope="scope">
+              <el-button
+                size="mini"
+                @click="handleEditSoftware(scope.row)"
+                :disabled="scope.row.boundCount > 0"
+                :title="scope.row.boundCount > 0 ? `该软件已被 ${scope.row.boundCount} 个课程绑定，无法编辑` : ''">
+                编辑
+              </el-button>
+              <el-button size="mini" type="danger" @click="handleDeleteSoftware(scope.row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div style="margin-top: 20px; text-align: right;">
+          <el-pagination
+            @size-change="handleManageSoftwarePageSizeChange"
+            @current-change="handleManageSoftwarePageChange"
+            :current-page="manageSoftwarePageNum"
+            :page-sizes="[10, 20, 50, 100]"
+            :page-size="manageSoftwarePageSize"
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="filteredManageSoftwareList.length">
+          </el-pagination>
+        </div>
+      </el-dialog>
+
+      <!-- 软件编辑对话框 -->
+      <el-dialog :title="softwareDialogTitle" :visible.sync="softwareEditDialogVisible" width="500px">
+        <el-form :model="softwareForm" :rules="softwareRules" ref="softwareForm" label-width="100px">
+          <el-form-item label="软件名称" prop="name">
+            <el-input v-model="softwareForm.name" placeholder="如：JDK、Maven、MySQL"></el-input>
+          </el-form-item>
+          <el-form-item label="版本要求" prop="version">
+            <el-input v-model="softwareForm.version" placeholder="如：11或更高版本、3.6+、8.0"></el-input>
+          </el-form-item>
+          <el-form-item label="分类" prop="category">
+            <el-select v-model="softwareForm.category" placeholder="请选择分类" style="width: 100%;">
+              <el-option label="开发工具" value="开发工具"></el-option>
+              <el-option label="数据库" value="数据库"></el-option>
+              <el-option label="构建工具" value="构建工具"></el-option>
+              <el-option label="运行环境" value="运行环境"></el-option>
+              <el-option label="其他" value="其他"></el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="描述" prop="description">
+            <el-input type="textarea" v-model="softwareForm.description" :rows="3" placeholder="请输入描述"></el-input>
+          </el-form-item>
+          <el-form-item label="状态" prop="status">
+            <el-switch
+              v-model="softwareForm.status"
+              :active-value="1"
+              :inactive-value="0">
+            </el-switch>
+          </el-form-item>
+        </el-form>
+        <div slot="footer">
+          <el-button @click="softwareEditDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="handleSaveSoftwareItem" :loading="savingSoftwareItem">保存</el-button>
+        </div>
+      </el-dialog>
+
+      <!-- 上传资源对话框 -->
+      <el-dialog title="上传项目资源" :visible.sync="uploadDialogVisible" width="800px" @close="resetUploadForm">
+        <el-tabs v-model="uploadActiveTab" type="card">
+          <!-- 项目封面上传 -->
+          <el-tab-pane label="项目封面" name="cover">
+            <el-form :model="uploadForm" label-width="120px">
+              <el-form-item label="资源标题">
+                <el-input v-model="uploadForm.title" placeholder="请输入资源标题（如：项目封面）"></el-input>
+              </el-form-item>
+              <el-form-item label="上传封面">
+                <el-upload
+                  ref="coverUpload"
+                  :auto-upload="false"
+                  :on-change="handleCoverFileChange"
+                  :on-remove="handleCoverFileRemove"
+                  :file-list="coverFileList"
+                  :limit="1"
+                  accept="image/*"
+                  list-type="picture-card">
+                  <i class="el-icon-plus"></i>
+                  <div slot="tip" class="el-upload__tip">项目封面用于课程列表页展示，建议尺寸 16:9，单张不超过5MB</div>
+                </el-upload>
+                <div style="margin-top: 10px; color: #909399; font-size: 12px;">
+                  💡 提示：项目封面用于课程列表页展示，与项目详情页的项目图片不同
+                </div>
+              </el-form-item>
+            </el-form>
+          </el-tab-pane>
+
+          <!-- 代码包上传 -->
+          <el-tab-pane label="代码包" name="code">
+            <el-form :model="uploadForm" label-width="120px">
+              <el-form-item label="资源标题">
+                <el-input v-model="uploadForm.title" placeholder="请输入资源标题"></el-input>
+              </el-form-item>
+              <el-form-item label="选择文件">
+                <el-upload
+                  ref="codeUpload"
+                  :auto-upload="false"
+                  :on-change="handleCodeFileChange"
+                  :file-list="codeFileList"
+                  :limit="1"
+                  accept=".zip,.rar,.7z">
+                  <el-button size="small" type="primary">选择代码包</el-button>
+                  <div slot="tip" class="el-upload__tip">支持 .zip、.rar、.7z 格式，大小不超过100MB</div>
+                </el-upload>
+              </el-form-item>
+            </el-form>
+          </el-tab-pane>
+
+          <!-- 项目图片上传 -->
+          <el-tab-pane label="项目图片" name="image">
+            <el-form :model="uploadForm" label-width="120px">
+              <el-form-item label="资源标题">
+                <el-input v-model="uploadForm.title" placeholder="请输入资源标题"></el-input>
+              </el-form-item>
+              <el-form-item label="上传图片">
+                <el-upload
+                  ref="imageUpload"
+                  :auto-upload="false"
+                  :on-change="handleImageFileChange"
+                  :on-remove="handleImageFileRemove"
+                  :file-list="imageFileList"
+                  :multiple="true"
+                  accept="image/*"
+                  list-type="picture-card">
+                  <i class="el-icon-plus"></i>
+                  <div slot="tip" class="el-upload__tip">项目图片用于详情页展示，支持 jpg、png、gif 等格式，单张不超过10MB</div>
+                </el-upload>
+                <div style="margin-top: 10px; color: #909399; font-size: 12px;">
+                  💡 提示：项目图片用于项目详情页展示，可上传多张
+                </div>
+              </el-form-item>
+            </el-form>
+          </el-tab-pane>
+
+          <!-- 视频上传 -->
+          <el-tab-pane label="视频" name="video">
+            <el-form :model="uploadForm" label-width="120px">
+              <el-form-item label="资源标题">
+                <el-input v-model="uploadForm.title" placeholder="请输入资源标题"></el-input>
+              </el-form-item>
+              <el-form-item label="选择视频">
+                <el-upload
+                  ref="videoUpload"
+                  :auto-upload="false"
+                  :on-change="handleVideoFileChange"
+                  :file-list="videoFileList"
+                  :limit="1"
+                  accept="video/*">
+                  <el-button size="small" type="primary">选择视频文件</el-button>
+                  <div slot="tip" class="el-upload__tip">支持 mp4、avi、mov 等格式，大小不超过500MB</div>
+                </el-upload>
+              </el-form-item>
+            </el-form>
+          </el-tab-pane>
+
+          <!-- 文档上传 -->
+          <el-tab-pane label="文档" name="doc">
+            <el-form :model="uploadForm" label-width="120px">
+              <el-form-item label="资源标题">
+                <el-input v-model="uploadForm.title" placeholder="请输入资源标题"></el-input>
+              </el-form-item>
+              <el-form-item label="选择文档">
+                <el-upload
+                  ref="docUpload"
+                  :auto-upload="false"
+                  :on-change="handleDocFileChange"
+                  :file-list="docFileList"
+                  :limit="1"
+                  accept=".pdf,.doc,.docx,.txt,.md">
+                  <el-button size="small" type="primary">选择文档</el-button>
+                  <div slot="tip" class="el-upload__tip">支持 .pdf、.doc、.docx、.txt、.md 格式</div>
+                </el-upload>
+              </el-form-item>
+            </el-form>
+          </el-tab-pane>
+        </el-tabs>
+
+        <!-- 上传进度 -->
+        <div v-if="uploading" style="margin-top: 20px;">
+          <el-progress :percentage="uploadProgress" :status="uploadProgress === 100 ? 'success' : null"></el-progress>
+          <p style="text-align: center; margin-top: 10px; color: #909399;">{{ uploadStatusText }}</p>
+        </div>
+
+        <div slot="footer">
+          <el-button @click="uploadDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="handleConfirmUpload" :loading="uploading" :disabled="!hasSelectedFiles">
+            确定上传
+          </el-button>
+        </div>
+      </el-dialog>
+    </div>
+    <div v-else class="no-course">
+      <el-alert
+        title="未选择课程"
+        type="warning"
+        description="请先选择课程后再访问此页面"
+        :closable="false"
+        show-icon>
+      </el-alert>
+      <div style="margin-top: 20px;">
+        <el-button type="primary" @click="goToCourseSelection">去选择课程</el-button>
+      </div>
+    </div>
+  </master>
+</template>
+
+<script type="text/javascript">
+(function (G) {
+  G.vue({
+    "usingComponents": {
+      "master": "/components/Master/Master"
+    },
+    "navigationBarTitleText": "项目课程管理"
+  }, {
+    data() {
+      return {
+        title: '项目课程管理',
+        course: null,
+        resourceList: [],
+        resourcesLoading: false,
+        resourcePageNum: 1,
+        resourcePageSize: 10,
+        resourceTotal: 0,
+        // 步骤条对话框相关数据
+        setProjectCourseWizardVisible: false,
+        wizardActiveStep: 0,
+        wizardForm: {
+          pro_type: '',
+          for_grade: ''
+        },
+        wizardRules: {
+          pro_type: [{ required: true, message: '请输入项目类型', trigger: 'blur' }],
+          for_grade: [{ required: true, message: '请选择适合年级', trigger: 'change' }]
+        },
+        wizardUploadForm: {
+          codeTitle: '',
+          videoTitle: '',
+          docTitle: ''
+        },
+        wizardCodeFileList: [],
+        wizardVideoFileList: [],
+        wizardDocFileList: [],
+        // 存储每个步骤已上传的资源ID，用于在用户删除文件时同步删除服务器资源
+        wizardUploadedResourceIds: {
+          code: null,
+          video: null,
+          doc: null
+        },
+        // 标记每个资源类型是否已上传成功，防止返回后重复上传
+        wizardResourceUploaded: {
+          code: false,
+          video: false,
+          doc: false
+        },
+        // 存储每个资源类型的已上传文件名，用于检测文件是否变化
+        wizardUploadedFileNames: {
+          code: '',
+          video: '',
+          doc: ''
+        },
+        wizardUploading: false,
+        wizardSaving: false,
+        softwareDialogVisible: false,
+        selectedSoftwareIds: [],
+        softwareList: [],
+        savingSoftware: false,
+        showSoftwareManage: false,
+        softwareEditDialogVisible: false,
+        softwareDialogTitle: '新增软件',
+        softwareForm: {
+          name: '',
+          version: '',
+          category: '',
+          description: '',
+          status: 1
+        },
+        softwareRules: {
+          name: [{ required: true, message: '请输入软件名称', trigger: 'blur' }],
+          version: [{ required: true, message: '请输入版本要求', trigger: 'blur' }],
+          category: [{ required: true, message: '请选择分类', trigger: 'change' }]
+        },
+        savingSoftwareItem: false,
+        editCourseDialogVisible: false,
+        editCourseForm: {
+          remark: '',
+          is_project_course: 0,
+          access_scope: 'class',
+          for_grade: '',
+          pro_type: ''
+        },
+        editCourseRules: {},
+        projectTypesList: [],
+        savingCourseInfo: false,
+        uploadDialogVisible: false,
+        uploadActiveTab: 'code',
+        uploadForm: {
+          title: '',
+          artifact_type: 'code'
+        },
+        codeFileList: [],
+        imageFileList: [],
+        coverFileList: [],
+        videoFileList: [],
+        docFileList: [],
+        uploading: false,
+        uploadProgress: 0,
+        uploadStatusText: '',
+        softwareSearchKeyword: '',
+        softwareCategoryFilter: '',
+        filteredSoftwareList: [],
+        manageSoftwareSearchKeyword: '',
+        manageSoftwareCategoryFilter: '',
+        filteredManageSoftwareList: [],
+        manageSoftwarePageNum: 1,
+        manageSoftwarePageSize: 10,
+            manageSoftwareLoading: false,
+            // 项目解析任务状态
+            parsingProject: false,
+            parseTaskId: '',
+            parseTaskStatus: '',
+            parseStatusTimer: null,
+            // 安装指导生成状态
+            generatingInstallGuide: false
+      }
+    },
+    computed: {
+      paginatedManageSoftwareList() {
+        const list = this.filteredManageSoftwareList || [];
+        if (!Array.isArray(list) || list.length === 0) {
+          return [];
+        }
+        const start = (this.manageSoftwarePageNum - 1) * this.manageSoftwarePageSize;
+        const end = start + this.manageSoftwarePageSize;
+        return list.slice(start, end);
+      },
+      hasSelectedFiles() {
+        // 根据当前标签页判断是否有选中的文件
+        if (this.uploadActiveTab === 'cover') {
+          return this.coverFileList && this.coverFileList.length > 0;
+        } else if (this.uploadActiveTab === 'code') {
+          return this.codeFileList && this.codeFileList.length > 0;
+        } else if (this.uploadActiveTab === 'image') {
+          return this.imageFileList && this.imageFileList.length > 0;
+        } else if (this.uploadActiveTab === 'video') {
+          return this.videoFileList && this.videoFileList.length > 0;
+        } else if (this.uploadActiveTab === 'doc') {
+          return this.docFileList && this.docFileList.length > 0;
+        }
+        return false;
+      }
+    },
+    mounted() {
+      this.loadCourse();
+      // this.loadSoftwareList();
+      this.loadProjectTypes();
+    },
+    beforeDestroy() {
+      // 清理项目解析轮询定时器
+      if (this.parseStatusTimer) {
+        clearInterval(this.parseStatusTimer);
+        this.parseStatusTimer = null;
+      }
+    },
+    methods: {
+      async loadCourse() {
+        try {
+          const courseStr = sessionStorage.getItem('course');
+          if (courseStr) {
+            const courseFromStorage = JSON.parse(courseStr);
+            // 从服务器重新获取最新的课程数据
+            if (courseFromStorage && courseFromStorage.id) {
+              try {
+                const courseData = await G.get('/api/model/sp_course', { id: courseFromStorage.id });
+                if (courseData && !courseData.errorMsg) {
+                  this.course = courseData;
+                  // 更新 sessionStorage 中的课程数据
+                  sessionStorage.setItem('course', JSON.stringify(this.course));
+                  if (this.course.is_project_course === 1) {
+                    this.loadResources();
+                  }
+                } else {
+                  // 如果获取失败，使用 sessionStorage 中的数据
+                  this.course = courseFromStorage;
+                }
+              } catch (error) {
+                console.error('从服务器获取课程数据失败:', error);
+                // 如果获取失败，使用 sessionStorage 中的数据
+                this.course = courseFromStorage;
+              }
+            } else {
+              this.course = courseFromStorage;
+            }
+          } else {
+            this.course = null;
+          }
+        } catch (error) {
+          console.error('加载课程信息失败:', error);
+          this.course = null;
+        }
+      },
+      async loadResources() {
+        if (!this.course || !this.course.id) return;
+        this.resourcesLoading = true;
+        try {
+          const response = await G.get('/api/model/project_upload', {
+            sp_course_id: this.course.id,
+            status: 1,
+            unitId: 'all', // 显式查询所有 unitId，避免 unitId 过滤导致查不到
+            pageNum: this.resourcePageNum,
+            pageSize: this.resourcePageSize
+          });
+          // 处理分页响应格式：{total: "15", rows: [...]}
+          if (Array.isArray(response)) {
+            // 兼容旧格式（数组）
+            this.resourceList = response;
+            this.resourceTotal = response.length;
+          } else if (response && response.rows) {
+            // 新格式：{total: "15", rows: [...]}
+            this.resourceList = Array.isArray(response.rows) ? response.rows : [];
+            this.resourceTotal = parseInt(response.total) || 0;
+          } else if (response && response.data) {
+            // 兼容其他可能的格式：{data: [...], total: ...}
+            this.resourceList = Array.isArray(response.data) ? response.data : [];
+            this.resourceTotal = parseInt(response.total) || parseInt(response.count) || 0;
+          } else {
+            this.resourceList = [];
+            this.resourceTotal = 0;
+          }
+        } catch (error) {
+          console.error('加载资源列表失败:', error);
+          this.resourceList = [];
+          this.resourceTotal = 0;
+        } finally {
+          this.resourcesLoading = false;
+        }
+      },
+      async handleParseProjectCourse() {
+        // 若已有运行中的解析任务，避免重复点击
+        if (this.parsingProject) {
+          this.$message.warning('项目解析任务进行中，请稍后再试');
+          return;
+        }
+
+        if (!this.course || !this.course.id) {
+          G.alertx('课程信息不存在，无法发起解析');
+          return;
+        }
+
+        // 确保拿到的是最新的资源列表
+        await this.loadResources();
+
+        const hasCode = (this.resourceList || []).some(item =>
+          item.artifact_type === 'code' && (item.status === 1 || item.status === '1')
+        );
+        const hasDoc = (this.resourceList || []).some(item =>
+          item.artifact_type === 'doc' && (item.status === 1 || item.status === '1')
+        );
+
+        if (!hasCode || !hasDoc) {
+          let msg = '请先上传完整的项目资源：';
+          if (!hasCode) msg += '\n- 缺少代码包（artifact_type=code）';
+          if (!hasDoc) msg += '\n- 缺少项目文档（artifact_type=doc）';
+          G.alertx(msg);
+          return;
+        }
+
+        // 选取一个代码包作为解析入口（默认取最新/第一个）
+        const codeResource = (this.resourceList || []).find(item =>
+          item.artifact_type === 'code' && (item.status === 1 || item.status === '1')
+        );
+        if (!codeResource || !codeResource.file_name) {
+          G.alertx('未找到可用于解析的代码包文件名，请确认资源记录中存在 file_name 字段');
+          return;
+        }
+
+        const filename = codeResource.file_name;
+        const courseId = this.course.id;
+
+        this.$confirm(
+          `将基于当前课程的代码和项目文档发起项目解析任务，并生成章节数据，是否继续？`,
+          '提示',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }
+        ).then(async () => {
+          try {
+            this.parsingProject = true;
+
+            const url = `{PYTHONURL}/v1/project/parse/${courseId}`;
+            const payload = {
+              // filename: filename,
+              use_queue: true,
+              force: false
+            };
+
+            const res = await G.post(url, payload, null, { errNotify: false });
+            const apiStatus = res && res.status;
+
+            // 接口可能返回 success / running / queued 等状态，均视为正常启动/接入任务
+            if (!['success', 'running', 'queued'].includes(apiStatus)) {
+              const errMsg = (res && (res.message || res.errorMsg)) || '项目解析接口返回异常';
+              this.parsingProject = false;
+              this.$message.error(errMsg);
+              return;
+            }
+
+            // 无论是新任务还是 "task already running" 场景，都需要拿到 task_id 开始轮询
+            const taskId = res.task_id || res.taskId;
+            if (!taskId) {
+              this.parsingProject = false;
+              this.$message.error('项目解析接口未返回任务ID，无法跟踪任务状态');
+              return;
+            }
+
+            this.parseTaskId = taskId;
+            this.parseTaskStatus = apiStatus || 'running';
+
+            // 仅提示任务已提交，不展示后端返回的 message 和 task 详情，避免暴露内部信息
+            this.$message.success('解析任务提交成功！解析过程可能需要几分钟，完成后会为您推送通知。');
+
+            // 启动轮询任务状态
+            this.startParseStatusPolling(taskId, courseId);
+          } catch (error) {
+            console.error('发起项目解析失败:', error);
+            this.parsingProject = false;
+            this.$message.error('发起项目解析失败：' + (error.message || '未知错误'));
+          }
+        }).catch(() => {
+          // 用户取消
+        });
+      },
+      async handleGenerateInstallGuide() {
+        if (this.generatingInstallGuide) {
+          this.$message.warning('安装指导生成中，请稍后再试');
+          return;
+        }
+
+        if (!this.course || !this.course.id) {
+          G.alertx('课程信息不存在，无法生成安装指导');
+          return;
+        }
+
+        const courseId = this.course.id;
+
+        this.$confirm(
+          '将为当前项目课程生成运行环境安装指导文档，是否继续？',
+          '提示',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'info'
+          }
+        ).then(async () => {
+          this.generatingInstallGuide = true;
+          try {
+            const url = `{PYTHONURL}/v1/project/install-guide/${courseId}`;
+            const payload = {
+              enable_cache: true,
+              force: false
+            };
+
+            const res = await G.post(url, payload, null, { errNotify: false });
+            const status = res && (res.status || (res.success ? 'success' : ''));
+
+            if (status === 'success') {
+              this.$message.success('安装指导生成任务已提交，稍后请在资源或相关页面查看结果');
+            } else {
+              const errMsg = (res && (res.message || res.errorMsg)) || '安装指导生成接口返回异常';
+              this.$message.error(errMsg);
+            }
+          } catch (error) {
+            console.error('生成安装指导失败:', error);
+            this.$message.error('生成安装指导失败：' + (error.message || '未知错误'));
+          } finally {
+            this.generatingInstallGuide = false;
+          }
+        }).catch(() => {
+          // 用户取消
+        });
+      },
+      startParseStatusPolling(taskId, courseId) {
+        if (!taskId || !courseId) return;
+
+        // 先清理旧的定时器
+        if (this.parseStatusTimer) {
+          clearInterval(this.parseStatusTimer);
+          this.parseStatusTimer = null;
+        }
+
+        const url = `{PYTHONURL}/v1/project/status/${taskId}`;
+
+        const checkStatus = async () => {
+          try {
+            const res = await G.get(url, { course_id: courseId }, null, { errNotify: false });
+
+            const outerStatus = res && res.status;
+            if (outerStatus !== 'success') {
+              const msg = (res && (res.message || res.errorMsg)) || '查询项目解析任务状态失败';
+              throw new Error(msg);
+            }
+
+            const data = res && res.data ? res.data : {};
+            const taskStatus = data.status || '';
+            this.parseTaskStatus = taskStatus;
+
+            // 进行中的状态，继续轮询
+            if (['pending', 'processing', 'extracting', 'parsing_docs', 'analyzing_code', 'reporting', 'generating_chapters', 'ingesting', 'running'].includes(taskStatus)) {
+              return;
+            }
+
+            // 结束状态：success / failed / 其他
+            if (this.parseStatusTimer) {
+              clearInterval(this.parseStatusTimer);
+              this.parseStatusTimer = null;
+            }
+            this.parsingProject = false;
+            this.parseTaskId = '';
+
+            if (taskStatus === 'success' || taskStatus === 'completed') {
+              const ingest = data.ingest_result || {};
+              let msg = '项目解析完成，章节数据已更新。';
+              if (ingest.status === 'success') {
+                msg += ` 已保存章节节点数：${ingest.nodes_count || 0}。`;
+              } else if (ingest.status === 'error') {
+                msg += ` 但章节入库出现问题：${ingest.message || '未知错误'}`;
+              }
+              this.$message.success(msg);
+            } else if (taskStatus === 'failed') {
+              const errMsg = data.error || (data.ingest_result && data.ingest_result.message) || '项目解析任务失败';
+              this.$message.error(errMsg);
+            } else {
+              this.$message.info('项目解析任务已结束，当前状态：' + (taskStatus || '未知'));
+            }
+          } catch (error) {
+            console.error('查询项目解析任务状态失败:', error);
+            // 出错时停止轮询并恢复按钮，以免一直锁死
+            if (this.parseStatusTimer) {
+              clearInterval(this.parseStatusTimer);
+              this.parseStatusTimer = null;
+            }
+            this.parsingProject = false;
+            this.$message.error('查询项目解析任务状态失败：' + (error.message || '未知错误'));
+          }
+        };
+
+        // 立即查询一次
+        checkStatus();
+        // 之后每 5 秒轮询一次
+        this.parseStatusTimer = setInterval(checkStatus, 5000);
+      },
+      handleResourcePageSizeChange(size) {
+        this.resourcePageSize = size;
+        this.resourcePageNum = 1;
+        this.loadResources();
+      },
+      handleResourcePageChange(page) {
+        this.resourcePageNum = page;
+        this.loadResources();
+      },
+      async loadSoftwareList() {
+        try {
+          const list = await G.get('/api/project/software/list');
+          this.softwareList = Array.isArray(list) ? list : [];
+          // 加载绑定状态
+          await this.loadSoftwareBoundStatus();
+          this.filterSoftwareList();
+          this.filterManageSoftwareList(); // 同时更新管理软件列表
+        } catch (error) {
+          console.error('加载软件列表失败:', error);
+          this.softwareList = [];
+          this.filteredSoftwareList = [];
+          this.filteredManageSoftwareList = [];
+        }
+      },
+      async loadSoftwareBoundStatus() {
+        // 为每个软件加载绑定状态
+        for (let software of this.softwareList) {
+          try {
+            const boundInfo = await G.get(`/api/project/software/${software.id}/bound`);
+            if (boundInfo && !boundInfo.errorMsg) {
+              software.boundCount = boundInfo.boundCount || 0;
+            } else {
+              software.boundCount = 0;
+            }
+          } catch (error) {
+            console.error(`加载软件 ${software.id} 绑定状态失败:`, error);
+            software.boundCount = 0;
+          }
+        }
+      },
+      filterSoftwareList() {
+        let filtered = this.softwareList;
+        
+        // 按关键词搜索
+        if (this.softwareSearchKeyword) {
+          const keyword = this.softwareSearchKeyword.toLowerCase();
+          filtered = filtered.filter(s => 
+            (s.name && s.name.toLowerCase().includes(keyword)) ||
+            (s.version && s.version.toLowerCase().includes(keyword))
+          );
+        }
+        
+        // 按分类筛选
+        if (this.softwareCategoryFilter) {
+          filtered = filtered.filter(s => s.category === this.softwareCategoryFilter);
+        }
+        
+        this.filteredSoftwareList = filtered;
+      },
+      filterManageSoftwareList() {
+        let filtered = this.softwareList;
+        
+        // 按关键词搜索
+        if (this.manageSoftwareSearchKeyword) {
+          const keyword = this.manageSoftwareSearchKeyword.toLowerCase();
+          filtered = filtered.filter(s => 
+            (s.name && s.name.toLowerCase().includes(keyword)) ||
+            (s.version && s.version.toLowerCase().includes(keyword))
+          );
+        }
+        
+        // 按分类筛选
+        if (this.manageSoftwareCategoryFilter) {
+          filtered = filtered.filter(s => s.category === this.manageSoftwareCategoryFilter);
+        }
+        
+        this.filteredManageSoftwareList = filtered;
+        this.manageSoftwarePageNum = 1; // 重置到第一页
+      },
+      handleSoftwareSelectionChange(selection) {
+        this.selectedSoftwareIds = selection.map(s => s.id);
+      },
+      handleSoftwareDialogClose() {
+        // 关闭对话框时清空选中状态
+        if (this.$refs.softwareTable) {
+          this.$refs.softwareTable.clearSelection();
+        }
+        this.softwareSearchKeyword = '';
+        this.softwareCategoryFilter = '';
+        this.selectedSoftwareIds = [];
+      },
+      handleManageSoftwarePageSizeChange(size) {
+        this.manageSoftwarePageSize = size;
+        this.manageSoftwarePageNum = 1;
+      },
+      handleManageSoftwarePageChange(page) {
+        this.manageSoftwarePageNum = page;
+      },
+      async loadProjectTypes() {
+        try {
+          const types = await G.get('/api/project/types', {
+            state: 1,
+            status: 1,
+            is_project_course: 1
+          });
+          this.projectTypesList = Array.isArray(types) ? types : [];
+        } catch (error) {
+          console.error('加载项目类型列表失败:', error);
+          this.projectTypesList = [];
+        }
+      },
+      queryProjectTypes(queryString, cb) {
+        const results = this.projectTypesList
+          .filter(type => !queryString || type.toLowerCase().includes(queryString.toLowerCase()))
+          .map(type => ({ value: type }));
+        // 如果用户输入的内容不在列表中，也添加到结果中
+        if (queryString && !this.projectTypesList.includes(queryString)) {
+          results.unshift({ value: queryString });
+        }
+        cb(results);
+      },
+      handleEditCourseInfo() {
+        this.editCourseForm = {
+          remark: this.course.remark || '',
+          is_project_course: this.course.is_project_course || 0,
+          access_scope: this.course.is_project_course === 1 ? 'public' : 'class',
+          for_grade: this.course.for_grade || '',
+          pro_type: this.course.pro_type || ''
+        };
+        this.editCourseDialogVisible = true;
+      },
+      // 步骤条对话框相关方法
+      handleSetProjectCourseWizard() {
+        // 初始化步骤条对话框数据
+        this.wizardActiveStep = 0;
+        this.wizardForm = {
+          pro_type: this.course.pro_type || '',
+          for_grade: this.course.for_grade || ''
+        };
+        this.wizardUploadForm = {
+          codeTitle: '',
+          videoTitle: '',
+          docTitle: ''
+        };
+        this.wizardCodeFileList = [];
+        this.wizardVideoFileList = [];
+        this.wizardDocFileList = [];
+        // 重置已上传的资源ID
+        this.wizardUploadedResourceIds = {
+          code: null,
+          video: null,
+          doc: null
+        };
+        this.setProjectCourseWizardVisible = true;
+      },
+      handleWizardDialogOpen() {
+        // 对话框打开时加载项目类型列表
+        if (this.projectTypesList.length === 0) {
+          this.loadProjectTypes();
+        }
+      },
+      handleWizardDialogClose() {
+        // 关闭时重置数据
+        this.wizardActiveStep = 0;
+        this.wizardForm = {
+          pro_type: '',
+          for_grade: ''
+        };
+        this.wizardUploadForm = {
+          codeTitle: '',
+          videoTitle: '',
+          docTitle: ''
+        };
+        this.wizardCodeFileList = [];
+        this.wizardVideoFileList = [];
+        this.wizardDocFileList = [];
+        // 重置已上传的资源ID
+        this.wizardUploadedResourceIds = {
+          code: null,
+          video: null,
+          doc: null
+        };
+      },
+      handleWizardCancel() {
+        this.setProjectCourseWizardVisible = false;
+      },
+      handleWizardPrev() {
+        if (this.wizardActiveStep > 0) {
+          this.wizardActiveStep--;
+        }
+      },
+      async handleWizardNext() {
+        // 步骤0：验证基本信息
+        if (this.wizardActiveStep === 0) {
+          this.$refs.wizardBasicForm.validate((valid) => {
+            if (valid) {
+              this.wizardActiveStep++;
+            }
+          });
+        }
+        // 步骤1：上传代码包
+        else if (this.wizardActiveStep === 1) {
+          console.log('步骤1，wizardCodeFileList:', this.wizardCodeFileList.length, this.wizardUploadedResourceIds);
+          if (this.wizardCodeFileList.length === 0) {
+            G.alertx('请先选择代码包文件');
+            return;
+          }
+          
+          // 检查是否已经上传过且文件没有变化
+          const currentFileName = this.wizardCodeFileList[0]?.name || '';
+          if (this.wizardResourceUploaded.code && 
+              this.wizardUploadedFileNames.code === currentFileName &&
+              this.wizardUploadedResourceIds.code) {
+            console.log('代码包已上传过且文件未变化，跳过上传');
+            this.wizardActiveStep++;
+            return;
+          }
+          
+          try {
+            // 上传代码包
+            await this.handleWizardUploadFile('code', this.wizardCodeFileList);
+            G.alertx('代码包上传成功');
+            this.wizardActiveStep++;
+          } catch (error) {
+            console.error('上传代码包失败:', error);
+            G.alertx('上传代码包失败: ' + (error.message || '未知错误'));
+          }
+        }
+        // 步骤2：上传视频
+        else if (this.wizardActiveStep === 2) {
+          if (this.wizardVideoFileList.length === 0) {
+            G.alertx('请先选择视频文件');
+            return;
+          }
+          
+          // 检查是否已经上传过且文件没有变化
+          const currentFileName = this.wizardVideoFileList[0]?.name || '';
+          if (this.wizardResourceUploaded.video && 
+              this.wizardUploadedFileNames.video === currentFileName &&
+              this.wizardUploadedResourceIds.video) {
+            console.log('视频已上传过且文件未变化，跳过上传');
+            this.wizardActiveStep++;
+            return;
+          }
+          
+          try {
+            // 上传视频
+            await this.handleWizardUploadFile('video', this.wizardVideoFileList);
+            G.alertx('视频上传成功');
+            this.wizardActiveStep++;
+          } catch (error) {
+            console.error('上传视频失败:', error);
+            G.alertx('上传视频失败: ' + (error.message || '未知错误'));
+          }
+        }
+      },
+      async handleWizardFinish() {
+        // 步骤3：上传文档
+        if (this.wizardDocFileList.length === 0) {
+          G.alertx('请先选择文档文件');
+          return;
+        }
+        
+        // 检查是否已经上传过且文件没有变化
+        const currentFileName = this.wizardDocFileList[0]?.name || '';
+        const isDocAlreadyUploaded = this.wizardResourceUploaded.doc && 
+            this.wizardUploadedFileNames.doc === currentFileName &&
+            this.wizardUploadedResourceIds.doc;
+        
+        this.wizardSaving = true;
+        try {
+          // 1. 上传文档（如果未上传或文件有变化）
+          if (!isDocAlreadyUploaded) {
+            await this.handleWizardUploadFile('doc', this.wizardDocFileList);
+          } else {
+            console.log('文档已上传过且文件未变化，跳过上传');
+          }
+          
+          // 2. 保存课程信息并设置为项目课程
+          const result = await G.put('/api/model/sp_course', {
+            id: this.course.id,
+            is_project_course: 1,
+            access_scope: 'public',
+            pro_type: this.wizardForm.pro_type,
+            for_grade: this.wizardForm.for_grade
+          });
+          
+          if (result && result.errorMsg) {
+            throw new Error(result.errorMsg);
+          }
+          
+          G.alertx('设置成功！课程已设置为项目课程');
+          this.setProjectCourseWizardVisible = false;
+          
+          // 重新加载课程数据
+          await this.loadCourse();
+          // 重新加载资源列表
+          await this.loadResources();
+        } catch (error) {
+          console.error('保存失败:', error);
+          G.alertx('保存失败: ' + (error.message || '未知错误'));
+        } finally {
+          this.wizardSaving = false;
+        }
+      },
+      async handleWizardUploadFile(artifactType, fileList) {
+        console.log(`handleWizardUploadFile called for ${artifactType}:`, fileList);
+        if (!fileList || fileList.length === 0) {
+          console.log('文件列表为空，跳过上传');
+          return;
+        }
+        
+        this.wizardUploading = true;
+        try {
+          const teacherInfo = G.Storage.get('userInfo');
+          const courseId = this.course.id;
+          const file = fileList[0].raw || fileList[0];
+          const formData = new FormData();
+          formData.append('file', file);
+          
+          // 使用低代码框架上传接口
+          const uploadResponse = await G.post('/upload', formData);
+          if (!uploadResponse || uploadResponse.errorMsg) {
+            throw new Error(`文件上传失败: ${uploadResponse?.errorMsg || '未知错误'}`);
+          }
+          const fileId = uploadResponse.id;
+          
+          // 保存到 project_upload 表
+          const fileName = file.name;
+          const filePath = `/file/${fileId}`;
+          
+          // 根据资源类型获取对应的标题
+          let title = fileName;
+          if (artifactType === 'code') {
+            title = this.wizardUploadForm.codeTitle || fileName;
+          } else if (artifactType === 'video') {
+            title = this.wizardUploadForm.videoTitle || fileName;
+          } else if (artifactType === 'doc') {
+            title = this.wizardUploadForm.docTitle || fileName;
+          }
+          
+          const uploadData = {
+            sp_course_id: courseId,
+            artifact_type: artifactType,
+            title: title,
+            file_name: fileName,
+            file_path: filePath,
+            file_size: file.size || 0,
+            file_type: file.name.split('.').pop()?.toLowerCase() || '',
+            sp_teacher_id: teacherInfo.userId,
+            user_name: teacherInfo.teacher?.name || teacherInfo.userName || '未知',
+            status: '1',
+          };
+          
+          const saveResponse = await G.post('/api/project/upload', uploadData);
+          if (saveResponse.errorMsg) {
+            throw new Error(`保存资源信息失败: ${saveResponse.errorMsg}`);
+          }
+          
+          // 保存已上传的资源ID，用于后续删除
+          // 兼容两种格式：saveResponse.data.id 或 saveResponse.id
+          const resourceId = (saveResponse && saveResponse.data && saveResponse.data.id) 
+            ? saveResponse.data.id 
+            : (saveResponse && saveResponse.id);
+          
+          if (resourceId) {
+            this.wizardUploadedResourceIds[artifactType] = resourceId;
+            this.wizardResourceUploaded[artifactType] = true;
+            // 保存已上传的文件名，用于后续检测文件是否变化
+            this.wizardUploadedFileNames[artifactType] = fileName;
+            console.log(`保存${artifactType}资源ID:`, resourceId);
+          } else {
+            console.warn(`未能获取${artifactType}资源ID，响应:`, saveResponse);
+          }
+          
+          // 重置对应步骤的上传表单标题
+          if (artifactType === 'code') {
+            this.wizardUploadForm.codeTitle = '';
+          } else if (artifactType === 'video') {
+            this.wizardUploadForm.videoTitle = '';
+          } else if (artifactType === 'doc') {
+            this.wizardUploadForm.docTitle = '';
+          }
+        } catch (error) {
+          console.error('上传失败:', error);
+          throw error;
+        } finally {
+          this.wizardUploading = false;
+        }
+      },
+      // 检查并删除已上传的资源（当用户删除文件时调用）
+      async checkAndDeleteUploadedResource(artifactType) {
+        const uploadedId = this.wizardUploadedResourceIds[artifactType];
+        console.log(`检查删除${artifactType}资源，已上传ID:`, uploadedId);
+        
+        if (!uploadedId) {
+          console.log(`没有找到${artifactType}的已上传资源ID`);
+          return;
+        }
+        
+        // 防止重复删除：检查是否正在删除中
+        if (this.wizardDeletingResourceIds && this.wizardDeletingResourceIds[artifactType]) {
+          console.log(`${artifactType}资源正在删除中，跳过`);
+          return;
+        }
+        
+        // 标记正在删除
+        if (!this.wizardDeletingResourceIds) {
+          this.wizardDeletingResourceIds = {};
+        }
+        this.wizardDeletingResourceIds[artifactType] = true;
+        
+        try {
+          console.log(`开始删除${artifactType}资源，ID:`, uploadedId);
+          const res = await G.delete('/api/model/project_upload', { id: uploadedId });
+          console.log(`删除${artifactType}资源响应:`, res);
+          
+          if (res && res.errorMsg) {
+            console.error(`删除${artifactType}资源返回错误:`, res.errorMsg);
+            // 删除失败，不清空ID，保留重试机会
+            return;
+          }
+          
+          // 只有删除成功才清空ID
+          this.wizardUploadedResourceIds[artifactType] = null;
+          // 重置上传标志，允许重新上传
+          this.wizardResourceUploaded[artifactType] = false;
+          this.wizardUploadedFileNames[artifactType] = '';
+          console.log(`删除${artifactType}资源成功，已重置ID和标志`);
+        } catch (error) {
+          console.error(`删除步骤${artifactType}的资源失败:`, error);
+          // 删除失败，不清空ID，保留重试机会
+        } finally {
+          this.wizardDeletingResourceIds[artifactType] = false;
+        }
+      },
+      handleWizardCodeFileChange(file, fileList) {
+        // 注意：删除操作在 on-remove 事件中处理，这里只处理文件添加
+        // 检查文件是否有效
+        if (file && file.raw) {
+          // 校验文件格式
+          const allowedExtensions = ['.zip', '.rar', '.7z'];
+          const fileName = file.name.toLowerCase();
+          const ext = '.' + fileName.split('.').pop();
+          
+          if (!allowedExtensions.includes(ext)) {
+            G.alertx('只能上传 .zip、.rar、.7z 格式的文件');
+            // 移除无效文件
+            this.wizardCodeFileList = fileList.filter(f => f.uid !== file.uid);
+            return;
+          }
+          
+          // 校验文件大小 (100MB = 100 * 1024 * 1024)
+          const maxSize = 100 * 1024 * 1024;
+          if (file.size > maxSize) {
+            G.alertx('文件大小不能超过100MB');
+            this.wizardCodeFileList = fileList.filter(f => f.uid !== file.uid);
+            return;
+          }
+        }
+        
+        this.wizardCodeFileList = fileList;
+      },
+      handleWizardVideoFileChange(file, fileList) {
+        // 注意：删除操作在 on-remove 事件中处理，这里只处理文件添加
+        
+        // 检查文件是否有效
+        if (file && file.raw) {
+          // 校验文件格式
+          const allowedExtensions = ['.mp4', '.avi', '.mov', '.wmv', '.flv', '.mkv', '.webm'];
+          const fileName = file.name.toLowerCase();
+          const ext = '.' + fileName.split('.').pop();
+          
+          if (!allowedExtensions.includes(ext)) {
+            G.alertx('只能上传 mp4、avi、mov 等视频格式');
+            this.wizardVideoFileList = fileList.filter(f => f.uid !== file.uid);
+            return;
+          }
+          
+          // 校验文件大小 (500MB)
+          const maxSize = 500 * 1024 * 1024;
+          if (file.size > maxSize) {
+            G.alertx('视频文件大小不能超过500MB');
+            this.wizardVideoFileList = fileList.filter(f => f.uid !== file.uid);
+            return;
+          }
+        }
+        
+        this.wizardVideoFileList = fileList;
+      },
+      handleWizardDocFileChange(file, fileList) {
+        // 注意：删除操作在 on-remove 事件中处理，这里只处理文件添加
+        
+        // 检查文件是否有效
+        if (file && file.raw) {
+          // 校验文件格式
+          const allowedExtensions = ['.pdf', '.doc', '.docx', '.txt', '.md'];
+          const fileName = file.name.toLowerCase();
+          const ext = '.' + fileName.split('.').pop();
+          
+          if (!allowedExtensions.includes(ext)) {
+            G.alertx('只能上传 .pdf、.doc、.docx、.txt、.md 格式的文件');
+            this.wizardDocFileList = fileList.filter(f => f.uid !== file.uid);
+            return;
+          }
+          
+          // 校验文件大小 (50MB)
+          const maxSize = 50 * 1024 * 1024;
+          if (file.size > maxSize) {
+            G.alertx('文档文件大小不能超过50MB');
+            this.wizardDocFileList = fileList.filter(f => f.uid !== file.uid);
+            return;
+          }
+        }
+        
+        this.wizardDocFileList = fileList;
+      },
+      // on-remove事件处理：用户点击X删除文件时触发
+      handleWizardCodeFileRemove(file, fileList) {
+        console.log('Code文件被移除, fileList:', fileList);
+        this.wizardCodeFileList = fileList;
+        // 删除文件时，删除已上传的资源
+        this.checkAndDeleteUploadedResource('code');
+      },
+      handleWizardVideoFileRemove(file, fileList) {
+        console.log('Video文件被移除, fileList:', fileList);
+        this.wizardVideoFileList = fileList;
+        this.checkAndDeleteUploadedResource('video');
+      },
+      handleWizardDocFileRemove(file, fileList) {
+        console.log('Doc文件被移除, fileList:', fileList);
+        this.wizardDocFileList = fileList;
+        this.checkAndDeleteUploadedResource('doc');
+      },
+      async handleSaveCourseInfo() {
+        this.$refs.editCourseForm.validate(async (valid) => {
+          if (!valid) return;
+          this.savingCourseInfo = true;
+          try {
+            // 根据是否项目课程自动设置访问范围
+            const accessScope = this.editCourseForm.is_project_course === 1 ? 'public' : 'class';
+            
+            const payload = {
+              id: this.course.id,
+              remark: this.editCourseForm.remark,
+              is_project_course: this.editCourseForm.is_project_course,
+              access_scope: accessScope
+            };
+
+            if (this.editCourseForm.is_project_course === 1) {
+              payload.for_grade = this.editCourseForm.for_grade || undefined;
+              payload.pro_type = this.editCourseForm.pro_type || undefined;
+            } else {
+              // 关闭项目课程时，重置相关字段
+              payload.for_grade = undefined;
+              payload.pro_type = undefined;
+              payload.project_env_required = undefined;
+            }
+
+            const result = await G.put('/api/model/sp_course', payload);
+            if (result && result.errorMsg) {
+              throw new Error(result.errorMsg);
+            }
+
+            // 如果不再是项目课程，清空课程-软件关联
+            if (this.editCourseForm.is_project_course !== 1) {
+              try {
+                await G.post(`/api/project/course/${this.course.id}/software`, { software_ids: [] });
+              } catch (e) {
+                console.warn('清空课程软件关联失败:', e);
+              }
+            }
+
+            G.alertx('保存成功');
+            this.editCourseDialogVisible = false;
+            // 重新加载课程数据
+            await this.loadCourse();
+            // 重新加载项目类型列表（可能新增了类型）
+            await this.loadProjectTypes();
+          } catch (error) {
+            console.error('保存失败:', error);
+            G.alertx('保存失败: ' + (error.message || '未知错误'));
+          } finally {
+            this.savingCourseInfo = false;
+          }
+        });
+      },
+      async handleManageSoftware() {
+        try {
+          const relations = await G.get(`/api/project/course/${this.course.id}/software`);
+          const selectedIds = Array.isArray(relations)
+            ? relations.map(r => r.software_id || r.software?.id).filter(id => id)
+            : [];
+          // 设置选中的软件ID
+          this.selectedSoftwareIds = selectedIds;
+          // 重置搜索和筛选
+          this.softwareSearchKeyword = '';
+          this.softwareCategoryFilter = '';
+          this.filterSoftwareList();
+          this.softwareDialogVisible = true;
+          // 等待表格渲染后设置选中状态
+          this.$nextTick(() => {
+            if (this.$refs.softwareTable) {
+              // 先清空所有选中
+              this.$refs.softwareTable.clearSelection();
+              // 然后选中已关联的软件
+              this.filteredSoftwareList.forEach(row => {
+                if (selectedIds.includes(row.id)) {
+                  this.$refs.softwareTable.toggleRowSelection(row, true);
+                }
+              });
+            }
+          });
+        } catch (error) {
+          console.error('加载软件关联失败:', error);
+          this.selectedSoftwareIds = [];
+          this.softwareSearchKeyword = '';
+          this.softwareCategoryFilter = '';
+          this.filterSoftwareList();
+          this.softwareDialogVisible = true;
+        }
+      },
+      async handleSaveSoftware() {
+        if (!this.course || !this.course.id) return;
+        this.savingSoftware = true;
+        try {
+          const result = await G.post(`/api/project/course/${this.course.id}/software`, {
+            software_ids: this.selectedSoftwareIds
+          });
+          if (result && result.errorMsg) {
+            throw new Error(result.errorMsg);
+          }
+          G.alertx('保存成功');
+          this.softwareDialogVisible = false;
+          // 重新加载课程数据（从服务器获取最新数据，包括更新后的环境摘要）
+          await this.loadCourse();
+        } catch (error) {
+          console.error('保存软件关联失败:', error);
+          G.alertx('保存失败: ' + (error.message || '未知错误'));
+        } finally {
+          this.savingSoftware = false;
+        }
+      },
+      handleUploadResource() {
+        this.resetUploadForm();
+        this.uploadDialogVisible = true;
+      },
+      resetUploadForm() {
+        this.uploadForm = {
+          title: '',
+          artifact_type: 'cover'
+        };
+        this.uploadActiveTab = 'cover';
+        this.codeFileList = [];
+        this.imageFileList = [];
+        this.coverFileList = [];
+        this.videoFileList = [];
+        this.docFileList = [];
+        this.uploading = false;
+        this.uploadProgress = 0;
+        this.uploadStatusText = '';
+      },
+      handleCodeFileChange(file, fileList) {
+        this.codeFileList = fileList;
+      },
+      handleImageFileChange(file, fileList) {
+        this.imageFileList = fileList;
+      },
+      handleImageFileRemove(file, fileList) {
+        this.imageFileList = fileList;
+      },
+      handleCoverFileChange(file, fileList) {
+        this.coverFileList = fileList;
+      },
+      handleCoverFileRemove(file, fileList) {
+        this.coverFileList = fileList;
+      },
+      handleVideoFileChange(file, fileList) {
+        this.videoFileList = fileList;
+      },
+      handleDocFileChange(file, fileList) {
+        this.docFileList = fileList;
+      },
+      async handleConfirmUpload() {
+        if (!this.course || !this.course.id) {
+          G.alertx('课程信息不存在');
+          return;
+        }
+
+        let files = [];
+        let artifactType = 'cover';
+
+        // 根据当前标签页获取文件
+        if (this.uploadActiveTab === 'cover') {
+          files = this.coverFileList.map(f => f.raw || f);
+          artifactType = 'cover';
+        } else if (this.uploadActiveTab === 'code') {
+          files = this.codeFileList.map(f => f.raw || f);
+          artifactType = 'code';
+        } else if (this.uploadActiveTab === 'image') {
+          files = this.imageFileList.map(f => f.raw || f);
+          artifactType = 'image';
+        } else if (this.uploadActiveTab === 'video') {
+          files = this.videoFileList.map(f => f.raw || f);
+          artifactType = 'video';
+        } else if (this.uploadActiveTab === 'doc') {
+          files = this.docFileList.map(f => f.raw || f);
+          artifactType = 'doc';
+        }
+
+        // 检查是否有文件
+        if (files.length === 0) {
+          G.alertx('请选择要上传的文件');
+          return;
+        }
+
+        this.uploading = true;
+        this.uploadProgress = 0;
+        this.uploadStatusText = '正在上传...';
+
+        try {
+          const teacherInfo = G.Storage.get('userInfo');
+          const courseId = this.course.id;
+
+          // 上传文件到 Python 服务
+          for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            this.uploadProgress = Math.floor((i / files.length) * 80);
+            this.uploadStatusText = `正在上传 ${file.name}...`;
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // 使用低代码框架上传接口
+            const uploadResponse = await G.post('/upload', formData);
+            if (!uploadResponse || uploadResponse.errorMsg) {
+              throw new Error(`文件 ${file.name} 上传失败: ${uploadResponse?.errorMsg || '未知错误'}`);
+            }
+            const fileId = uploadResponse.id;
+
+            // 上传成功后保存到 project_upload 表
+            this.uploadProgress = 80 + (i / files.length) * 15;
+            this.uploadStatusText = `正在保存资源信息 ${i + 1}/${files.length}...`;
+
+            // 使用低代码框架的文件访问路径: /file/{id}
+            const fileName = file.name;
+            const filePath = `/file/${fileId}`;
+
+            const uploadData = {
+              sp_course_id: courseId,
+              artifact_type: artifactType,
+              title: this.uploadForm.title || fileName,
+              file_name: fileName,
+              file_path: filePath, // 统一使用 file_path 保存文件路径
+              file_size: file.size || 0,
+              file_type: file.name.split('.').pop()?.toLowerCase() || '',
+              sp_teacher_id: teacherInfo.userId,
+              user_name: teacherInfo.teacher?.name || teacherInfo.userName || '未知',
+              status: '1',
+            };
+
+            const saveResponse = await G.post('/api/project/upload', uploadData);
+            if (saveResponse.errorMsg) {
+              throw new Error(`保存资源信息失败: ${saveResponse.errorMsg}`);
+            }
+          }
+
+          this.uploadProgress = 100;
+          this.uploadStatusText = '上传完成！';
+          
+          G.alertx('上传成功');
+          this.uploadDialogVisible = false;
+          // 上传成功后重置到第一页并重新加载
+          this.resourcePageNum = 1;
+          this.loadResources();
+        } catch (error) {
+          console.error('上传失败:', error);
+          G.alertx('上传失败: ' + (error.message || '未知错误'));
+        } finally {
+          this.uploading = false;
+          setTimeout(() => {
+            this.uploadProgress = 0;
+            this.uploadStatusText = '';
+          }, 2000);
+        }
+      },
+      async handleViewResource(row) {
+        // 查看资源详情（优先 Node，失败回退 Python）
+        if (!row.file_path) {
+          G.alertx('文件路径不存在');
+          return;
+        }
+
+        try {
+          const filePath = row.file_path;
+          const isNodePath = filePath.startsWith('/file/');
+          
+          // 优先尝试 Node 方式
+          if (isNodePath) {
+            try {
+              // 检测文件是否存在（HEAD 请求）
+              const checkResponse = await fetch(filePath, { 
+                method: 'HEAD',
+                cache: 'no-cache'
+              });
+              
+              if (checkResponse.ok) {
+                // 文件存在，使用 Node 方式打开
+                window.open(filePath, '_blank');
+                return;
+              } else {
+                // Node 文件不存在，回退到 Python 方式
+                console.warn('Node 文件不存在（状态码：' + checkResponse.status + '），回退到 Python 方式');
+                // 继续执行下面的 Python 方式逻辑
+              }
+            } catch (nodeError) {
+              // Node 检测失败，尝试直接打开，如果失败再回退
+              console.warn('Node 文件检测失败，尝试直接打开:', nodeError);
+              try {
+                window.open(filePath, '_blank');
+                // 如果直接打开成功，返回（浏览器会处理）
+                return;
+              } catch (openError) {
+                // 直接打开也失败，回退到 Python 方式
+                console.warn('直接打开 Node 文件也失败，回退到 Python 方式:', openError);
+                // 继续执行下面的 Python 方式逻辑
+              }
+            }
+          }
+          
+          // 使用 Python 方式（原始路径不是 Node 格式，或 Node 方式失败）
+          const pythonUrl = G.Storage.get('PYTHONURL');
+          if (!pythonUrl) {
+            throw new Error('Python服务地址未配置');
+          }
+          
+          let downloadUrl;
+          if (isNodePath) {
+            // 如果原来是 Node 路径但失败了，使用 file_name 构建 Python URL
+            const fileName = row.file_name;
+            const courseId = this.course?.id;
+            if (courseId && fileName) {
+              const encodedFileName = encodeURIComponent(fileName);
+              downloadUrl = `${pythonUrl}/download/${courseId}/${encodedFileName}`;
+            } else {
+              throw new Error('无法构建Python下载URL：缺少文件名或课程ID');
+            }
+          } else {
+            // 原始路径不是 Node 格式，直接拼接 Python URL
+            downloadUrl = pythonUrl + (filePath.startsWith('/') ? filePath : '/' + filePath);
+          }
+          
+          window.open(downloadUrl, '_blank');
+        } catch (error) {
+          console.error('打开文件失败:', error);
+          G.alertx('打开文件失败：' + (error.message || '未知错误'));
+        }
+      },
+      handleDeleteResource(row) {
+        // 使用 Element UI 的确认对话框
+        this.$confirm('确定要删除该资源吗？', '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }).then(async () => {
+          try {
+            // 打印调试信息
+            console.log('删除资源参数:', { id: row.id, sp_course_id: row.sp_course_id });
+            
+            const deleteParams = { id: row.id };
+            // 如果有 sp_course_id，也一并传递，确保删除的是当前课程的资数
+            if (row.sp_course_id) {
+              deleteParams.sp_course_id = row.sp_course_id;
+            }
+            
+            const res = await G.delete('/api/model/project_upload', deleteParams);
+            console.log('删除响应:', res);
+            
+            // 检查删除结果
+            if (res && res.errorMsg) {
+              throw new Error(res.errorMsg);
+            }
+            
+            this.$message.success('删除成功');
+            // 删除后检查当前页是否还有数据，如果没有则回到上一页
+            if (this.resourceList.length === 1 && this.resourcePageNum > 1) {
+              this.resourcePageNum--;
+            }
+            this.loadResources();
+          } catch (error) {
+            console.error('删除失败:', error);
+            this.$message.error('删除失败: ' + (error.message || '未知错误'));
+          }
+        }).catch(() => {
+          // 用户取消，不做任何操作
+        });
+      },
+      handleAddSoftware() {
+        this.softwareDialogTitle = '新增软件';
+        this.softwareForm = {
+          name: '',
+          version: '',
+          category: '',
+          description: '',
+          status: 1
+        };
+        this.softwareEditDialogVisible = true;
+      },
+      async handleEditSoftware(row) {
+        // 检查是否已绑定课程
+        if (row.boundCount > 0) {
+          G.alertx(`该软件已被 ${row.boundCount} 个课程绑定，无法编辑。如需修改，请先解除所有课程绑定。`);
+          return;
+        }
+        this.softwareDialogTitle = '编辑软件';
+        this.softwareForm = { ...row };
+        this.softwareEditDialogVisible = true;
+      },
+      handleDeleteSoftware(row) {
+        // 检查是否已绑定课程
+        if (row.boundCount > 0) {
+          this.$message.warning(`该软件已被 ${row.boundCount} 个课程绑定，无法删除。请先解除所有课程绑定。`);
+          return;
+        }
+        this.$confirm('确定要删除该软件吗？', '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        }).then(async () => {
+          try {
+            await G.delete('/api/project/software', { id: row.id });
+            this.$message.success('删除成功');
+            this.loadSoftwareList();
+          } catch (error) {
+            console.error('删除失败:', error);
+            this.$message.error('删除失败');
+          }
+        }).catch(() => {
+          // 用户取消
+        });
+      },
+      async handleSaveSoftwareItem() {
+        this.$refs.softwareForm.validate(async (valid) => {
+          if (!valid) return;
+          this.savingSoftwareItem = true;
+          try {
+            if (this.softwareForm.id) {
+              await G.put('/api/project/software', this.softwareForm);
+            } else {
+              await G.post('/api/project/software', this.softwareForm);
+            }
+            G.alertx('保存成功');
+            this.softwareEditDialogVisible = false;
+            this.loadSoftwareList();
+          } catch (error) {
+            console.error('保存失败:', error);
+            G.alertx('保存失败: ' + (error.message || '未知错误'));
+          } finally {
+            this.savingSoftwareItem = false;
+          }
+        });
+      },
+      getTypeLabel(type) {
+        const map = {
+          'cover': '项目封面',
+          'code': '代码包',
+          'video': '视频',
+          'image': '图片',
+          'doc': '文档'
+        };
+        return map[type] || '未知';
+      },
+      getTypeTagType(type) {
+        const map = {
+          'cover': 'success',
+          'code': 'primary',
+          'video': 'success',
+          'image': 'warning',
+          'doc': 'info'
+        };
+        return map[type] || 'info';
+      },
+      getStatusLabel(status) {
+        const map = {
+          0: '处理中',
+          1: '处理完成',
+          '-1': '处理失败'
+        };
+        return map[status] || '未知';
+      },
+      getStatusTagType(status) {
+        const map = {
+          0: 'warning',
+          1: 'success',
+          '-1': 'danger'
+        };
+        return map[status] || 'info';
+      },
+      formatFileSize(bytes) {
+        if (!bytes) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+      },
+      goToCourseSelection() {
+        G.$go('/pages/courseSelection/list');
+      }
+    }
+  });
+})(Y)
+</script>
+
+<style scoped>
+.project-course-page {
+  /* margin-top: 70px; */
+  padding: 20px;
+}
+
+.course-info-card {
+  margin-bottom: 20px;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+}
+
+.course-name {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.course-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.info-item {
+  display: flex;
+  align-items: center;
+}
+
+.info-item .label {
+  font-weight: 500;
+  margin-right: 8px;
+  color: #606266;
+}
+
+.action-card {
+  margin-bottom: 20px;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.resources-card {
+  margin-bottom: 20px;
+}
+
+.empty-resources {
+  text-align: center;
+  padding: 40px;
+  color: #909399;
+}
+
+.empty-resources i {
+  font-size: 48px;
+  margin-bottom: 10px;
+}
+
+.no-course {
+  padding: 40px;
+  text-align: center;
+}
+
+/* 步骤条对话框样式 */
+.wizard-step-content {
+  min-height: 300px;
+  padding: 20px 0;
+}
+</style>
+

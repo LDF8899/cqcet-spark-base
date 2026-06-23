@@ -1,0 +1,922 @@
+<template>
+    <master :title="title">
+        <div class="quiz-detail-container">
+            <div class="content-header">
+                <button class="back-btn" @click="goBack()">← 返回</button>
+                <h1>📊 抢答详情</h1>
+            </div>
+
+            <div class="content-body">
+                <div id="loadingState" class="loading-state">
+                    <div class="icon">⏳</div>
+                    <h3>加载中...</h3>
+                    <p>正在获取抢答详细信息</p>
+                </div>
+
+                <div id="detailContent" style="display: none;">
+                    <!-- 基本信息卡片 -->
+                    <div class="info-card">
+                        <div class="card-header">
+                            <h2>📝 基本信息</h2>
+                            <span id="statusBadge" class="status-badge">进行中</span>
+                        </div>
+                        <div class="info-grid">
+                            <div class="info-item">
+                                <div class="info-label">抢答标题</div>
+                                <div class="info-value" id="quizTitle">-</div>
+                            </div>
+                            <div class="info-item full-width">
+                                <div class="info-label">问题内容</div>
+                                <div class="info-value" id="quizContent">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">答题方式</div>
+                                <div class="info-value" id="answerType">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">倒计时</div>
+                                <div class="info-value" id="countdown">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">基础分数</div>
+                                <div class="info-value" id="baseScore">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">得分模式</div>
+                                <div class="info-value" id="scoreMode">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">正确答案</div>
+                                <div class="info-value" id="correctAnswer">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">创建时间</div>
+                                <div class="info-value" id="createdAt">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">开始时间</div>
+                                <div class="info-value" id="startedAt">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">结束时间</div>
+                                <div class="info-value" id="endedAt">-</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 统计概览卡片 -->
+                    <div class="stats-card">
+                        <div class="card-header">
+                            <h2>📊 统计概览</h2>
+                        </div>
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="stat-number total" id="totalStudents">0</div>
+                                <div class="stat-label">总抢答人数</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-number correct" id="correctCount">0</div>
+                                <div class="stat-label">正确人数</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-number wrong" id="wrongCount">0</div>
+                                <div class="stat-label">错误人数</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-number" id="correctRate">0%</div>
+                                <div class="stat-label">正确率</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-number" id="avgScore">0</div>
+                                <div class="stat-label">平均分</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-number" id="avgTime">0s</div>
+                                <div class="stat-label">平均用时</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 操作按钮 -->
+                    <div class="action-buttons">
+<!--                        <button id="startBtn" class="btn btn-success" @click="startQuiz()" style="display: none;">▶️ 开始抢答</button>-->
+<!--                        <button id="endBtn" class="btn btn-danger" @click="endQuiz()" style="display: none;">⏹️ 结束抢答</button>-->
+                        <button class="btn btn-primary" @click="refreshData()">🔄 刷新数据</button>
+                        <button class="btn btn-default" @click="viewScoreBoard()">🏆 查看排行榜</button>
+                    </div>
+
+                    <!-- 学生答案列表 -->
+                    <div class="answers-card">
+                        <div class="card-header">
+                            <h2>📋 学生答案列表 (<span id="answerCount">0</span>人)</h2>
+                            <div class="filter-group">
+                                <button class="filter-btn active" @click="filterAnswers('all')">全部</button>
+                                <button class="filter-btn" @click="filterAnswers('correct')">正确</button>
+                                <button class="filter-btn" @click="filterAnswers('wrong')">错误</button>
+                                <button class="filter-btn" @click="filterAnswers('pending')">待批改</button>
+                            </div>
+                        </div>
+                        <div id="answerList" class="answer-list">
+                            <!-- 动态生成 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </master>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "抢答详情"
+        }, {
+            data: {
+                title: '抢答详情',
+                quizId: null,
+                quizData: null,
+                answers: [],
+                currentFilter: 'all'
+            },
+            async mounted() {
+                this.quizId = sessionStorage.getItem('currentQuizId');
+                console.log('🔍 从 sessionStorage 获取的 quizId:', this.quizId);
+                if (!this.quizId) {
+                    alert('未找到抢答信息');
+                    this.goBack();
+                    return;
+                }
+                await this.loadData();
+            },
+            methods: {
+                async loadData() {
+                    this.showLoading();
+                    try {
+                        console.log('📡 开始加载抢答数据，quizId:', this.quizId);
+                        await this.loadQuizDetail();
+                        console.log('✅ 抢答题目加载完成:', this.quizData);
+                        await this.loadAnswers();
+                        console.log('✅ 学生答案加载完成，数量:', this.answers.length);
+                        this.showDetail();
+                    } catch (error) {
+                        console.error('❌ 加载数据失败:', error);
+                        this.showError('加载失败：' + error.message);
+                    }
+                },
+
+                async loadQuizDetail() {
+                    console.log('📡 请求抢答详情 API:', `/api/quiz/${this.quizId}`);
+                    const result = await G.get(`/api/quiz/${this.quizId}`);
+                    console.log('📦 抢答详情返回结果:', result);
+                    console.log('📦 返回的 data 完整内容:', JSON.stringify(result.data, null, 2));
+                    if (result.success && result.data) {
+                        this.quizData = result.data;
+                        console.log('✅ 抢答数据加载成功');
+                        console.log('   - 标题 (title):', this.quizData.title);
+                        console.log('   - 内容 (content):', this.quizData.content);
+                        console.log('   - 正确答案 (correct_answer):', this.quizData.correct_answer);
+                        console.log('   - 答题方式 (answer_type):', this.quizData.answer_type);
+                    } else {
+                        console.error('❌ 抢答数据加载失败:', result);
+                        throw new Error('抢答不存在或数据为空');
+                    }
+                },
+
+                async loadAnswers() {
+                    console.log('📡 请求学生答案 API:', `/api/quiz/${this.quizId}/answers`);
+                    const result = await G.get(`/api/quiz/${this.quizId}/answers`);
+                    console.log('📦 学生答案返回结果:', result);
+                    if (result.success) {
+                        this.answers = result.data || [];
+                        console.log('✅ 加载到', this.answers.length, '条答案');
+                    } else {
+                        console.error('❌ 答案加载失败:', result);
+                        this.answers = [];
+                    }
+                },
+
+                showDetail() {
+                    document.getElementById('loadingState').style.display = 'none';
+                    document.getElementById('detailContent').style.display = 'block';
+
+                    console.log('📊 开始显示详情 - quizData 完整对象:', this.quizData);
+
+                    // 基本信息 - 增加详细调试和空值检查
+                    const titleValue = (this.quizData && this.quizData.title) ? this.quizData.title : '-';
+                    const contentValue = (this.quizData && this.quizData.content) ? this.quizData.content : '-';
+
+                    console.log('📝 设置标题:', titleValue);
+                    console.log('📝 设置内容:', contentValue);
+
+                    document.getElementById('quizTitle').textContent = titleValue;
+                    document.getElementById('quizContent').textContent = contentValue;
+
+                    const answerTypeMap = { 'written': '✍️ 书面作答', 'oral': '🗣️ 口述作答' };
+                    const answerTypeValue = answerTypeMap[this.quizData.answer_type] || this.quizData.answer_type || '-';
+                    document.getElementById('answerType').textContent = answerTypeValue;
+
+                    const countdownValue = ((this.quizData && this.quizData.countdown) || 0) + '秒';
+                    const baseScoreValue = ((this.quizData && this.quizData.score) || 0) + '分';
+                    document.getElementById('countdown').textContent = countdownValue;
+                    document.getElementById('baseScore').textContent = baseScoreValue;
+
+                    const scoreModeMap = { 'fixed': '🎯 固定分数', 'decreasing': '⏰ 递减分数' };
+                    const scoreModeValue = scoreModeMap[this.quizData.score_mode] || this.quizData.score_mode || '-';
+                    document.getElementById('scoreMode').textContent = scoreModeValue;
+
+                    // 正确答案直接显示原始值,不做任何替换,保持严格大小写
+                    const correctAnswerRaw = (this.quizData && this.quizData.correct_answer) ? this.quizData.correct_answer : '-';
+                    console.log('📝 正确答案原始值:', correctAnswerRaw);
+                    document.getElementById('correctAnswer').textContent = correctAnswerRaw;
+
+                    const createdAtValue = this.formatTime(this.quizData.created_at);
+                    const startedAtValue = this.formatTime(this.quizData.started_at) || '-';
+                    const endedAtValue = this.formatTime(this.quizData.ended_at) || '-';
+                    document.getElementById('createdAt').textContent = createdAtValue;
+                    document.getElementById('startedAt').textContent = startedAtValue;
+                    document.getElementById('endedAt').textContent = endedAtValue;
+
+                    // 状态徽章
+                    const statusBadge = document.getElementById('statusBadge');
+                    const statusMap = {
+                        'pending': { text: '🟡 未开始', class: 'status-pending' },
+                        'active': { text: '🔴 进行中', class: 'status-active' },
+                        'ended': { text: '⚫ 已结束', class: 'status-ended' }
+                    };
+                    const status = statusMap[this.quizData.status] || { text: this.quizData.status || '-', class: '' };
+                    statusBadge.textContent = status.text;
+                    statusBadge.className = 'status-badge ' + status.class;
+
+                    console.log('✅ 基本信息显示完成');
+
+                    // 统计数据
+                    this.updateStats();
+
+                    // 答案列表
+                    this.displayAnswers(this.answers);
+                },
+
+                // async loadAnswers() {
+                //     console.log('📡 请求学生答案 API:', `/api/quiz/${this.quizId}/answers`);
+                //     const result = await G.get(`/api/quiz/${this.quizId}/answers`);
+                //     console.log('📦 学生答案返回结果:', result);
+                //     if (result.success) {
+                //         this.answers = result.data || [];
+                //         console.log('✅ 加载到', this.answers.length, '条答案');
+                //     } else {
+                //         console.error('❌ 答案加载失败:', result);
+                //         this.answers = [];
+                //     }
+                // },
+// ... existing code ...
+
+//                     // 如果有答案记录，说明抢答存在，从答案中获取 quiz 信息
+//                     if (result.data && result.data.length > 0) {
+//                         // 从第一个答案中获取抢答基本信息（需要从其他接口获取）
+//                         const quizListResult = await G.get('/api/quiz/list');
+//                         if (quizListResult.success && quizListResult.data) {
+//                             const quiz = quizListResult.data.find(q => q.id === this.quizId);
+//                             if (quiz) {
+//                                 this.quizData = quiz;
+//                                 return;
+//                             }
+//                         }
+//                     }
+//
+//                     // 如果没有答案记录，尝试直接从列表查找
+//                     const quizListResult = await G.get('/api/quiz/list');
+//                     if (quizListResult.success && quizListResult.data) {
+//                         this.quizData = quizListResult.data.find(q => q.id === this.quizId);
+//                     }
+//
+//                     if (!this.quizData) {
+//                         throw new Error('抢答不存在');
+//                     }
+//                 },
+// // ... existing code ...
+
+
+
+
+                // async loadAnswers() {
+                //     const result = await G.get(`/api/quiz/${this.quizId}/answers`);
+                //     if (result.success) {
+                //         this.answers = result.data || [];
+                //     }
+                // },
+
+                // showDetail() {
+                //     document.getElementById('loadingState').style.display = 'none';
+                //     document.getElementById('detailContent').style.display = 'block';
+                //
+                //     // 基本信息
+                //     document.getElementById('quizTitle').textContent = this.quizData.title || '-';
+                //     document.getElementById('quizContent').textContent = this.quizData.content || '-';
+                //
+                //     const answerTypeMap = { 'written': '✍️ 书面作答', 'oral': '🗣️ 口述作答' };
+                //     document.getElementById('answerType').textContent = answerTypeMap[this.quizData.answer_type] || this.quizData.answer_type || '-';
+                //
+                //     document.getElementById('countdown').textContent = (this.quizData.countdown || 0) + '秒';
+                //     document.getElementById('baseScore').textContent = (this.quizData.score || 0) + '分';
+                //
+                //     const scoreModeMap = { 'fixed': '🎯 固定分数', 'decreasing': '⏰ 递减分数' };
+                //     document.getElementById('scoreMode').textContent = scoreModeMap[this.quizData.score_mode] || this.quizData.score_mode || '-';
+                //
+                //     document.getElementById('correctAnswer').textContent = this.quizData.correct_answer || '-';
+                //     document.getElementById('createdAt').textContent = this.formatTime(this.quizData.created_at);
+                //     document.getElementById('startedAt').textContent = this.formatTime(this.quizData.started_at) || '-';
+                //     document.getElementById('endedAt').textContent = this.formatTime(this.quizData.ended_at) || '-';
+                //
+                //     // 状态徽章
+                //     const statusBadge = document.getElementById('statusBadge');
+                //     const statusMap = {
+                //         'pending': { text: '🟡 未开始', class: 'status-pending' },
+                //         'active': { text: '🔴 进行中', class: 'status-active' },
+                //         'ended': { text: '⚫ 已结束', class: 'status-ended' }
+                //     };
+                //     const status = statusMap[this.quizData.status] || { text: this.quizData.status, class: '' };
+                //     statusBadge.textContent = status.text;
+                //     statusBadge.className = 'status-badge ' + status.class;
+                //
+                //     // 修改正确答案显示格式（空格分隔改为逗号显示）
+                //     const correctAnswerDisplay = (this.quizData.correct_answer || '-').replace(/ /g, '，');
+                //     document.getElementById('correctAnswer').textContent = correctAnswerDisplay;
+                //
+                //     // 统计数据
+                //     this.updateStats();
+                //
+                //     // 答案列表
+                //     this.displayAnswers(this.answers);
+                // },
+
+                updateStats() {
+                    const total = this.answers.length;
+                    const correct = this.answers.filter(a => a.is_correct === 1).length;
+                    const wrong = this.answers.filter(a => a.is_correct === 2).length;
+                    const correctRate = total > 0 ? Math.round((correct / total) * 100) : 0;
+
+                    const totalScore = this.answers.reduce((sum, a) => sum + (a.score || 0), 0);
+                    const avgScore = total > 0 ? Math.round(totalScore / total) : 0;
+
+                    const totalTime = this.answers.reduce((sum, a) => sum + (a.answer_time || 0), 0);
+                    const avgTime = total > 0 ? Math.round(totalTime / total) : 0;
+
+                    document.getElementById('totalStudents').textContent = total;
+                    document.getElementById('correctCount').textContent = correct;
+                    document.getElementById('wrongCount').textContent = wrong;
+                    document.getElementById('correctRate').textContent = correctRate + '%';
+                    document.getElementById('avgScore').textContent = avgScore;
+                    document.getElementById('avgTime').textContent = avgTime + 's';
+                },
+
+                // 原第 248-288 行替换为：
+                displayAnswers(answers) {
+                    const list = document.getElementById('answerList');
+                    document.getElementById('answerCount').textContent = answers.length;
+
+                    if (answers.length === 0) {
+                        list.innerHTML = '<div class="empty-state">暂无学生答案</div>';
+                        return;
+                    }
+
+                    list.innerHTML = '';
+                    answers.forEach((item, index) => {
+                        const div = document.createElement('div');
+                        div.className = `answer-item ${item.is_correct === 1 ? 'correct' : (item.is_correct === 2 ? 'wrong' : 'pending')}`;
+
+                        const statusText = item.is_correct === 1 ? '✔ 正确' : (item.is_correct === 2 ? '✘ 错误' : '⏳ 待批改');
+                        const statusClass = item.is_correct === 1 ? 'status-correct' : (item.is_correct === 2 ? 'status-wrong' : 'status-pending');
+
+                        div.innerHTML = `
+            <div class="answer-item-header">
+                <span class="answer-index">${index + 1}</span>
+                <div class="answer-student-info">
+                    <span class="student-name">${this.escapeHtml(item.student_name || '匿名学生')}</span>
+                    <span class="student-id">(${this.escapeHtml(item.student_id || '')})</span>
+                </div>
+                <span class="answer-status ${statusClass}">${statusText}</span>
+            </div>
+            <div class="answer-item-body">
+                <div class="answer-content">
+                    <div class="answer-label">学生答案：</div>
+                    <div class="answer-text">${this.escapeHtml(item.answer || '-')}</div>
+                </div>
+                <div class="answer-meta">
+                    <span>⏱️ 用时：${item.answer_time}秒</span>
+                    <span class="score-tag">+${item.score}分</span>
+                    <span>📅 提交：${this.formatTime(item.submitted_at)}</span>
+                </div>
+            </div>
+        `;
+                        list.appendChild(div);
+                    });
+                },
+
+
+                filterAnswers(filter) {
+                    this.currentFilter = filter;
+
+                    // 更新按钮状态
+                    document.querySelectorAll('.filter-btn').forEach(btn => {
+                        btn.classList.remove('active');
+                    });
+                    event.target.classList.add('active');
+
+                    // 筛选答案
+                    let filtered = [];
+                    switch (filter) {
+                        case 'correct':
+                            filtered = this.answers.filter(a => a.is_correct === 1);
+                            break;
+                        case 'wrong':
+                            filtered = this.answers.filter(a => a.is_correct === 2);
+                            break;
+                        case 'pending':
+                            filtered = this.answers.filter(a => a.is_correct === 0);
+                            break;
+                        default:
+                            filtered = this.answers;
+                    }
+
+                    this.displayAnswers(filtered);
+                },
+
+                async startQuiz() {
+                    try {
+                        const result = await G.post('/api/quiz/start', { quizId: this.quizId });
+                        if (result.success) {
+                            alert('✅ 抢答已开始！');
+                            this.loadData();
+                        } else {
+                            alert('❌ 开始失败：' + result.message);
+                        }
+                    } catch (error) {
+                        alert('❌ 操作失败：' + error.message);
+                    }
+                },
+
+                async endQuiz() {
+                    if (!confirm('确定要结束抢答并自动批改吗？')) return;
+
+                    try {
+                        const result = await G.post('/api/quiz/end', { quizId: this.quizId });
+                        if (result.success) {
+                            alert('✅ 抢答已结束并完成批改！');
+                            this.loadData();
+                        } else {
+                            alert('❌ 结束失败：' + result.message);
+                        }
+                    } catch (error) {
+                        alert('❌ 操作失败：' + error.message);
+                    }
+                },
+
+                refreshData() {
+                    this.loadData();
+                },
+
+                viewScoreBoard() {
+                    G.$go('/pages/quiz/score-board');
+                },
+
+                goBack() {
+                    window.history.back();
+                },
+
+                showLoading() {
+                    document.getElementById('loadingState').style.display = 'block';
+                    document.getElementById('detailContent').style.display = 'none';
+                },
+
+                showError(message) {
+                    const msgDiv = document.getElementById('errorMsg');
+                    if (msgDiv) {
+                        msgDiv.textContent = message;
+                        msgDiv.style.display = 'block';
+                        setTimeout(() => { msgDiv.style.display = 'none'; }, 5000);
+                    } else {
+                        alert(message);
+                    }
+                },
+
+                escapeHtml(str) {
+                    if (!str) return '';
+                    return str.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+                },
+
+                formatTime(dateStr) {
+                    if (!dateStr) return '';
+                    const date = new Date(dateStr);
+                    return date.toLocaleString('zh-CN', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                }
+            }
+        });
+    })(Y)
+</script>
+
+<style>
+    .quiz-detail-container {
+        padding: 20px;
+        background: #f5f7fa;
+        min-height: calc(100vh - 60px);
+    }
+
+    .content-header {
+        background: #fff;
+        padding: 20px;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+        display: flex;
+        align-items: center;
+        gap: 15px;
+    }
+
+    .back-btn {
+        padding: 8px 16px;
+        background: #f5f7fa;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.3s;
+    }
+
+    .back-btn:hover {
+        background: #ecf5ff;
+        border-color: #409eff;
+    }
+
+    .content-header h1 {
+        font-size: 24px;
+        color: #333;
+        font-weight: 600;
+        margin: 0;
+        flex: 1;
+    }
+
+    .content-body {
+        background: #fff;
+        border-radius: 8px;
+        padding: 30px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+        margin-bottom: 20px;
+    }
+
+    .loading-state {
+        text-align: center;
+        padding: 60px;
+    }
+
+    .loading-state .icon {
+        font-size: 48px;
+        margin-bottom: 20px;
+    }
+
+    .info-card,
+    .stats-card,
+    .answers-card {
+        background: #f5f7fa;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+
+    .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding-bottom: 15px;
+        border-bottom: 2px solid #e6e8eb;
+    }
+
+    .card-header h2 {
+        font-size: 18px;
+        color: #333;
+        margin: 0;
+    }
+
+    .status-badge {
+        padding: 5px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .status-badge.status-active {
+        background: #f56c6c;
+        color: white;
+    }
+
+    .status-badge.status-pending {
+        background: #e6a23c;
+        color: white;
+    }
+
+    .status-badge.status-ended {
+        background: #909399;
+        color: white;
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+    }
+
+    .info-item {
+        background: white;
+        padding: 15px;
+        border-radius: 6px;
+    }
+
+    .info-item.full-width {
+        grid-column: 1 / -1;
+    }
+
+    .info-label {
+        font-size: 12px;
+        color: #909399;
+        margin-bottom: 5px;
+    }
+
+    .info-value {
+        font-size: 14px;
+        color: #333;
+        font-weight: 500;
+        word-break: break-word;
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 15px;
+    }
+
+    .stat-item {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        text-align: center;
+    }
+
+    .stat-number {
+        font-size: 28px;
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+
+    .stat-number.total { color: #409eff; }
+    .stat-number.correct { color: #67c23a; }
+    .stat-number.wrong { color: #f56c6c; }
+    .stat-label {
+        font-size: 13px;
+        color: #909399;
+    }
+
+    .action-buttons {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
+
+    .btn {
+        padding: 12px 24px;
+        border: none;
+        border-radius: 4px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .btn-success {
+        background: #67c23a;
+        color: #fff;
+    }
+
+    .btn-success:hover {
+        background: #85ce61;
+    }
+
+    .btn-danger {
+        background: #f56c6c;
+        color: #fff;
+    }
+
+    .btn-danger:hover {
+        background: #f78989;
+    }
+
+    .btn-primary {
+        background: #409eff;
+        color: #fff;
+    }
+
+    .btn-primary:hover {
+        background: #66b1ff;
+    }
+
+    .btn-default {
+        background: #f5f7fa;
+        color: #606266;
+        border: 1px solid #dcdfe6;
+    }
+
+    .btn-default:hover {
+        background: #ecf5ff;
+        border-color: #409eff;
+        color: #409eff;
+    }
+
+    .filter-group {
+        display: flex;
+        gap: 8px;
+    }
+
+    .filter-btn {
+        padding: 6px 12px;
+        background: white;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        font-size: 12px;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .filter-btn.active {
+        background: #409eff;
+        color: white;
+        border-color: #409eff;
+    }
+
+    .answer-list {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+
+    .answer-item {
+        background: white;
+        border-radius: 8px;
+        padding: 15px;
+        border-left: 4px solid #e6e8eb;
+        transition: all 0.3s;
+    }
+
+    .answer-item:hover {
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    .answer-item.correct {
+        border-left-color: #67c23a;
+        background: #f0f9eb;
+    }
+
+    .answer-item.wrong {
+        border-left-color: #f56c6c;
+        background: #fef0f0;
+    }
+
+    .answer-item.pending {
+        border-left-color: #909399;
+    }
+
+    .answer-item-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+
+    .answer-index {
+        width: 28px;
+        height: 28px;
+        background: #409eff;
+        color: white;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+        font-size: 14px;
+        flex-shrink: 0;
+    }
+
+    .answer-student-info {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .student-name {
+        font-weight: 600;
+        color: #333;
+    }
+
+    .student-id {
+        font-size: 12px;
+        color: #909399;
+    }
+
+    .answer-status {
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .answer-status.status-correct {
+        background: #67c23a;
+        color: white;
+    }
+
+    .answer-status.status-wrong {
+        background: #f56c6c;
+        color: white;
+    }
+
+    .answer-status.status-pending {
+        background: #909399;
+        color: white;
+    }
+
+    .answer-item-body {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .answer-content {
+        background: #f5f7fa;
+        padding: 12px;
+        border-radius: 6px;
+    }
+
+    .answer-label {
+        font-size: 12px;
+        color: #909399;
+        margin-bottom: 5px;
+    }
+
+    .answer-text {
+        font-size: 14px;
+        color: #333;
+        word-break: break-word;
+    }
+
+    .answer-meta {
+        display: flex;
+        gap: 15px;
+        font-size: 12px;
+        color: #909399;
+        align-items: center;
+    }
+
+    .score-tag {
+        background: #e6a23c;
+        color: white;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-weight: 600;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 40px;
+        color: #909399;
+    }
+
+    .success-message,
+    .error-message {
+        padding: 12px;
+        border-radius: 4px;
+        margin-bottom: 20px;
+        display: none;
+    }
+
+    .success-message {
+        background: #f0f9eb;
+        color: #67c23a;
+        border: 1px solid #e1f3d8;
+    }
+
+    .error-message {
+        background: #fef0f0;
+        color: #f56c6c;
+        border: 1px solid #fde2e2;
+    }
+</style>

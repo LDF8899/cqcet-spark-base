@@ -1,0 +1,14 @@
+{
+  "reader":{
+    "sourceId":"1846372254687039488",
+    "sourchName":"读取数据源名字",
+    "querySql":"select * from user where createTimeString like '#yesterday%';"
+  },
+  "writer":{
+    "sourceId":"1844199099478446080",
+    "sourchName":"写入数据源名字",
+    "preSql":"delete from user where createTimeString like '#yesterday%';",
+    "table":"user",
+    "column":["*"]
+  }
+}

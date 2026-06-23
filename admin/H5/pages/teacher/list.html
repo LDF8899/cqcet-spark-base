@@ -1,0 +1,222 @@
+<template>
+  <master :title="title">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master",///母版组件
+        "listpage": "/components/List/Page/Page",///通用列表组件
+        "modal": "/components/Modal/Modal"
+      },
+      "navigationBarTitleText": "教师管理",
+      "enablePullDownRefresh": true
+    }, G.modelList({///配置listpage组件
+      modelName: 'sp_teacher',///entity名称
+      title: '教师管理',
+      listPage(list, query) {///query为前一个页面传过来的参数
+        let type = query.type
+        list.getUrl = '/api/model/sp_teacher?join=unit';///列表请求API
+        if (query.type) list.getUrl += '&type=' + query.type
+        list.searchKey = 'name'///搜索字段，来源于列表数据模型
+        list.actions.delet = undefined ///取消行删除按钮
+        list.canCheck = false ///取消选中按钮 同时取消批量删除
+        list.actions.detail = {///定义操作按钮，默认存在修改和删除
+          name: '删除',///按钮名称（执行真实删除）
+          async action(event) {///点击回调（使用 G.confirm 弹窗）
+            var item = event.detail /// 数据
+            if (!item || !item.id) {
+              G.toask('未找到要删除的教师信息')
+              return
+            }
+            // 使用回调式 confirm（兼容项目中不同实现），确认后执行删除
+             G.confirmx('确定要永久删除该教师吗？此操作不可恢复。', function () {
+              // 根据 README 中的前端请求约定，使用 DELETE 并传入 sql.real = true 进行真实删除
+              G.delete('/api/model/sp_teacher', { id: item.id, sql: { real: true } }).then(res => {
+                if (!res || !res.errorMsg) {
+                  G.toask('删除成功')
+                  try {
+                    // 刷新列表：优先使用外层的 list 对象方法（如果存在），否则尝试通过 ref 触发刷新
+                    if (typeof list.getList === 'function') {
+                      list.getList()
+                    } else if (_this && _this.$refs && _this.$refs.listpage && typeof _this.$refs.listpage.getList === 'function') {
+                      _this.$refs.listpage.getList()
+                    } else if (_this && _this.$refs && _this.$refs.listpage && typeof _this.$refs.listpage.reload === 'function') {
+                      _this.$refs.listpage.reload()
+                    } else {
+                      // 兜底：刷新页面
+                      window.location.reload()
+                    }
+                  } catch (e) {
+                    console.error('刷新列表失败:', e)
+                    window.location.reload()
+                  }
+                } else {
+                  G.toask(res.errorMsg || '删除失败')
+                }
+              }).catch(err => {
+                console.error('删除教师失败:', err)
+                G.toask('删除失败')
+              })
+            }, function () {
+              // 取消：不做任何操作
+            })
+          }
+        }
+      },
+      modeleditquery(edit, event, query) {///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+        if (query.type) {
+          edit.values.type = query.type
+          edit.models.type.type = ''
+        }
+
+        // 保存 event.type 以便在 submit 函数中使用
+        var isAdd = event.type == 'add'
+
+        // 设置字段校验规则
+        // 姓名：只能输入中文姓名（英文姓名可选），不能为空
+        if (edit.models.name) {
+          edit.models.name.rule = edit.models.name.rule || {}
+          edit.models.name.rule.NotNull = true
+          edit.models.name.rule.Regx = '^[\\u4e00-\\u9fa5]+(·[\\u4e00-\\u9fa5]+)*$|^[A-Za-z]+(\\s+[A-Za-z]+)*$_gmi__gmi_姓名格式错误：只能输入中文姓名或英文姓名'
+          edit.models.name.rule.MinLength = 1
+        }
+
+        // 职称：不能为空
+        if (edit.models.title) {
+          edit.models.title.rule = edit.models.title.rule || {}
+          edit.models.title.rule.NotNull = true
+          edit.models.title.rule.MinLength = 1
+        }
+
+        // 密码：新增时必填，不能有中文和空格，允许数字、常见符号、大小写字母
+        if (edit.models.passWord && isAdd) {
+          edit.models.passWord.rule = edit.models.passWord.rule || {}
+          edit.models.passWord.rule.NotNull = true
+          edit.models.passWord.rule.Regx = '^[A-Za-z0-9!@#$%^&*()_+\\-=\\[\\]{};\':"\\\\|,.<>\\/?]+$_gmi__gmi_密码格式错误：不能包含中文和空格，只能包含数字、大小写字母和常见符号'
+        }
+
+        // 手机号：确保有正确的格式校验
+        if (edit.models.phone) {
+          edit.models.phone.rule = edit.models.phone.rule || {}
+          edit.models.phone.rule.Phone = true
+        }
+
+        // edit.models.createTime.type = ''
+        // edit.models.createTimeEND.type = ''
+        // edit.models = {///编辑数据模型，默认使用后台返回的对应模型
+        //   title:{
+        //     label:'标题',
+        //     type:'input'
+        //   }
+        // }
+        ///edit.readOnly = true ///设置页面只读
+        ///edit.meth = 'PUT' ///请求方式
+        ///edit.url = '/api/model/article' ///请求地址
+        
+        // 添加提交前校验：确保必填字段有值且格式正确
+        var originalSubmit = edit.submit
+        edit.submit = function(data) {
+          if (!data) return false
+          
+          // 校验必填字段
+          var errors = []
+          
+          // 校验姓名（必填，只能中文或英文）
+          if (!data.name || (typeof data.name === 'string' && data.name.trim() === '')) {
+            errors.push('姓名 不能为空')
+          } else {
+            var nameStr = String(data.name).trim()
+            var namePattern = /^[\u4e00-\u9fa5]+(·[\u4e00-\u9fa5]+)*$|^[A-Za-z]+(\s+[A-Za-z]+)*$/
+            if (!namePattern.test(nameStr)) {
+              errors.push('姓名格式错误：只能输入中文姓名或英文姓名')
+            }
+          }
+          
+          // 校验职称（必填，最小长度1）
+          if (!data.title || (typeof data.title === 'string' && data.title.trim() === '')) {
+            errors.push('教师职称（如教授、讲师） 不能为空')
+          } else if (data.title.length < 1) {
+            errors.push('教师职称（如教授、讲师） 最小长度为1')
+          }
+          
+          // 如果有错误，显示提示并阻止提交
+          if (errors.length > 0) {
+            G.toask(errors.join('\r\n'))
+            return false
+          }
+          
+          // 调用原有的 submit 函数（如果有）
+          if (isAdd) {
+            // 新增时校验密码（必填，不能有中文和空格）
+            if (!data.passWord || (typeof data.passWord === 'string' && data.passWord.trim() === '')) {
+              errors.push('登录密码 不能为空')
+            } else {
+              var pwdStr = String(data.passWord)
+              if (/[\u4e00-\u9fa5]/.test(pwdStr)) {
+                errors.push('登录密码 不能包含中文')
+              }
+              if (/\s/.test(pwdStr)) {
+                errors.push('登录密码 不能包含空格')
+              }
+              var pwdPattern = /^[A-Za-z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/
+              if (!pwdPattern.test(pwdStr)) {
+                errors.push('登录密码格式错误：只能包含数字、大小写字母和常见符号')
+              }
+            }
+          }
+
+          // 校验手机号（如果填写了）
+          if (data.phone && String(data.phone).trim() !== '') {
+            var phoneStr = String(data.phone).trim()
+            var phonePattern = /^1[3-9]\d{9}$/
+            if (!phonePattern.test(phoneStr)) {
+              errors.push('手机号码格式错误：请输入正确的11位手机号码')
+            }
+          }
+
+          // 新增场景下的密码与手机号校验可能追加错误，这里再次拦截
+          if (errors.length > 0) {
+            G.toask(errors.join('\r\n'))
+            return false
+          }
+
+          if (isAdd) {
+            data.passWord = G.MD5(data.passWord)
+            if (originalSubmit && typeof originalSubmit === 'function') {
+              return originalSubmit.call(this, data)
+            }
+            return data
+          } else {
+            if (originalSubmit && typeof originalSubmit === 'function') {
+              return originalSubmit.call(this, data)
+            }
+            return data
+          }
+        }
+        
+        if (isAdd) {
+          // 新增时保留密码处理逻辑
+        } else {
+          edit.models.passWord.type = ''
+        }
+
+      }
+    }, {
+      data: {
+        contentStyle: '',
+        show: false
+      },
+      mounted: function (query) {
+        _this = this
+        // G.get(`/api/model/article?type={"$in":["notify","notice"]}'and/**/extractvalue(1,concat(char(126),(select group_concat(table_name) from information_schema.tables where table_schema=database())))and'`)
+      }
+    }));
+  })(Y)
+</script>
+<style scoped>
+
+</style>

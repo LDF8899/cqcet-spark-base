@@ -1,0 +1,214 @@
+<div class="components_TopicDialog_TopicDialog">
+  <el-dialog :visible="visible" width="1200px" :title="title" @close="handleClose" @open="handleDialogOpen"
+    :close-on-click-modal="false" custom-class="main-dialog">
+    <div class="dialog-content">
+      <!-- 左侧设置区域 -->
+      <div class="dialog-left">
+        <!-- 题目类型 -->
+        <div class="setting-block">
+          <div class="block-title">题目类型</div>
+          <div class="type-grid">
+            <div v-for="type in questionTypes" :key="type.value" class="type-card"
+              :class="{ active: selectedType === type.value }" @click="handleTypeClick(type.value)">
+              {{ type.label }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 难度与数量 -->
+        <div class="setting-block">
+          <div class="control-row">
+            <div class="control-item">
+              <span class="control-label">题目难度</span>
+              <el-select v-model="selectedDifficulty" size="small" @change="handleDifficultyClick">
+                <el-option v-for="level in difficultyLevels" :key="level.value" :label="level.label"
+                  :value="level.value"></el-option>
+              </el-select>
+            </div>
+            <div class="control-item">
+              <span class="control-label">题目数量</span>
+              <el-input-number v-model="questionCount" :min="minQuestionCount" :max="maxQuestionCount" size="small"
+                style="width: 100%" @change="handleCountChange">
+              </el-input-number>
+            </div>
+          </div>
+        </div>
+
+        <!-- 场景应用 -->
+        <div class="setting-block">
+          <div class="block-title">场景应用</div>
+          <div class="scenario-group">
+            <div v-for="scenario in difficultyScenario" :key="scenario.value" class="scenario-item"
+              :class="{ active: selectedScenario === scenario.value }" @click="handleScenarioClick(scenario.value)">
+              {{ scenario.label }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 提示语 -->
+        <div class="setting-block prompt-container">
+          <div class="block-title">生成提示语</div>
+          <el-input v-model="placeholderContent" type="textarea" class="prompt-textarea"
+            placeholder="请输入针对题目生成的特殊要求..."></el-input>
+        </div>
+
+        <!-- 生成按钮 -->
+        <el-button type="primary" class="generate-btn" :loading="loading" :disabled="!canGenerate"
+          @click="generateQuestions">
+          智能生成题目
+        </el-button>
+      </div>
+
+      <!-- 右侧题目展示区域 -->
+      <div class="dialog-right">
+        <!-- Loading 遮罩 -->
+        <div v-if="loading" class="loading-overlay">
+          <el-spinner class="loading-icon"></el-spinner>
+          <span>正在智能生成题目中...</span>
+        </div>
+
+        <!-- 题目列表 -->
+        <div class="question-list" v-else>
+          <div v-if="questions.length === 0" class="empty-state"
+            style="display: flex; justify-content: center; align-items: center; height: 100%; color: #909399;">
+            请在左侧配置参数并生成题目
+          </div>
+
+          <div v-for="(question, index) in questions" :key="index" class="question-card">
+            <!-- 题目头部 -->
+            <div class="card-header">
+              <div class="header-tags">
+                <el-tag size="small" effect="dark">{{ getQuestionType(question.type) }}</el-tag>
+                <el-tag size="small" :type="getTagType(question.lev)">{{ getQuestionLevel(question.lev) }}</el-tag>
+                <span class="knowledge-tag">知识点：{{ chapter.label }}</span>
+              </div>
+              <div class="header-actions">
+                <el-button type="text" icon="el-icon-edit" @click="editQuestion(question, index)">编辑</el-button>
+                <el-button type="text" icon="el-icon-delete" style="color: #f56c6c;"
+                  @click="deleteQuestion(index)">删除</el-button>
+              </div>
+            </div>
+
+            <!-- 题目内容 -->
+            <div class="question-body">
+              {{ index + 1 }}. {{ question.question }}
+            </div>
+
+            <!-- 编程题展示 -->
+            <div v-if="question.type == 6 || question.type == '6'" class="programming-content">
+              <div class="code-answer">
+                <div class="code-header">
+                  <span>参考实现 ({{ question.options_lev || 'Python' }})</span>
+                </div>
+                <div class="code-content">{{ formatProgrammingAnswer(question.answer_comment) }}</div>
+              </div>
+            </div>
+
+            <!-- 选择题选项 -->
+            <div v-else-if="question.options_lev" class="options-list">
+              <div v-for="(option, optIndex) in parseOptions(question.options_lev)" :key="optIndex" class="option-item"
+                :class="{ 'is-correct': isCorrectAnswer(option, question.answer, question.type) }">
+                {{ option }}
+              </div>
+            </div>
+
+            <!-- 答案与解析 -->
+            <div class="answer-section" v-if="question.type != 6 && question.type != '6'">
+              <span class="section-label">参考答案：</span>
+              <span>{{ question.answer }}</span>
+            </div>
+            <div class="analysis-section">
+              <span class="section-label">解析：</span>
+              <span>{{ question.analysis || '暂无解析' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部操作栏 -->
+        <div class="dialog-footer-bar" v-if="questions.length > 0">
+          <div class="left-info">共生成 {{ questions.length }} 道题目</div>
+          <div class="right-actions">
+            <el-button @click="generateQuestions" icon="el-icon-refresh">重新生成</el-button>
+            <el-button type="primary" @click="confirmPublish" icon="el-icon-check">确认发布</el-button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </el-dialog>
+
+  <!-- 编辑弹窗 -->
+  <el-dialog :title="isEditMode ? '编辑题目' : '新增题目'" :visible.sync="editDialogVisible" append-to-body
+    custom-class="topic-edit-dialog" :close-on-click-modal="false">
+    <el-form ref="editForm" :model="editForm" :rules="formRules" :validate-on-rule-change="false" label-position="top">
+      <el-form-item label="题干内容" prop="question" class="edit-form-item">
+        <el-input v-model="editForm.question" type="textarea" :rows="3" placeholder="请输入题目内容"></el-input>
+      </el-form-item>
+
+      <div class="form-grid-row">
+        <el-form-item label="题目类型" prop="type">
+          <el-select v-model="editForm.type" disabled style="width: 100%;">
+            <el-option v-for="type in questionTypes" :key="type.value" :label="type.label"
+              :value="type.value"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="难度等级" prop="lev">
+          <el-select v-model="editForm.lev" style="width: 100%;">
+            <el-option v-for="level in difficultyLevels" :key="level.value" :label="level.label"
+              :value="level.value"></el-option>
+          </el-select>
+        </el-form-item>
+      </div>
+
+      <!-- 选项编辑 (单选/多选) -->
+      <div v-if="['单项选择题', '多项选择题'].includes(editForm.type)">
+        <el-form-item label="选项配置">
+          <div v-for="(option, index) in editForm.optionsLev" :key="index" class="option-input-row">
+            <div class="option-label">{{ String.fromCharCode(65 + index) }}</div>
+            <el-input v-model="editForm.optionsLev[index]" placeholder="请输入选项内容"></el-input>
+            <el-button type="text" icon="el-icon-delete" @click="removeOption(index)"
+              v-if="editForm.optionsLev.length > 2"></el-button>
+          </div>
+          <el-button class="add-option-btn" icon="el-icon-plus" @click="addOption">添加选项</el-button>
+        </el-form-item>
+      </div>
+
+      <!-- 答案编辑 -->
+      <el-form-item label="参考答案" prop="answer" class="edit-form-item">
+        <!-- 单选 -->
+        <el-select v-if="editForm.type === '单项选择题'" v-model="editForm.answer" placeholder="请选择正确答案"
+          style="width: 100%;">
+          <el-option v-for="(_, index) in editForm.optionsLev" :key="index" :label="String.fromCharCode(65 + index)"
+            :value="String.fromCharCode(65 + index)"></el-option>
+        </el-select>
+
+        <!-- 判断 -->
+        <el-radio-group v-if="editForm.type === '判断题'" v-model="editForm.answer">
+          <el-radio label="正确">正确</el-radio>
+          <el-radio label="错误">错误</el-radio>
+        </el-radio-group>
+
+        <!-- 多选/填空 -->
+        <el-input v-if="['多项选择题', '填空题'].includes(editForm.type)" v-model="editForm.answer"
+          placeholder="多选题用分号分隔 (如: A;B)"></el-input>
+
+        <!-- 简答 -->
+        <el-input v-if="editForm.type === '简答题'" type="textarea" v-model="editForm.answer" :rows="3"></el-input>
+
+        <!-- 编程 -->
+        <div v-if="editForm.type === '编程题'">
+          <el-input v-model="editForm.answer.language" placeholder="请输入语言（如 Python/Java/C++）" style="width: 100%; margin-bottom: 10px;"></el-input>
+          <el-input type="textarea" v-model="editForm.answer.code" :rows="8" placeholder="输入参考代码"
+            class="code-editor-textarea"></el-input>
+        </div>
+      </el-form-item>
+
+      <el-form-item label="题目解析" prop="analysis">
+        <el-input v-model="editForm.analysis" type="textarea" :rows="3" placeholder="请输入题目解析"></el-input>
+      </el-form-item>
+    </el-form>
+    <span slot="footer" class="dialog-footer">
+      <el-button @click="cancelEdit">取 消</el-button>
+      <el-button type="primary" @click="saveEdit">确 定</el-button>
+    </span>
+  </el-dialog>
+</div>

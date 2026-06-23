@@ -1,0 +1,374 @@
+/* 导航栏容器样式 */
+.components_Navbar_Navbar .navbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  /* 左中右三列，中间内容全局居中 */
+  align-items: center;
+  padding: 0 10%;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* 品牌区域（logo + 名称） */
+.components_Navbar_Navbar .brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  gap: 4px;
+  margin-top: 26px;
+  width: 350px;
+}
+
+.components_Navbar_Navbar .brand-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.components_Navbar_Navbar .logo {
+  border-radius: 4px;
+  margin-right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.components_Navbar_Navbar .logo-image {
+  width: 100%;
+  height: 100%;
+}
+
+.components_Navbar_Navbar .brand-icon {
+  width: 48px;
+  height: 36px;
+  opacity: 1;
+  /* background: linear-gradient(180deg, #DDDEFF 1%, #FFFFFF 100%); */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.components_Navbar_Navbar .brand-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.components_Navbar_Navbar .brand-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.components_Navbar_Navbar .brand-name img {
+  display: block;
+  width: 110px;
+  height: 36px;
+}
+
+.components_Navbar_Navbar .brand-line {
+  display: flex;
+  align-items: center;
+}
+
+.components_Navbar_Navbar .brand-line img {
+  display: block;
+  width: 220px;
+  height: 26px;
+}
+
+/* 导航链接区域 */
+.components_Navbar_Navbar .nav-links {
+  display: flex;
+  gap: 30px;
+  justify-content: center;
+  /* 中间列内部再居中 */
+  align-items: center;
+  justify-self: center;
+  /* 在网格中让该块位于中间列的中心 */
+}
+
+.components_Navbar_Navbar .nav-link {
+  color: inherit;
+  text-decoration: none;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+  position: relative;
+  padding: 12px 0;
+  transition: all 0.3s ease;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.components_Navbar_Navbar .nav-link.active {
+  font-weight: bold;
+  color: #531DAB;
+}
+
+.components_Navbar_Navbar .nav-link::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  opacity: 0;
+  border-radius: 50px;
+  transition: all 0.3s ease;
+}
+
+.components_Navbar_Navbar .nav-link.active::after {
+  width: 42px;
+  height: 8px;
+  opacity: 1;
+  background: linear-gradient(270deg, #BA61D8 0%, #5451F6 100%);
+}
+
+.components_Navbar_Navbar .nav-link:hover {
+  opacity: 0.8;
+}
+
+/* 用户操作按钮区域 */
+.components_Navbar_Navbar .user-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-self: end;
+  /* 右侧靠右对齐 */
+}
+
+.components_Navbar_Navbar .action-btn {
+  padding: 12px 24px;
+  border: none;
+  border-radius: 100px;
+  height: 48px;
+  cursor: pointer;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  transition: all 0.3s ease;
+}
+
+.components_Navbar_Navbar .action-btn:active {
+  transform: translateY(0);
+}
+
+/* 用户头像样式 */
+.components_Navbar_Navbar .user-profile {
+  position: relative;
+}
+
+.components_Navbar_Navbar .user-avatar {
+  cursor: pointer;
+  position: relative;
+  z-index: 1001;
+}
+
+.components_Navbar_Navbar .avatar-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #4A61E1 0%, #522FEE 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 18px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(74, 97, 225, 0.3);
+}
+
+.components_Navbar_Navbar .avatar-circle:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(74, 97, 225, 0.4);
+}
+
+/* 下拉菜单样式 */
+.components_Navbar_Navbar .user-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 10px;
+  background: #FFFFFF;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+  z-index: 1000;
+  min-width: 200px;
+  transition: all 0.3s ease;
+}
+
+.components_Navbar_Navbar .dropdown-content {
+  padding: 0;
+}
+
+.components_Navbar_Navbar .user-info {
+  padding: 20px 24px;
+  border-bottom: 1px solid #F0F0F0;
+}
+
+.components_Navbar_Navbar .user-name {
+  font-size: 18px;
+  font-weight: 600;
+  color: #001529;
+  /* margin-bottom: 4px; */
+}
+
+.components_Navbar_Navbar .user-email {
+  font-size: 14px;
+  color: #6B7280;
+}
+
+.components_Navbar_Navbar .dropdown-divider {
+  height: 1px;
+  background-color: #F0F0F0;
+  margin: 0;
+}
+
+.components_Navbar_Navbar .dropdown-item {
+  display: flex;
+  align-items: center;
+  padding: 16px 24px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 16px;
+  color: #001529;
+}
+
+.components_Navbar_Navbar .dropdown-item:hover {
+  background-color: #F5F5F5;
+}
+
+.components_Navbar_Navbar .dropdown-item .item-icon {
+  margin-right: 12px;
+  font-size: 18px;
+}
+
+.components_Navbar_Navbar .dropdown-item .item-text {
+  flex: 1;
+}
+
+.logout-btn {
+  width: 120px;
+  height: 48px;
+  border-radius: 100px;
+  opacity: 1;
+  display: flex;
+  flex-direction: row;
+  /* padding: 12px 24px; */
+  gap: 8px;
+  box-sizing: border-box;
+  border: 1px solid #9A99E1;
+  background-color: transparent;
+  cursor: pointer;
+  color: #001529;
+  font-size: 18px;
+  font-weight: 500;
+line-height: 24px;
+  align-items: center;
+  justify-content: center;
+  margin-left: 16px;
+}
+
+.components_Navbar_Navbar .message-btn {
+  position: relative;
+}
+
+.components_Navbar_Navbar .message-unread-badge {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.components_Navbar_Navbar .message-dialog-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 12000;
+}
+
+.components_Navbar_Navbar .message-dialog-panel {
+  width: min(1200px, 92vw);
+  height: min(760px, 88vh);
+  background: #fff;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 16px 42px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+}
+
+.components_Navbar_Navbar .message-dialog-header {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  border-bottom: 1px solid #eef2ff;
+  background: #f8faff;
+}
+
+.components_Navbar_Navbar .message-dialog-title {
+  font-size: 0;
+  color: #1f2d3d;
+  font-weight: 600;
+}
+
+.components_Navbar_Navbar .message-dialog-title::before {
+  content: "Private Chat";
+  font-size: 16px;
+}
+
+.components_Navbar_Navbar .message-dialog-close {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: #eef2ff;
+  color: #566;
+  font-size: 0;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.components_Navbar_Navbar .message-dialog-close::before {
+  content: "×";
+  font-size: 20px;
+  color: #566;
+}
+
+.components_Navbar_Navbar .message-dialog-close:hover {
+  background: #e0e7ff;
+}
+
+.components_Navbar_Navbar .message-dialog-frame {
+  width: 100%;
+  flex: 1;
+  border: none;
+  background: #fff;
+}

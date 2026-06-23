@@ -1,0 +1,725 @@
+<template>
+    <div class="course-selection-page">
+        <navbar></navbar>
+        <div class="course-selection-container">
+            <!-- 头部区域 -->
+            <div class="box box2">
+                <div class="courseTitle">
+                    <h2>我的课程</h2>
+                    <span>选择您要学习的课程</span>
+                </div>
+                <div class="courseTitleRight">
+                    <!-- 添加个人中心按钮 -->
+                    <button class="profile-btn" @click="goToProfile">
+                        <i class="el-icon-user"></i>
+                        个人中心
+                    </button>
+                    <el-button type="primary" icon="el-icon-suitcase" @click="goToJobSelection" class="job-selection-btn">
+                        岗位选择
+                    </el-button>
+                    <el-select clearable v-model="value" placeholder="请选择学年" style="width: 200px;"
+                               @change="handleSemesterChange" @clear="handleSemesterChange">
+                        <el-option v-for="item in options" :key="item.value" :label="item.label" :value="item.value">
+                        </el-option>
+                    </el-select>
+                    <el-input suffix-icon="el-icon-search" v-model="searchQuery" placeholder="搜索课程"
+                              style="width: 200px;" @keyup.enter.native="search" @change="search" @clear="search">
+                    </el-input>
+                </div>
+            </div>
+
+            <!-- 课程内容区域 -->
+            <div class="box box3">
+                <div class="courseSelection">
+                    <div v-if="courseLists.length > 0">
+                        <div class="courseList">
+                            <div v-for="(course, index) in courseLists" :key="index" class="courseItem"
+                                 @click="course.status === 0 ? null : goToCourse(course)"
+                                 :class="{ 'disabled-course': course.status === 0 }">
+                                <div class="courseItemContent">
+                                    <div class="courseTop">
+                                        <div class="courseInfo">
+                                            <div class="courseName">{{ course.csname }}</div>
+                                        </div>
+                                    </div>
+                                    <div class="courseMiddle">
+                                        <div class="courseRemark">{{ course.remark }}</div>
+                                    </div>
+                                    <div class="courseBottom">
+                                        <div class="teacherInfo">
+                                            <div class="teacher-avatar"
+                                                 :style="{ backgroundColor: getTeacherAvatar(course.teacherName).color }">
+                                                {{ getTeacherAvatar(course.teacherName).text }}
+                                            </div>
+                                            <span class="teacher-name">{{ course.teacherName }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="courseItemRight">
+                                    <button class="enter-btn" :disabled="course.status === 0">
+                                        点击进入
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div v-else>
+                        <div class="noData">暂无课程</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "navigationBarTitleText": "课程选择",
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar",
+            },
+        }, {
+            data: {
+                searchQuery: '',
+                courseLists: [],
+                options: [],
+                value: '',
+            },
+            methods: {
+              goToProfile() {
+        G.$go('/pages/StudyCareerBridge/Profile/index');
+    },
+                handleSemesterChange() {
+                    this.getList();
+                },
+                // 获取教师头像颜色和显示文字
+                getTeacherAvatar(teacherName) {
+                    if (!teacherName || teacherName === '未知教师') {
+                        return { text: '未', color: '#9CA3AF' };
+                    }
+                    const firstChar = teacherName.charAt(0);
+                    const colors = ['#3b82f6', '#a855f7', '#22c55e', '#38bdf8', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+                    const colorIndex = teacherName.charCodeAt(0) % colors.length;
+                    return { text: firstChar, color: colors[colorIndex] };
+                },
+                // 格式化学期显示
+                formatSemester(semesterCode) {
+                    if (!semesterCode || typeof semesterCode !== 'string') {
+                        return '';
+                    }
+
+                    const parts = semesterCode.split('-');
+                    if (parts.length !== 3) {
+                        return semesterCode;
+                    }
+
+                    const startYear = parts[0];
+                    const endYear = parts[1];
+                    const semester = parts[2] === '01' ? '秋季学期' : '春季学期';
+
+                    return `${startYear}-${endYear}学年${semester}`;
+                },
+
+                search() {
+                    this.getList();
+                },
+                quit() {
+                    let ajaxHeader = G.Storage.get('ajaxHeader') || [];
+                    ajaxHeader = ajaxHeader.filter(header => header.key !== "token");
+                    G.Storage.set('ajaxHeader', ajaxHeader);
+                    sessionStorage.clear();
+                    G.$go('/pages/login/student');
+                },
+                goToJobSelection() {
+                    G.$go('/pages/StudyCareerBridge/JobSelection/index');
+                },
+                goToCourse(course) {
+                    let ajaxHeader = G.Storage.get('ajaxHeader') || [];
+                    let token = ajaxHeader?.find(item => item.key === 'token')?.value;
+                    let user = sessionStorage.getItem('user') ? JSON.parse(sessionStorage.getItem('user')) : null;
+
+                    // 保存课程信息到sessionStorage
+                    sessionStorage.setItem('token', token);
+                    sessionStorage.setItem('course', JSON.stringify(course));
+
+                    // 设置ajaxHeader
+                    G.Storage.set('ajaxHeader', [{
+                        key: 'token',
+                        value: token
+                    },
+                    {
+                        key: 'unitId',
+                        value: course.unitId || (user ? user.unitId : null)
+                    }
+                    ], {
+                        type: 2
+                    });
+                    
+                    // 获取学习计划提醒
+                    const sp_course_id = course.sp_course_id;
+                    const sp_students_id = user?.stu?.student_id;
+                    if (sp_course_id && sp_students_id) {
+                        G.get('/api/learning/plan-warnings', {
+                            sp_course_id: sp_course_id,
+                            sp_students_id: sp_students_id
+                        }).then(warningsRes => {
+                            // 处理学习计划提醒数据
+                            let warningsData = [];
+                            if (Array.isArray(warningsRes)) {
+                                warningsData = warningsRes;
+                            } else if (warningsRes?.warnings) {
+                                warningsData = warningsRes.warnings;
+                            } else if (warningsRes?.data?.warnings) {
+                                warningsData = warningsRes.data.warnings;
+                            } else if (warningsRes?.data && Array.isArray(warningsRes.data)) {
+                                warningsData = warningsRes.data;
+                            }
+
+                            // 如果有提醒数据，持久化到 sessionStorage，交由目标页面展示，避免在导航时闪烁被销毁
+                            if (warningsData.length > 0) {
+                                try {
+                                    sessionStorage.setItem('learningPlanWarnings', JSON.stringify(warningsData));
+                                } catch (e) {
+                                    console.error('保存学习计划提醒到 sessionStorage 失败:', e);
+                                }
+                            }
+                        }).catch(err => {
+                            console.error('获取学习计划提醒失败:', err);
+                        });
+                    }
+
+                    // 直接导航到自学页；自学页会在 mounted 时从 sessionStorage 读取并展示提醒
+                    setTimeout(() => {
+                        G.$go('/pages/StudyCareerBridge/SelfStudy/index');
+                    }, 200);
+                    // G.get('/api/model/project_upload', { sp_course_id: course.sp_course_id }).then(res => {
+                    //     if (!res.errorMsg) {
+                    //         console.log(res);
+                    //         if (res.length > 0) {
+                    //             G.$go('/pages/StudyCareerBridge/ShiJian/practiceCouse');
+                    //         } else {
+                    //             G.$go('/pages/StudyCareerBridge/SelfStudy/index');
+                    //         }
+                    //     } else {
+                    //         console.log(res.errorMsg);
+                    //     }
+                    // }).catch(error => {
+                    //     console.error('获取上传项目失败:', error);
+                    // });
+                },
+                getList() {
+                    // console.log(JSON.parse(sessionStorage.getItem('user')));
+
+                    const userInfo = JSON.parse(sessionStorage.getItem('user') || '{}');
+                    const studentId = userInfo?.stu?.student_id;
+                    if (!studentId) {
+                        G.toask('未找到学生信息，请重新登录');
+                        return;
+                    }
+
+                    const params = {
+                        sp_student_id: studentId,
+                        unitId: 'all',
+                        sql: {
+                            join: {
+                                sp_course_id: {
+                                    type: 'LEFT',
+                                    name: 'sp_course',
+                                    key: 'id',
+                                    projection: {
+                                        name: 'csname',
+                                        introduce: 'introduce',
+                                        status: 'status',
+                                        remark: 'remark',
+                                        class_hour: 'class_hour',
+                                        type: 'type',
+                                        sp_teacher_id: 'teacher_id',
+                                        state: 'state'
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    G.get('/api/model/course_students', params).then(course_students => {
+                        // console.log('course_students: ', course_students);
+
+                        const requests = course_students.map(item =>
+                            G.get('/api/model/sp_teacher', { id: item.teacher_id }).then(res => {
+                                if (!res.errorMsg) {
+                                    item.teacherName = res.name;
+                                } else {
+                                    item.teacherName = '未知教师';
+                                }
+                                return item;
+                            }).catch(error => {
+                                console.error('获取教师信息失败:', error);
+                                item.teacherName = '未知教师';
+                                return item;
+                            })
+                        );
+
+                        Promise.all(requests).then(updatedList => {
+                            // console.log('更新后的课程列表：', updatedList);
+
+                            // 确保所有课程都有必要的属性
+                            updatedList = updatedList.map(item => ({
+                                ...item,
+                                csname: item.csname || '未知课程',
+                                introduce: item.introduce || '',
+                                status: item.status !== undefined ? item.status : 1,
+                                remark: item.remark || '',
+                                teacherName: item.teacherName || '未知教师'
+                            }));
+
+                            // 过滤掉已删除的课程（state为0的课程）
+                            let validCourses = updatedList.filter(item => item.state === 1);
+                            let filteredList = [...validCourses];
+
+                            // 应用搜索筛选
+                            if (this.searchQuery && this.searchQuery.trim() !== '') {
+                                filteredList = filteredList.filter(item =>
+                                    item.csname && item.csname.toLowerCase().includes(this.searchQuery.toLowerCase())
+                                );
+                            }
+
+                            // 应用学期筛选
+                            if (this.value && this.value.trim() !== '') {
+                                filteredList = filteredList.filter(item =>
+                                    item.introduce && item.introduce.includes(this.value)
+                                );
+                            }
+
+                            this.courseLists = filteredList;
+
+                            // 更新选项列表（基于有效课程，不包含已删除的）
+                            this.options = validCourses
+                                .filter(item => item.introduce)
+                                .map(item => ({ value: item.introduce, label: item.introduce }))
+                                .filter((option, index, self) =>
+                                    index === self.findIndex(o => o.value === option.value)
+                                );
+                        }).catch(error => {
+                            console.error('处理课程列表失败:', error);
+                            this.courseLists = [];
+                            this.options = [];
+                        });
+                    }).catch(error => {
+                        console.error('获取课程数据失败:', error);
+                        this.courseLists = [];
+                        this.options = [];
+                    });
+                },
+                handlePopstate() {
+                    // 浏览器返回时不关闭学习计划提醒弹窗，保留重要提醒信息
+                    // 如果需要关闭其他弹窗，可以在这里添加选择性关闭逻辑
+                    // console.log('浏览器返回事件触发，保留学习计划提醒弹窗');
+                },
+            },
+            mounted() {
+                // 监听浏览器返回事件，关闭弹窗
+                window.addEventListener('popstate', this.handlePopstate);
+                this.getList()
+            },
+            beforeDestroy() {
+                // 移除事件监听，避免内存泄漏
+                window.removeEventListener('popstate', this.handlePopstate);
+            },
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    .profile-btn {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border: none;
+    padding: 8px 20px;
+    border-radius: 30px;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s;
+    margin-right: 16px;
+}
+
+.profile-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+
+.profile-btn i {
+    font-size: 14px;
+}
+    .course-selection-page {
+        min-height: 100vh;
+        background-color: #F5F7FA;
+    }
+
+    .course-selection-container {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        padding: 44px 20px 20px 20px;
+        background-color: #F5F7FA !important;
+        justify-content: center !important;
+        width: 100%;
+        max-width: 1120px;
+        margin: 0 auto;
+        box-sizing: border-box;
+    }
+
+    .box {
+        border-radius: 10px;
+        text-align: center;
+        font-size: 24px;
+        color: #333;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .box2 {
+        width: 100%;
+        /* display: flex; */
+        justify-content: space-between;
+        align-items: center;
+        /* padding: 20px; */
+        /* border-radius: 8px;
+      background-color: #fff;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); */
+        /* margin-bottom: 20px; */
+    }
+
+    .box3 {
+        background-color: transparent;
+        flex: 1;
+        width: 100%;
+    }
+
+    .courseTitle {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        margin-bottom: 32px;
+    }
+
+    .courseTitle h2 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+        color: #111827;
+        text-align: left;
+    }
+
+    .courseTitle span {
+        font-weight: 400;
+        font-size: 16px;
+        color: #6b7280;
+        margin-top: 4px;
+    }
+
+    .courseTitleRight {
+        display: flex;
+        align-items: center;
+        /* gap: 16px; */
+        justify-content: space-between;
+    }
+
+    .job-selection-btn {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        font-weight: 500;
+        padding: 10px 20px;
+        border-radius: 8px;
+        transition: all 0.3s ease;
+    }
+
+    .job-selection-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+
+    .filterbtn {
+        width: 88px;
+        height: 42px;
+        background: #6366F1;
+        border-radius: 8px;
+        color: white;
+        font-size: 14px;
+        border: none;
+        cursor: pointer;
+    }
+
+    .filterbtn:hover {
+        background-color: #4f51c0;
+    }
+
+    .quitbtn {
+        height: 42px;
+    }
+
+    .quitbtn:hover {
+        background-color: #4f51c0;
+    }
+
+
+    .courseSelection {
+        padding: 20px 0;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .courseList {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        width: 100%;
+    }
+
+    .courseItem {
+        width: 100%;
+        background-color: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 24px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        /* flex-direction: column; */
+        box-sizing: border-box;
+    }
+
+    .courseItem:hover {
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+
+    .courseTop {
+        margin: 0 0 8px 0;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .courseInfo {
+        flex: 1;
+        margin-right: 16px;
+        min-width: 0;
+    }
+
+    .courseName {
+        /* margin: 0 0 4px 0; */
+        overflow-wrap: break-word;
+        color: #111827;
+        font-size: 18px;
+        font-weight: 600;
+        text-align: left;
+        line-height: 1.5;
+        max-width: 100%;
+    }
+
+    .courseIntroduce {
+        width: 100%;
+        overflow-wrap: break-word;
+        color: #6b7280;
+        font-size: 14px;
+        font-weight: normal;
+        text-align: left;
+        line-height: 1.5;
+        margin: 0;
+    }
+
+    .semester-readable {
+        color: #606266;
+        font-size: 12px;
+        margin-top: 4px;
+    }
+
+    .courseStatus {
+        display: flex;
+        align-items: center;
+        margin-right: 20px;
+    }
+
+    .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 6px;
+    }
+
+    .status-normal {
+        background: #22C55E;
+    }
+
+    .status-preparing {
+        background: #F59E0B;
+    }
+
+    .status-disabled {
+        background: #EF4444;
+    }
+
+    .status-text {
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 20px;
+    }
+
+    .status-normal-text {
+        color: #22C55E;
+    }
+
+    .status-preparing-text {
+        color: #F59E0B;
+    }
+
+    .status-disabled-text {
+        color: #EF4444;
+    }
+
+    .courseMiddle {
+        margin: 8px 0;
+    }
+
+    .courseRemark {
+        overflow-wrap: break-word;
+        color: #6b7280;
+        font-size: 14px;
+        font-weight: normal;
+        text-align: left;
+        line-height: 1.5;
+        margin: 0;
+        font-weight: 400;
+    }
+
+
+    .teacherInfo {
+        display: flex;
+        align-items: center;
+        font-size: 14px;
+        gap: 8px;
+        margin-top: 12px;
+    }
+
+    .teacher-avatar {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+
+    .teacher-name {
+        color: #6b7280;
+        font-weight: normal;
+        /* flex: 1; */
+    }
+
+    .enter-btn {
+        margin-left: auto;
+        background-color: #2563eb;
+        color: #fff;
+        padding: 8px 24px;
+        border-radius: 6px;
+        font-size: 14px;
+        border: none;
+        cursor: pointer;
+        transition: background-color 0.2s;
+        flex-shrink: 0;
+    }
+
+    .enter-btn:hover:not(:disabled) {
+        background-color: #1d4ed8;
+    }
+
+    .enter-btn:disabled {
+        background-color: #9ca3af;
+        cursor: not-allowed;
+        opacity: 0.6;
+    }
+
+    .noData {
+        text-align: center;
+        font-size: 28px;
+        color: #888;
+        margin-top: 100px;
+    }
+
+    .disabled-course {
+        opacity: 0.6;
+        cursor: not-allowed !important;
+        pointer-events: none;
+    }
+
+    .disabled-course:hover {
+        background-color: #fff !important;
+        transform: none !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+    }
+
+    /* 响应式布局 */
+    @media (max-width: 768px) {
+        .container {
+            padding: 16px;
+        }
+
+        .box2 {
+            flex-direction: column;
+            gap: 16px;
+            align-items: stretch;
+            padding: 16px;
+        }
+
+        .courseTitleRight {
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .courseTitleRight .el-input,
+        .courseTitleRight .el-select {
+            width: 100% !important;
+        }
+
+        .courseTitle h2 {
+            font-size: 20px;
+        }
+
+        .courseTitle span {
+            font-size: 13px;
+        }
+
+        .courseItem {
+            padding: 12px;
+        }
+
+        .enter-btn {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+    }
+
+    .courseItemContent {
+        flex: 1;
+        margin-right: 20px;
+        min-width: 0;
+    }
+
+    .courseItemRight {
+        flex-shrink: 0;
+        min-width: 100px;
+        align-items: center;
+        display: flex;
+        justify-content: center;
+    }
+</style>

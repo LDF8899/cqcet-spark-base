@@ -1,0 +1,2628 @@
+<template>
+  <div class="bigdata-box">
+    <!-- 大屏可视化部分 -->
+    <!-- 结构调整：添加尺寸控制容器 -->
+    <div class="top-title">
+      <!-- 左侧图标和时间 -->
+      <div class="title-left">
+        <i class="el-icon-time"></i>
+        <span class="current-time">{{ currentTime }}</span>
+      </div>
+
+      <!-- 背景容器添加裁剪层 -->
+      <div class="title-bg">
+        <div class="bg-crop"></div>
+      </div>
+
+      <!-- 文字层 -->
+      <div class="title-text">
+        {{courseName}}课程总结数据大屏
+      </div>
+
+      <!-- 新增：Token统计卡片 -->
+      <div class="token-stats-card">
+        <div class="token-stats-header">
+          <i class="el-icon-s-data"></i>
+          <span class="token-stats-title">Token月使用量</span>
+        </div>
+        <div class="token-stats-content">
+          <div class="token-stat-item">
+            <span class="token-label">教师已使用</span>
+            <span class="token-value">{{ tokenStats.teacher_tokens || 0 }}</span>
+          </div>
+          <div class="token-stat-item">
+            <span class="token-label">学生已使用</span>
+            <span class="token-value">{{ tokenStats.student_tokens || 0 }}</span>
+          </div>
+          <div class="token-stat-item total">
+            <span class="token-label">总计</span>
+            <span class="token-value">{{ tokenStats.total_tokens || 0 }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="datavBox">
+      <div class="datav-container">
+
+        <!-- 左侧区域 -->
+        <div class="left-panel">
+          <div class="cloud-box box-card">
+            <div class="box-title">重难知识点</div>
+            <div class="box-wordcloud" style="height:300px; position: relative;">
+              <div ref="wordcloud" style="width: 100%; height: 100%;"></div>
+              <!-- 自定义图例 -->
+              <div class="wordcloud-legend">
+                <div v-for="(color, type) in colorMap" :key="type" class="legend-item">
+                  <span class="color-block" :style="{backgroundColor: color}"></span>
+                  <span class="type-label">{{ getTypeLabel(type) }}</span> <!-- 显示类型标签 -->
+                </div>
+              </div>
+
+
+            </div>
+          </div>
+          <div class="pie-box box-card">
+            <div class="box-title">学生课程能力图谱</div>
+            <div ref="radarChart" class="radar-chart"></div>
+          </div>
+        </div>
+
+        <!-- 中间区域 -->
+        <div class="center-panel">
+          <div class="center-stats-box">
+            <div class="stats-row">
+              <div class="stat-box" @click="toStudents">
+                <div class="stat-box-left">
+                  <div class="stat-title">学生总人数</div>
+                  <div class="stat-value">{{totalStudents}}</div>
+                </div>
+                <div class="stat-box-right">
+                  <i class="el-icon-user-solid" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave"></i>
+                </div>
+              </div>
+              <div class="stat-box" @click="toPractice">
+                <div class="stat-box-left">
+                  <div class="stat-title">作业发布次数</div>
+                  <div class="stat-value">{{totalPractice}}</div>
+                </div>
+                <div class="stat-box-right">
+                  <i class="el-icon-notebook-2" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave"></i>
+                </div>
+              </div>
+              <div class="stat-box" @click="toTopic">
+                <div class="stat-box-left">
+                  <div class="stat-title">题库总题数</div>
+                  <div class="stat-value">{{topicTotal}}</div>
+                </div>
+                <div class="stat-box-right">
+                  <i class="el-icon-document" @mouseenter="handleMouseEnter" @mouseleave="handleMouseLeave"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="flex: 1;">
+            <VisNetWork :dark="true" legend-style="left: 50%;transform: translateX(-50%);bottom:80px;" ref="visnetwork">
+            </VisNetWork>
+          </div>
+          <div class="center-netatlas-box">
+            <div class="system-entry-btn" @click="toChapter">
+              <i class="el-icon-s-home"></i>
+              <span>进入系统</span>
+            </div>
+          </div>
+        </div>
+        <!-- 右侧区域 -->
+        <div class="right-panel">
+          <div class="chart-box box-card">
+            <div class="box-title">
+              <span>课程掌握度</span>
+              <span class="percentage-display">
+                掌握度: {{ averageMasteryDegree }}% | 完成度: {{ averageCompletionDegree }}%
+              </span>
+              <div class="page-controls" v-if="totalPages > 1">
+                <button class="page-btn" @click="prevPage" :disabled="currentPage === 1">
+                  <i class="el-icon-arrow-left"></i>
+                </button>
+                <span class="page-indicator">{{currentPage}}/{{totalPages}}</span>
+                <button class="page-btn" @click="nextPage" :disabled="currentPage === totalPages">
+                  <i class="el-icon-arrow-right"></i>
+                </button>
+              </div>
+            </div>
+            <el-table :data="getPagedMasteryData()" height="340" class="scroll-table mastery-table" ref="masteryTable" :header-cell-style="{ background: 'transparent', color: '#409eff' }">
+              <el-table-column prop="name" label="学生姓名" align="center"></el-table-column>
+              <el-table-column prop="mastery_degree" label="掌握度" align="center">
+                <template slot-scope="{ row }">
+                  <span style="color: #67c23a;">{{ row.mastery_degree }}%</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="completion_degree" label="完成度" align="center">
+                <template slot-scope="{ row }">
+                  <span style="color: #409eff;">{{ row.completion_degree }}%</span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div class="chart-box box-card">
+            <div class="box-title">项目完成度统计</div>
+            <div id="projectCompletionChart" style="height:300px; width: 100%;"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+
+  </div>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    var webMaster;
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master",
+        "listpage": "/components/List/Page/Page",///通用列表组件
+        "modal": "/components/Modal/Modal",
+        "VisNetWork": "/components/VisNetWork/VisNetWork"
+      },
+      "navigationBarTitleText": "数据大屏",
+      "enablePullDownRefresh": true
+    }, G.modelList({///配置listpage组件
+      modelName: 'sp_course',///entity名称
+      title: '课程列表',
+      listPage(list, query) {///query为前一个页面传过来的参数
+        let type = query.type
+        list.getUrl = '/api/model/sp_course';///列表请求API
+        if (query.type) list.getUrl += '&type=' + query.type
+        list.searchKey = 'name'///搜索字段，来源于列表数据模型
+      },
+      modeleditquery(edit, event, query) {///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+        if (query.type) {
+          edit.values.type = query.type
+          edit.models.type.type = ''
+        }
+      }
+    }, {
+      data: {
+        currentTime: '',
+        timer: null,
+        /* 11111111111111111111vis知识图谱1111111111111111111111 */
+        nodes: [],
+        edges: [],
+        // network:null,
+        container: null,
+        sp_course_id: '',
+        //   节点数组
+        nodesArray: [
+          {
+            id: 0,
+            name: "小明",
+            group: "1",
+          },
+          {
+            id: 1,
+            name: "大立",
+            group: "1",
+          },
+          {
+            id: 2,
+            name: "珊珊",
+            group: "1",
+          },
+          {
+            id: 3,
+            name: "旺旺",
+            group: "animal",
+          },
+          {
+            id: 4,
+            name: "咕咕",
+            group: "animal",
+          },
+        ],
+        //   关系线数组
+        edgesArray: [
+          { id: "e1", from: 0, to: 3, label: "宠物" },
+          { id: "e2", from: 1, to: 4, label: "宠物" },
+          { id: "e3", from: 0, to: 1, label: "好朋友" },
+          { id: "e4", from: 1, to: 2, label: "好朋友" },
+        ],
+        legendItems: [
+          { label: "0", color: "#ccc" },
+          { label: "1-60", color: "#0E72CC" },
+          { label: "61-69", color: "#6CA30F" },
+          { label: "70-79", color: "#F59311" },
+          { label: "80-89", color: "#78e08f" },
+          { label: "90-100", color: "#16AFCC" },
+          { label: "其他", color: "#ff6b6b" }
+        ],
+        options: {},
+        datas: {},
+        /* 11111111111111111111vis知识图谱1111111111111111111111 */
+
+        wordData: [
+        ],
+        colorMap: {
+          '1': '#9DC97E',  // 绿色系
+          '0': '#4D8AF0'   // 蓝色系
+        },
+        masteryData: [], // 当前显示的学生数据
+        allStudentData: [], // 存储所有学生数据
+
+        // 分页相关状态
+        rowsPerPage: 6, // 每页显示6行
+        currentPage: 1, // 当前页码
+        totalPages: 0, // 总页数
+        completionStatsChartInstance: null,
+        projectCompletionChartInstance: null, // 项目完成度图表实例
+
+        chartData: {
+          xAxisData: [],
+          seriesData: []
+        },
+        courseName: sessionStorage.getItem('courseName'),
+        windowWidth: document.documentElement.clientWidth, // 新增窗口宽度跟踪
+        tableData: [], // 表格数据
+        topicTotal: 0, // 题目总数
+        totalStudents: 0, // 学生总数
+        totalPractice: 0, //作业总数
+        chapterTotal: 0, //章节总数
+        loading: false,
+        params: {
+          pageSize: 10,
+          pageNum: 1,
+          title: ""
+        },
+        total: 0,
+        rows: [],
+        visible: false,
+        editForm: {},
+        enterprise: [],
+
+        // DataV 配置
+        scrollBoardConfig: {
+          header: ['标题', '作者', '操作'],
+          data: [], // 动态填充数据
+          rowNum: 5, // 显示行数
+          waitTime: 1000 // 滚动间隔
+        },
+        ringChartConfig: {
+          data: [
+            { name: '数据1', value: 55 },
+            { name: '数据2', value: 120 },
+            { name: '数据3', value: 78 },
+            { name: '数据4', value: 66 }
+          ],
+          radius: '50%',
+          activeRadius: '55%'
+        },
+        // 示例数据
+        indicatorData: [
+          { name: '数学', max: 100 },
+          { name: '编程', max: 100 },
+          { name: '算法', max: 100 },
+          { name: '数据结构', max: 100 },
+          { name: '计算机网络', max: 100 },
+          { name: '数据库', max: 100 }
+        ],
+
+        seriesData: [
+          {
+            value: [80, 70, 60, 90, 50, 85],
+            name: '掌握情况'
+          },
+          {
+            value: [100, 100, 100, 100, 100, 100],
+            name: '目标水平'
+          }
+        ],
+
+        averageMasteryDegree: 0, // 平均掌握度
+        averageCompletionDegree: 0, // 平均完成度
+
+        tokenStats: {
+          total_tokens: 0,
+          teacher_tokens: 0,
+          student_tokens: 0
+        },
+
+      },
+      methods: {
+        // 获取分页后的掌握度数据
+        getPagedMasteryData() {
+          const startIndex = (this.currentPage - 1) * this.rowsPerPage;
+          const endIndex = startIndex + this.rowsPerPage;
+          return this.allStudentData.slice(startIndex, endIndex);
+        },
+
+        // 下一页
+        nextPage() {
+          if (this.currentPage < this.totalPages) {
+            this.currentPage++;
+          }
+        },
+
+        // 上一页
+        prevPage() {
+          if (this.currentPage > 1) {
+            this.currentPage--;
+          }
+        },
+        updateTime() {
+          const now = new Date()
+          const format = (n) => (n < 10 ? '0' + n : n)
+          const fullTime = `${now.getFullYear()}-${format(now.getMonth() + 1)}-${format(now.getDate())} ${format(now.getHours())}:${format(now.getMinutes())}:${format(now.getSeconds())}`
+          const shortTime = `${now.getFullYear()}-${format(now.getMonth() + 1)}-${format(now.getDate())} ${format(now.getHours())}:${format(now.getMinutes())}`
+
+          // 根据屏幕宽度决定显示格式
+          this.currentTime = window.innerWidth < 768 ? shortTime : fullTime
+        },
+        async getCourseProgress(courseId) {
+
+          const response = await G.get('/api/model/sp_course_progress', { sp_course_id: courseId });
+          return response;
+        },
+        async fetchDataAndRenderChart(courseId) {
+          let option4;
+          try {
+            const sp_course_id = courseId;
+            const response = await G.get('/api/model/sp_course_ability', { sp_course_id });
+            const score = await G.get('/v1/dataset', { id: '1914512294038081536', sp_course_id });
+
+            const data = response;
+
+            // 一个工具函数：超长加省略号
+            const truncateText = (text, maxLength = 5) => {
+              if (text.length > maxLength) {
+                return text.slice(0, maxLength) + '...';
+              }
+              return text;
+            };
+
+            // 指示器配置
+            const indicators = data.map(ability => {
+              const rawName = ability.ability_name || '';
+              return {
+                name: truncateText(rawName), // 注意这里用截断名字
+                max: 100,
+                fullName: rawName // 保存完整名字，用于 tooltip
+              };
+            });
+            console.log('indicators', indicators);
+            const seriesData = score.map(ability => ({
+              value: ability.grade_percentage,
+              name: ability.ability_name
+            }));
+            console.log('seriesData', seriesData);
+
+            const value = indicators.map(indicator => {
+              const found = seriesData.find(item => item.name === indicator.fullName);
+              return found ? found.value : 0;
+            });
+            console.log('value123', value);
+
+            option4 = {
+              radar: {
+                radius: '80%',
+                indicator: indicators,
+                name: {
+                  color: '#fff',
+                  fontSize: 10,
+                  lineHeight: 14,
+                  overflow: 'truncate', // 超出截断
+                  width: 60, // 设置宽度，宽度够才会出现省略效果
+                  rich: {}, // 需要加一个 rich，否则有些版本不生效
+                }
+              },
+              series: [
+                {
+                  name: '能力掌握情况',
+                  type: 'radar',
+                  data: [
+                    {
+                      value: value,
+                      name: '能力掌握情况'
+                    }
+                  ]
+                }
+              ],
+              tooltip: {
+                trigger: 'item',
+                formatter: (params) => {
+                  let content = '';
+                  params.value.forEach((val, idx) => {
+                    const indicator = option4.radar.indicator[idx];
+                    content += `${indicator.fullName}：${val}<br/>`;
+                  });
+                  return content;
+                }
+              }
+            };
+            console.log('value1231');
+
+            this.renderChart(option4);
+          } catch (error) {
+            console.error('Error fetching data for course ability:', error);
+          }
+        },
+        //异步获取该课程下所有学生的掌握度和完成度
+        async fetchStudentMasteryAndCompletion(courseId) {
+          try {
+            console.log('开始获取学生掌握度数据，courseId:', courseId);
+            const sp_course_id = courseId;
+
+            if (!sp_course_id) {
+              console.error('courseId为空，无法获取学生掌握度数据');
+              return;
+            }
+
+            const progressData = await G.get('/api/model/sp_students_course_progress', {
+              sp_course_id: sp_course_id,
+              sql: {
+                join: {
+                  sp_student_id: {
+                    type: 'LEFT',
+                    name: 'sp_students',
+                    key: 'student_id',
+                    query: { status: 1, state: 1 },
+                    projection: { name: 1 }
+                  }
+                }
+              }
+            });
+            // console.log('获取到的学生进度数据:', progressData);
+
+            const processedData = progressData.map(p => ({
+              name: p.name || p.sp_student_id,
+              mastery_degree: parseFloat(p.mastery_degree) || 0,
+              completion_degree: parseFloat(p.completion_degree) || 0,
+            }));
+
+            console.log('处理后的学生数据:', processedData);
+
+            // 1. 准备课程掌握度表格数据，并按掌握度从高到低排序
+            const sortedMastery = [...processedData].sort((a, b) => b.mastery_degree - a.mastery_degree);
+
+            console.log('排序后的学生掌握度数据:', sortedMastery);
+
+            // 存储完整的学生数据
+            this.allStudentData = sortedMastery;
+
+            // 计算总页数并重置当前页
+            this.totalPages = Math.ceil(this.allStudentData.length / this.rowsPerPage);
+            this.currentPage = 1;
+
+            console.log('设置的学生数据 allStudentData:', this.allStudentData);
+            console.log('总页数:', this.totalPages);
+
+            // 强制更新表格
+            this.$nextTick(() => {
+              if (this.$refs.masteryTable) {
+                this.$refs.masteryTable.doLayout();
+              }
+            });
+
+            
+
+            // 计算平均掌握度和完成度
+            if (processedData.length > 0) {
+              const totalMastery = processedData.reduce((sum, student) => sum + student.mastery_degree, 0);
+              const totalCompletion = processedData.reduce((sum, student) => sum + student.completion_degree, 0);
+              this.averageMasteryDegree = Math.round(totalMastery / processedData.length);
+              this.averageCompletionDegree = Math.round(totalCompletion / processedData.length);
+            }
+
+            console.log('fetchStudentMasteryAndCompletion 方法执行完毕');
+            console.log('最终 masteryData:', this.masteryData);
+            console.log('最终 averageMasteryDegree:', this.averageMasteryDegree);
+
+          } catch (error) {
+            console.error("获取所有学生课程熟练度和掌握度失败", error);
+            // 确保即使出错也设置空数组
+            this.masteryData = [];
+            this.allStudentData = [];
+          }
+        },
+
+        // 渲染项目完成度柱状图
+        async renderProjectCompletionChart(courseId) {
+          try {
+            // 调用API获取项目完成度数据
+            const response = await G.get('/api/project/chart/completion-stats', {
+              sp_course_id: courseId
+            });
+
+            if (!response || response.code !== 200 || !response.data) {
+              console.error('获取项目完成度数据失败:', response);
+              return;
+            }
+
+            const chartData = response.data;
+
+            // 使用与其他图表一致的方式渲染
+            this.renderProjectChart(chartData);
+          } catch (error) {
+            console.error('渲染项目完成度图表失败:', error);
+          }
+        },
+
+        // 实际渲染项目图表的方法（与页面其他ECharts保持一致）
+        renderProjectChart(chartData) {
+          this.$nextTick(() => {
+            const chartDom = document.getElementById('projectCompletionChart');
+            if (!chartDom) return;
+
+            // 销毁旧实例
+            if (this.projectCompletionChartInstance) {
+              this.projectCompletionChartInstance.dispose();
+            }
+
+            // 初始化ECharts实例
+            this.projectCompletionChartInstance = echarts.init(chartDom);
+
+            // 配置ECharts选项
+            const option = {
+              title: {
+                text: '项目完成度与平均分',
+                left: 'center',
+                textStyle: {
+                  color: '#A8D6FF',
+                  fontSize: 16
+                }
+              },
+              tooltip: {
+                trigger: 'axis',
+                axisPointer: {
+                  type: 'shadow'
+                },
+                formatter: function (params) {
+                  // 获取原始项目名称（未截断的）
+                  const originalName = params[0].name;
+                  let result = originalName + '<br/>';
+                  params.forEach(param => {
+                    if (param.seriesName === '完成度') {
+                      result += param.seriesName + ': ' + param.value + '%<br/>';
+                    } else if (param.seriesName === '平均分') {
+                      result += param.seriesName + ': ' + param.value + ' 分<br/>';
+                    }
+                  });
+                  return result;
+                }
+              },
+              legend: {
+                data: ['完成度', '平均分'],
+                top: 30,
+                textStyle: {
+                  color: '#A8D6FF'
+                }
+              },
+              grid: {
+                left: '3%',
+                right: '4%',
+                bottom: '3%',
+                containLabel: true
+              },
+              toolbox: {
+                show: true,
+                feature: {
+                  saveAsImage: { title: '保存为图片' }
+                },
+                right: 20
+              },
+              xAxis: {
+                type: 'category',
+                data: chartData.projects || [],
+                axisLabel: {
+                  rotate: 45,
+                  interval: 0,
+                  color: '#A8D6FF',
+                  fontSize: 10,
+                  formatter: function(value) {
+                    // 项目名称过长时截断显示
+                    if (value.length > 4) {
+                      return value.substring(0, 4) + '...';
+                    }
+                    return value;
+                  }
+                },
+                axisLine: {
+                  lineStyle: {
+                    color: '#409eff'
+                  }
+                }
+              },
+              yAxis: [
+                {
+                  type: 'value',
+                  name: '完成度 (%)',
+                  min: 0,
+                  max: 100,
+                  position: 'left',
+                  axisLabel: {
+                    formatter: '{value}%',
+                    color: '#A8D6FF'
+                  },
+                  nameTextStyle: {
+                    color: '#A8D6FF'
+                  },
+                  axisLine: {
+                    lineStyle: {
+                      color: '#409eff'
+                    }
+                  }
+                },
+                {
+                  type: 'value',
+                  name: '平均分',
+                  min: 0,
+                  max: 100,
+                  position: 'right',
+                  axisLabel: {
+                    formatter: '{value} 分',
+                    color: '#A8D6FF'
+                  },
+                  nameTextStyle: {
+                    color: '#A8D6FF'
+                  },
+                  axisLine: {
+                    lineStyle: {
+                      color: '#409eff'
+                    }
+                  }
+                }
+              ],
+              series: [
+                {
+                  name: '完成度',
+                  type: 'bar',
+                  yAxisIndex: 0,
+                  data: chartData.completionRates || [],
+                  itemStyle: {
+                    color: '#5470c6'
+                  },
+                  label: {
+                    show: true,
+                    position: 'top',
+                    formatter: '{c}%',
+                    color: '#A8D6FF',
+                    fontSize: 10
+                  }
+                },
+                {
+                  name: '平均分',
+                  type: 'line',
+                  yAxisIndex: 1,
+                  data: chartData.averageScores || [],
+                  itemStyle: {
+                    color: '#91cc75'
+                  },
+                  lineStyle: {
+                    width: 2
+                  },
+                  symbol: 'circle',
+                  symbolSize: 6,
+                  label: {
+                    show: true,
+                    position: 'top',
+                    formatter: '{c} 分',
+                    color: '#A8D6FF',
+                    fontSize: 10
+                  }
+                }
+              ]
+            };
+
+            this.projectCompletionChartInstance.setOption(option);
+          });
+        },
+
+
+        // 处理项目图表窗口大小变化
+        handleProjectChartResize() {
+          if (this.projectCompletionChartInstance) {
+            this.projectCompletionChartInstance.resize();
+          }
+        },
+
+        renderCompletionPieChart(chartId, title, data) {
+          this.$nextTick(() => {
+            const chartDom = document.getElementById(chartId);
+            if (!chartDom) return;
+            if (this.completionStatsChartInstance) {
+              this.completionStatsChartInstance.dispose();
+            }
+            const pieChart = echarts.init(chartDom);
+            const option = {
+              tooltip: {
+                trigger: 'item',
+                formatter: '{b} <br/>人数: {c} ({d}%)'
+              },
+              legend: {
+                orient: 'vertical',
+                left: 20,
+                top: 'center',
+                itemGap: 15,
+                data: data.map(item => item.name),
+                textStyle: { color: '#fff', fontSize: 14 }
+              },
+              series: [{
+                name: title,
+                type: 'pie',
+                radius: ['50%', '70%'],
+                center: ['65%', '50%'],
+                avoidLabelOverlap: false,
+                label: {
+                  show: false,
+                  position: 'center'
+                },
+                emphasis: {
+                  label: {
+                    show: true,
+                    fontSize: '22',
+                    fontWeight: 'bold',
+                    color: '#fff',
+                    formatter: [
+                      '{b|{b}}',
+                      '{d|{d}%}'
+                    ].join('\n'),
+                    rich: {
+                      b: {
+                        fontSize: 16,
+                        lineHeight: 24
+                      },
+                      d: {
+                        fontSize: 18,
+                        fontWeight: 'bold'
+                      }
+                    }
+                  }
+                },
+                labelLine: {
+                  show: false
+                },
+                data: data,
+              }],
+              color: ['#00b894', '#0984e3', '#fdcb6e', '#d63031']
+            };
+            pieChart.setOption(option);
+            this.completionStatsChartInstance = pieChart;
+          });
+        },
+
+        // 渲染 ECharts
+        renderChart(option) {
+          this.$nextTick(() => {
+            // 获取 DOM 元素
+            const chartDom = this.$refs.radarChart;
+            if (chartDom) {
+              // 初始化 ECharts 实例
+              const chartInstance = echarts.init(chartDom);
+              // 设置配置项并渲染图表
+              chartInstance.setOption(option);
+              // 将实例存储到组件中，方便后续销毁
+              this.chartInstance = chartInstance;
+            }
+          });
+        },
+        // handleButtonClick() {
+        //   alert('按钮被点击了！');
+        //   // 你可以在这里添加更多的逻辑
+        // },
+        // 初始化network
+        init() {
+          // console.log("初始化网络this.network",this.network);
+
+          this.$nextTick(() => {
+            // 使用 $nextTick 方法，它会在下次 DOM 更新循环结束之后执行回调函数，
+            // 确保相关的 DOM 操作在元素渲染完成后执行，常用于依赖于 DOM 状态更新后的操作
+
+            // 3.创建一个网络拓扑图
+            // 通过 document.getElementById 方法获取页面中 id 为 "network_id1" 的 DOM 元素，
+            // 这个元素将作为网络拓扑图的容器
+            this.container = document.getElementById("network_id1");
+            // 4.创建datas对象
+            // 用于后续初始化网络拓扑图时传递数据
+            this.datas = {
+              nodes: this.nodes,
+              edges: this.edges,
+            };
+            // 5.全局配置
+            this.options = {
+              autoResize: true, //网络将自动检测其容器的大小调整，并相应地重绘自身，若为true，则会自动调整大小
+              locale: "cn", //语言设置：工具栏显示中文
+              //设置语言
+              locales: {
+                cn: {
+                  //工具栏中文翻译
+                  edit: "编辑",
+                  del: "删除当前节点或关系",
+                  back: "返回",
+                  addNode: "添加节点",
+                  addEdge: "添加连线",
+                  editNode: "编辑节点",
+                  editEdge: "编辑连线",
+                  addDescription: "点击空白处可添加节点",
+                  edgeDescription: "点击某个节点拖拽连线可连接另一个节点",
+                  editEdgeDescription: "可拖拽连线改变关系",
+                  createEdgeError: "无法将边连接到集群",
+                  deleteClusterError: "无法删除集群.",
+                  editClusterError: "无法编辑群集'",
+                },
+              },
+              //该配置项主要用来生成一个可视化的配置器
+              // configure 配置项相关，目前 enabled 设置为 false 表示不启用可视化配置器，
+              // filter 规定了配置器可配置的对象（节点和边），container 指定配置器所在的容器（即网络拓扑图的容器），
+              // showButton 为 true 表示显示相关操作按钮（不过目前由于 enabled 为 false 暂不生效）
+              configure: {
+                enabled: false,
+                filter: "nodes,edges",
+                container: this.container,
+                showButton: true,
+              },
+              // 组模块
+              groups: {
+                // useDefaultGroups 为 true 表示使用默认的分组设置（具体默认设置可能由库本身决定），
+                useDefaultGroups: true,
+                myGroupId: {},
+                1: {
+                  shape: "circle",
+                  color: { background: "#78e08f" },
+                  font: { color: "#333333" },
+                  // size: 300, // 统一设置大小
+                  fixedSize: true, // 固定大小
+                },
+                // animal: {
+                //   shape: "dot",
+                // color: { background: "#7ed6df" },
+                // },
+                2: {
+                  shape: "circle",
+                  color: { background: "#69c4ff" },
+                  font: { color: "#333333" },
+                },
+                3: {
+                  shape: "dot",
+                  color: { background: "#a7d3f5" },
+                  // font: { color: "#ff8c94" },
+                  font: { color: "#69c4ff" },
+                  // font: { color: "#fff700" },
+                  // font: { color: "#ff9100" },
+                },
+                4: {
+                  shape: "dot",
+                  color: { background: "#f9c3d3" },
+                  // font: { color: "#ff8c94" },
+                  // font: { color: "#d600ff" },
+                  // font: { color: "#fff700" },
+                  // font: { color: "#ff9100" },
+                  font: { color: "#69c4ff" },
+                },
+                5: {
+                  shape: "circle",
+                  color: { background: "#ff8c94" },
+                  font: { color: "#333333" },
+                },
+                6: {
+                  shape: "circle",
+                  color: { background: "#ff6b6b" },
+                  font: { color: "#333333" },
+                }
+              },
+              nodes: {
+                shape: "ellipse",
+                font: {
+                  size: 20,
+                  color: "#75daf7"
+                },
+                color: {
+                  border: "transparent",
+                  background: "#fd91b7", // Static fallback color
+                  highlight: {
+                    border: "#75daf7",
+                    background: "#75daf7"
+                  }
+                }
+              },
+              // 设置节点样式
+              // nodes: {
+              //   shape: "ellipse", //节点的外观。为circle时label显示在节点内，为dot时label显示在节点下方
+              //   // size: 30,
+              //   // widthConstraint: false, // 移除宽度限制
+              //   widthConstraint: {
+              //     minimum: 100,
+              //     maximum: 100,
+              //   },
+              //   shadow: false, //如果为true，则节点使用默认设置投射阴影。
+              //   font: {
+              //     //字体配置
+              //     size: 20,
+              //     color: "rgb(117, 218, 167)",
+              //     align: "center",
+              //   },
+              //   color: {
+              //     border: "transparent", //节点边框颜色
+              //     background: "#fd91b7", //节点背景颜色
+              //     highlight: {
+              //       //节点选中时状态颜色
+              //       border: "rgb(117, 218, 167)",
+              //       background: "rgb(117, 218, 167)",
+              //     },
+              //     hover: {
+              //       //节点鼠标滑过时状态颜色
+              //       border: "#dff9fb",
+              //       background: "#88dab1",
+              //     },
+              //   },
+              //   margin: 5, //当形状设置为box、circle、database、icon、text；label的边距
+              //   // widthConstraint: 100, //设置数字，将节点的最小和最大宽度设为该值,当值设为很小的时候，label会换行，节点会保持一个最小值，里边的内容会换行
+              //   borderWidth: 1, //节点边框宽度，单位为px
+              //   borderWidthSelected: 3, //节点被选中时边框的宽度，单位为px
+              //   labelHighlightBold: false, //确定选择节点时标签是否变为粗体
+              // },
+              // 边线配置
+              // 对网络拓扑图中边（连线）的样式、长度、颜色、字体以及连线的平滑度、箭头等属性进行配置，
+              // 例如控制连线宽度、不同交互状态下的颜色变化、是否显示阴影、连线是否平滑（曲线还是直线）以及箭头指向等
+              edges: {
+                width: 1,
+                length: 200,// 原始的连线长度（后续会根据不同组间的设置覆盖）
+                color: {
+                  color: "#848499",
+                  highlight: "rgb(117, 218, 167)",
+                  hover: "#88dab1",
+                  inherit: "from",
+                  opacity: 1.0,
+                },
+                font: {
+                  color: "#343434",
+                  size: 18, // px
+                  face: "arial",
+                  background: "none",
+                  strokeWidth: 2, // px
+                  strokeColor: "#ffffff",
+                  align: "horizontal",
+                  multi: false,
+                  vadjust: 0,
+                  bold: {
+                    color: "#343434",
+                    size: 14, // px
+                    face: "arial",
+                    vadjust: 0,
+                    mod: "bold",
+                  },
+                  ital: {
+                    color: "#343434",
+                    size: 14, // px
+                    face: "arial",
+                    vadjust: 0,
+                    mod: "italic",
+                  },
+                  boldital: {
+                    color: "#343434",
+                    size: 14, // px
+                    face: "arial",
+                    vadjust: 0,
+                    mod: "bold italic",
+                  },
+                  mono: {
+                    color: "#343434",
+                    size: 15, // px
+                    face: "courier new",
+                    vadjust: 2,
+                    mod: "",
+                  },
+                },
+                shadow: false,
+                smooth: {
+                  //设置两个节点之前的连线的状态
+                  enabled: true, //默认是true，设置为false之后，两个节点之前的连线始终为直线，不会出现贝塞尔曲线
+                },
+                arrows: { to: true }, //箭头指向to
+              },
+              // 布局
+              layout: {
+                randomSeed: 1, //配置每次生成的节点位置都一样，参数为数字1、2等
+                // hierarchical: {
+                //   direction: "DU", //UD:上下 DU:下上 LR:左右 RL:右左
+                //   sortMethod: "directed",
+                // }, //层级结构显示}
+              },
+              //物理引擎-计算节点之前斥力，进行自动排列的属性
+              physics: {
+                enabled: true, //默认是true，设置为false后，节点将不会自动改变，拖动谁谁动。不影响其他的节点
+                // enabled属性用于控制物理引擎是否启用。当设置为true时，物理引擎生效，节点之间会基于相关物理规则（如斥力等）自动排列；
+                // 若设置为false，则节点失去自动排列的能力，只有手动拖动某个节点时，该节点才会移动，不会影响其他未被拖动的节点位置。
+                // solver: "forceAtlas2Based", // 使用更合适的布局算法
+                stabilization: { iterations: 200 }, // 增加迭代次数，使布局更加稳定
+                barnesHut: {
+                  gravitationalConstant: -12000,
+                  // 引力常量，用于控制节点之间的引力大小，值为负数表示是吸引力的作用方向，具体数值大小影响吸引力的强度，
+                  // 该值与其他参数共同作用来决定节点在布局中的相对位置关系。
+                  centralGravity: 0.3,
+                  // 中心引力系数，决定了整体布局向中心聚集的趋势强度，取值范围通常在0到1之间，
+                  // 该值越大，节点越倾向于向整个布局的中心位置聚集。
+                  springLength: 120,
+                  // 弹性长度，可理解为节点之间通过类似弹簧连接时的原始长度，当节点间距离偏离这个长度时，会基于弹簧系数产生相应的作用力，
+                  // 用于调整节点之间的间距，使其在一定程度上保持相对合理的分布。
+                  springConstant: 0.04,
+                  // 弹簧系数，决定了节点之间类似弹簧连接时的弹性强度，即当节点间距偏离弹簧长度时，该系数决定了节点受到的拉力或推力大小，
+                  // 与弹簧长度配合影响节点的动态排列效果。
+                  damping: 0.09,
+                  // 阻尼系数，用于模拟物理世界中的摩擦力等阻尼效果，控制节点在运动过程中的减速情况，避免节点无限制地来回摆动或运动，
+                  // 使节点的运动能更自然、平稳地趋于稳定状态。
+                  avoidOverlap: 0,
+                  // 避免重叠系数（具体含义可能因库的实现有所差异），通常用于控制节点之间尽量不出现重叠的程度，
+                  // 值越大越倾向于严格避免节点重叠，这里设置为0可能表示不进行相关的强力避免重叠处理或采用默认的较弱处理方式。
+                },
+              },
+              //用于所有用户与网络的交互。处理鼠标和触摸事件以及导航按钮和弹出窗口
+              interaction: {
+                hover: true,
+                // 当鼠标悬停（hover）在节点或连线上时，触发相应的交互效果（比如改变样式等），这里设置为true表示启用该交互功能。
+                dragNodes: true, //是否能拖动节点
+                // 设置为true表示允许用户通过鼠标拖动节点来改变其在网络拓扑图中的位置，若为false则禁止拖动节点操作。
+                dragView: true, //是否能拖动画布
+                // 如果设置为true，用户可以通过鼠标拖动整个网络拓扑图的视图（画布）来进行平移查看不同区域，若为false则不能进行此操作。
+                hover: true, //鼠标移过后加粗该节点和连接线
+                // 再次出现的hover属性（这里可能存在代码重复或可优化的情况，但功能上同样是控制鼠标悬停交互效果），
+                // 设置为true表示当鼠标悬停在节点或连线上时，相应的节点和连接线会以加粗等方式突出显示，便于用户识别和查看。
+                multiselect: true, //按 ctrl 多选
+                // 设置为true后，用户可以通过按住Ctrl键（在常见的操作系统交互习惯下）来实现多选节点或其他元素的操作，方便批量处理。
+                selectable: true, //是否可以点击选择
+                // 若为true，则用户可以通过鼠标点击来选中节点等元素，选中后可进行后续相关的操作（比如查看属性、删除等），若为false则禁止点击选择操作。
+                selectConnectedEdges: true, //选择节点后是否显示连接线
+                // 当用户选中某个节点时，设置为true会自动显示与该节点相连接的所有连接线，便于查看节点之间的关联关系，若为false则不显示相关连接线。
+                hoverConnectedEdges: true, //鼠标滑动节点后是否显示连接线
+                // 当鼠标悬停在某个节点上时，设置为true会显示与该节点相关的连接线，方便用户直观了解节点的连接情况，若为false则不进行此显示。
+                hideEdgesOnDrag: true, //拖动视图时不会绘制边
+                // 在拖动画布（视图）的过程中，设置为true表示暂时隐藏连接线，这样可以减少拖动过程中的视觉干扰，使视图拖动更流畅，
+                // 拖动结束后连接线会恢复显示，若为false则拖动时连接线依然正常显示。
+                zoomView: true, //是否能缩放画布
+                // 设置为true表示允许用户通过鼠标滚轮等方式对整个网络拓扑图的视图进行缩放操作，方便查看不同比例下的布局情况，若为false则禁止缩放操作。
+              },
+            };
+
+            // 6.初始化网络拓扑图
+            this.network = new vis.Network(this.container, this.datas, this.options);
+
+            this.network.moveTo({ scale: 0.3 });
+          });
+
+        },
+        //扩展节点 增加nodes和edges集合参数
+        addNetworkParams(param) {
+          // let colorList = ["#78e08f", "#69c4ff", "#a7d3f5", "#f9c3d3", "#ff8c94", "#ff6b6b"]
+          // 添加节点
+          for (var i = 0; i < param.nodes.length; i++) {
+            var node = param.nodes[i];
+            let color = "#ccc"; // 默认颜色
+            if (node.score <= 25) {
+              color = "#ccc";
+            } else if (node.score <= 50) {
+              color = "#ffed49";
+            } else if (node.score < 75) {
+              color = "#b2ff75";
+            } else {
+              color = "#32a34f";
+            }
+            // (node.score > 0 && node.score <= 100) {
+            //   // 根据分值动态生成绿色，分值越高绿色越深    红和蓝小于绿色，绿色大于60保证是绿色
+            //   let greenValue = Math.floor(255 - (node.score - 60) * 4.75); // 分值范围映射到绿色分量(120到225)
+            //   greenValue = Math.max(140, Math.min(greenValue, 225)); // 限制范围在140-225之间
+
+            //   // 红色和蓝色分量设置为绿色分量的一半，确保颜色显绿色
+            //   let redBlueValue = Math.floor(greenValue * 0.5);
+
+            //   color = `rgb(${redBlueValue}, ${greenValue}, ${redBlueValue})`; // 动态绿色
+            // } else {
+            //   color = "#ff6b6b"; // 超过100分的颜色
+            // }
+
+            this.nodes.add({
+              // id: node.name,
+              label: node.name,
+              // group: node.name,
+              size: node.size,
+              color: color,
+              ...node,
+            });
+          }
+
+
+          //添加关系
+          for (var i = 0; i < param.edges.length; i++) {
+            var edge = param.edges[i];
+            this.edges.add({
+              length: 200,
+              ...edge,
+            });
+          }
+        },
+        buildTree(data) {
+          // 1. 对原始数据按照 id 排序
+          const sortedData = [...data].sort((a, b) => a.id.localeCompare(b.id));
+
+          const map = {};
+          const tree = [];
+          const allNodes = []; // 存储所有知识点节点
+
+          // 2. 构建映射表，保留所有节点（包括知识点和子节点）
+          sortedData.forEach(item => {
+            const node = {
+              id: item.id,
+              label: item.name,
+              type: item.type,
+              parentId: item.parent_id, // 保留父节点ID
+              children: []
+            };
+            map[item.id] = node;
+            allNodes.push(node); // 添加到所有节点数组
+          });
+
+          // 3. 构建树形结构
+          sortedData.forEach(item => {
+            const node = map[item.id];
+            const parentId = item.parent_id;
+
+            if (parentId === "0") {
+              tree.push(node); // 根节点
+            } else {
+              const parent = map[parentId];
+              if (parent) {
+                parent.children.push(node); // 子节点
+              }
+            }
+          });
+
+          // 4. 递归对子节点排序
+          const sortChildren = (node) => {
+            if (node.children && node.children.length > 0) {
+              node.children.sort((a, b) => a.id.localeCompare(b.id));
+              node.children.forEach(child => sortChildren(child));
+            }
+          };
+          tree.forEach(root => sortChildren(root));
+
+          // 返回所有知识点节点（平铺数组）
+          return allNodes;
+        },
+        async getsp_chapterList(spcourseId) {
+          this.loading = true;
+          try {
+            const response = await G.get('/api/model/sp_chapter', {
+              sp_course_id: spcourseId
+            });
+            const formattedData = this.buildTree(response.rows || response);
+            // console.log('formattedData', formattedData);
+            return formattedData;
+          } catch (error) {
+            console.error('获取数据失败:', error);
+            return [];
+          } finally {
+            this.loading = false;
+          }
+        },
+        //获取数据
+        async getNetList(courseId) {
+          const res = await this.getsp_chapterList(courseId);
+          // const res = await G.get('{JAVAURL}/sp-chapter/list2', { courseId: courseId || '1313921323726012416' })
+          // console.log("源数据getNetList(res)", res);
+          // SpChapter(id=1, name=数据结构, type=1, major=null, introduce=null, classHour=1, parentId=0, spCourseId=2, remark=null, status=1, createTime=null, createBy=null, createTimeString=null, updateTime=null, updateTimeString=null, state=1, updateBy=null, unitId=cqcetSpark)
+          /* 11111111111111111111111111111111111反向点亮知识图谱代码11111111111111111111111111111111111111111111 */
+          if (Array.isArray(res)) {
+            // 倒装 chapter 数组
+            let chapter = res;
+
+            //学生得分
+            // 这里要求每个知识点学生的平均分
+            let studentGrade = await this.NetworkgetstudentGrades(courseId);
+            // 这里要求每个知识点的总分
+            let chapterGrade = await this.NetworkchapterGrade(courseId);
+            // console.log("studentGrade", studentGrade);
+            // console.log("chapterGrade", chapterGrade);
+            if (studentGrade && chapterGrade) {
+              // 将 data 数组转换成以 spChapterId 为键的对象
+              function convertArrayToMap(dataArray) {
+                // console.log("dataArray", dataArray);
+                const resultMap = {};
+                dataArray.forEach(item => {
+                  resultMap[item.spChapterId] = { grade: parseFloat(item.grade) || 0 }; // 确保 grade 是数字类型
+                });
+                return resultMap;
+              }
+              // 转换 studentGrades 和 chapterGrades
+              // console.log("studentGrade", studentGrade);
+              // console.log("studentGrade.data", studentGrade.data);
+
+              let studentGradesMap = convertArrayToMap(studentGrade);
+              let chapterGradesMap = convertArrayToMap(chapterGrade);
+              // console.log("studentGradesMap:", studentGradesMap);
+              // console.log("chapterGradesMap:", chapterGradesMap);
+
+              let chapterObj = {}//知识点对象
+
+              for (let i = 0; i < chapter.length; i++) {
+                // 1、
+                chapter[i].index = i;           // 为每个章节节点添加索引（顺序号）
+                chapter[i].children = [];       // 初始化每个节点的 children 数组（用于存储子节点）
+                // chapterObj[chapter[i].id] = chapter[i]; // 使用章节 id 作为 key，将节点存入 chapterObj 对象
+                // // 2、
+                // if (chapterObj[chapter[i].parentId]) chapterObj[chapter[i].parentId].children.push(chapter[i]) //如果父节点存在，则将当前节点 chapter[i] 添加到父节点的 children 数组中
+                // 3、
+                // 为每个节点填充默认的总分和学生得分，方便后续计算百分比或反向更新父节点得分
+                chapter[i].totalGrade = chapterGradesMap[chapter[i].id]
+                  && chapterGradesMap[chapter[i].id].grade ? chapterGradesMap[chapter[i].id].grade : 0
+                chapter[i].grade = studentGradesMap[chapter[i].id]
+                  && studentGradesMap[chapter[i].id].grade ? studentGradesMap[chapter[i].id].grade : 0
+                // chapterGrade[chapter[i].id] && chapterGrade[chapter[i].id].grade：
+                // 如果 chapterGrade[chapter[i].id] 存在且其中的 grade 有值，则取 grade。
+                // 如果不存在（undefined），则跳过此条件。
+                // ? chapterGrade[chapter[i].id].grade : 0：
+                // 如果上面的条件成立，则取 grade 的值。
+                // 如果不成立，totalGrade 赋值为 0（默认值）。
+              }
+              // console.log("chapterObj", chapterObj);
+              console.log("准备好的数据chapter", chapter);
+
+              // 1. 构建节点哈希表
+              const nodeMap = {};
+              chapter.forEach(node => {
+                nodeMap[node.id] = { ...node, children: [], processed: false }; // 初始化
+              });
+
+              // 2. 构建父子关系
+              chapter.forEach(node => {
+                if (node.parentId && nodeMap[node.parentId]) {
+                  nodeMap[node.parentId].children.push(nodeMap[node.id]);
+                }
+              });
+
+              // 3. 递归函数：累加叶子节点的分数到父节点
+              function updateParentGrades(node) {
+                // 如果节点是叶子节点，直接返回当前的 totalGrade 和 grade
+                if (!node.children.length) {
+                  return { totalGrade: node.totalGrade, grade: node.grade };
+                }
+
+                // 累加所有子节点的分数
+                node.children.forEach(child => {
+                  const childGrades = updateParentGrades(child); // 递归更新子节
+                  // 只有当子节点的 grade 不为 0 时，才进行累加
+                  if (childGrades.grade !== 0) {
+                    node.totalGrade += childGrades.totalGrade;
+                    node.grade += childGrades.grade;
+                  }
+                });
+
+                // 返回当前节点的总分，继续向上传递
+                return { totalGrade: node.totalGrade, grade: node.grade };
+              }
+
+              // 4. 查找根节点并更新分数
+              chapter.forEach(node => {
+                // console.log("nodeMap[node.id]", nodeMap[node.id]);
+
+                if (!nodeMap[node.parentId]) {
+                  updateParentGrades(nodeMap[node.id]); // 从根节点开始递归
+                }
+              });
+
+              chapter = Object.values(nodeMap);
+
+              //计算百分比
+              for (let i = 0; i < chapter.length; i++) {
+                chapter[i].score = !chapter[i].totalGrade ? 0 : parseInt(chapter[i].grade / chapter[i].totalGrade * 100)
+                // console.log("chapter[i].grade2", chapter[i].grade);
+                // console.log("chapter[i].totalGrade2", chapter[i].totalGrade);
+                // console.log("chapter[i].score", chapter[i].score);
+              }
+              console.log("更新分值完成的数据chapter2", chapter);
+            }
+            /* 11111111111111111111111111111111111反向点亮知识图谱代码11111111111111111111111111111111111111111111 */
+            res.data = chapter
+            // console.log("res.data反向点亮知识图谱版2", res.data);
+
+            // 清空数组，避免重复添加
+            this.nodesArray = [];
+            this.edgesArray = [];
+            // 遍历数据生成节点数组
+            res.data.forEach(item => {
+              //去掉5级和6级的子节点
+              if (item.type != '5' && item.type != '6') {
+                this.nodesArray.push({
+                  id: item.id,
+                  label: item.name,
+                  group: item.type,
+                  size: item.type == '1' ? 100 :
+                    item.type == '2' ? 100 :
+                      item.type == '3' ? 40 :
+                        item.type == '4' ? 40 :
+                          item.type == '5' ? 40 : 30, // 默认值    
+                  score: item.score
+                });
+              }
+            });
+
+            // console.log("每个节点数据列表nodesArray=", this.nodesArray);
+
+            // 遍历数据生成关系数组
+            res.data.forEach(item => {
+              //去掉5级和6级的子节点
+              if (item.type != '5' && item.type != '6') {
+                if (item.parentId) { // 确保 parentId 存在
+                  this.edgesArray.push({
+                    from: item.id,
+                    to: item.parentId,
+                    // label: item.type // 可选
+                  });
+                }
+              }
+            });
+            // console.log("关系列表edgesArray=", this.edgesArray);
+
+            var param = { nodes: this.nodesArray, edges: this.edgesArray };
+            // console.log("param.nodes=", param.nodes);
+
+            this.addNetworkParams(param);
+            const scoreCategories = {
+              fullyMastered: 0, // 完全掌握
+              basicallyMastered: 0, // 基本掌握
+              partiallyMastered: 0, // 部分掌握
+              needImprovement: 0 // 待加强
+            };
+
+            chapter.forEach(item => {
+              // 排除 score 为 0 的节点
+              if (item.score !== 0) {
+                if (item.score >= 50) {
+                  scoreCategories.fullyMastered++;
+                } else if (item.score >= 25) {
+                  scoreCategories.basicallyMastered++;
+                } else if (item.score >= 10) {
+                  scoreCategories.partiallyMastered++;
+                } else {
+                  scoreCategories.needImprovement++;
+                }
+              }
+            });
+
+
+            console.log("节点分类统计", scoreCategories);
+            // 生成饼状图数据
+            const pieData = [
+              { value: scoreCategories.fullyMastered, name: '完全掌握' },
+              { value: scoreCategories.basicallyMastered, name: '基本掌握' },
+              { value: scoreCategories.partiallyMastered, name: '部分掌握' },
+              { value: scoreCategories.needImprovement, name: '待加强' }
+            ];
+
+            console.log("饼状图数据", pieData);
+
+            // 初始化 ECharts 实例
+            const pieChart = echarts.init(document.getElementById('pieChart'));
+
+            // 配置项
+            option = {
+              // 鼠标移动到图表元素上的提示
+              tooltip: {
+                trigger: 'item',
+                formatter: '{a} <br/>{b}: {c}% ({d}%)'
+              },
+              // 图例配置
+              legend: {
+                type: 'scroll', // 当图例过多时支持滚动
+                orient: 'horizontal', // 垂直布局
+                bottom: 10, // 靠右显示
+                textStyle: {
+                  color: '#fff' // 设置图例文字颜色为白色
+                },
+                // top: 'middle', // 垂直居中
+                // data: pieData.map(item => item.name) // 根据数据动态生成图例
+              },
+              series: [
+                {
+                  type: 'pie',
+                  // 使用百分比设置半径：外半径达到父容器宽度的一半，内半径适当调整
+                  radius: ['25%', '50%'],
+                  // 设置中心位置
+                  center: ['50%', '50%'],
+                  // 移除固定宽高，让其自适应父容器
+                  // itemStyle: {
+                  //   borderColor: '#fff',
+                  //   borderWidth: 1
+                  // },
+                  label: {
+                    alignTo: 'edge',
+                    formatter: '{name|{b}}\n{score|{c}%}',
+                    minMargin: 1,
+                    edgeDistance: 3,
+                    lineHeight: 15,
+                    rich: {
+                      score: {
+                        fontSize: 12,
+                        color: '#999'
+                      }
+                    }
+                  },
+                  labelLine: {
+                    length: 4,    // 第一段线长度（从图形到转折点）
+                    length2: 10,  // 第二段线长度（从转折点到文字）
+                    maxSurfaceAngle: 50,
+                    // 新增线段样式控制
+                    smooth: 0.2,   // 弯曲度 0-1
+                    lineStyle: {
+                      width: 1.5,  // 线宽
+                      type: 'dashed' // 可选实线/虚线
+                    }
+                  },
+                  data: pieData
+                }
+              ]
+            };
+
+
+            // 渲染图表
+            pieChart.setOption(option);
+            // console.log("每个节点数据列表nodesArray=", this.nodesArray);
+            data: pieData.map(item => item.name)
+
+          } else {
+            console.error("列表没数据", res.data);
+          }
+
+        },
+        // 获取所有学生成绩数据
+        async NetworkgetstudentGrades(courseId) {
+          let studentGrades = await G.get('/v1/dataset?id=1920399093277003776', { sp_course_id: courseId })
+          // let studentGrades = await G.get('{JAVAURL}/sp-chapter/getstudentGrade', { courseId: courseId || '1313921323726012416' }, null, { errNotify: false })
+          // console.log("学生平均成绩studentGrades=", studentGrades);
+          return studentGrades
+        },
+        // 获取知识点总成绩
+        async NetworkchapterGrade(courseId) {
+          let chapterGrade = await G.get('/v1/dataset?id=1920022815231315968', { sp_course_id: courseId })
+          // let chapterGrade = await G.get('{JAVAURL}/sp-chapter/chapterGrade', { courseId: courseId || '1313921323726012416' }, null, { errNotify: false })
+          // console.log("知识点总成绩chapterGrade=", chapterGrade);
+          return chapterGrade
+        },
+        //获取题目总数
+        async getTotalTopic(courseId) {
+          let totalTopic = await G.get('/api/model/sp_topic', { sp_course_id: courseId })
+          // let totalTopic = await G.get('{JAVAURL}/sp-topic/count-by-course', { sp_course_id: courseId || '1313921323726012416' }, null, { errNotify: false })
+          // console.log("课程题目总数totalTopic=", totalTopic);
+          this.topicTotal = totalTopic.length;
+        },
+        //获取学生总数
+        async getTotalStudents(courseId) {
+          try {
+            // 使用与学生列表页面相同的接口获取学生总数
+            const course = JSON.parse(sessionStorage.getItem('course'));
+            const sp_course_id = course ? course.id : '';
+            
+            const res = await G.get('/v1/students', { 
+              sp_course_id: sp_course_id,
+              pageSize: 1, // 只需要获取总数，不需要返回数据
+              pageNum: 1
+            });
+            
+            this.totalStudents = res.total || 0;
+          } catch (error) {
+            console.error('获取学生总数失败:', error);
+            this.totalStudents = 0;
+          }
+        },
+        //获取作业总数
+        async getTotalPractice(courseId) {
+          let totalPractice = await G.get('/api/model/sp_practice', { sp_course_id: courseId, type: { $in: [0, 1, 2, 3] } })
+          // let totalPractice = await G.get('{JAVAURL}/sp-practice/count-by-course', { courseId: courseId || '1313921323726012416' })
+          // console.log("作业总数totalStudents=", totalPractice);
+          this.totalPractice = totalPractice.length;
+        },
+        // 映射 type 为 "重点" 和 "难点"
+        getTypeLabel(type) {
+          switch (type) {
+            case '1': return '重点'; // 显示 "重点"
+            case '0': return '难点'; // 显示 "难点"
+            default: return '未知';  // 默认值
+          }
+        },
+
+        // 初始化词云图 重难点
+        initEchartsWordCloud() {
+          this.$nextTick(() => {
+            const chartDom = this.$refs.wordcloud;
+            if (!chartDom) return;
+            const chart = echarts.init(chartDom);
+
+            const option = {
+              tooltip: {
+                show: true,
+                formatter: (params) => {
+                  const typeLabel = this.getTypeLabel(params.data.type); // 获取类型标签（重点/难点）
+                  return `${params.data.name}<br/>类型：${typeLabel}<br/>出现次数：${params.data.value}`;
+                }
+              },
+
+              series: [{
+                type: 'wordCloud',
+                shape: 'circle', // 形状
+                sizeRange: [12, 40], // 字体大小范围
+                rotationRange: [0, 0], // 旋转角度范围
+                gridSize: 8, // 字体间距
+                drawOutOfBound: false,    // 禁止绘制超出画布的词
+                textStyle: {
+                  color: (params) => {
+                    // 根据 type 返回对应颜色
+                    return this.colorMap[params.data.type] || '#999';
+                  },
+                  fontWeight: 'bold',
+                  fontFamily: 'Arial'
+                },
+                emphasis: {
+                  focus: 'self',
+                  textStyle: {
+                    shadowBlur: 10,
+                    shadowColor: '#333'
+                  }
+                },
+
+                data: this.wordData // 使用从接口获取的数据
+              }]
+            };
+
+            chart.setOption(option);
+
+            // 窗口缩放时自适应
+            window.addEventListener('resize', () => chart.resize());
+          });
+        },
+
+        // 获取词云图数据 重难点
+        async getWordCloudData(courseId) {
+          try {
+            // 请求数据 
+            let response = await G.get('/v1/dataset?id=1920647376478015488', { sp_course_id: courseId })
+
+            // const response = await G.get('{JAVAURL}/sp-course/getCourseWordCloudData', {
+            //   courseId: courseId || '1313921323726012416'
+            // }, null, { errNotify: false });
+            console.log('获取词云图数据成功:', response);
+
+            // 将获取的数据赋值给组件的数据源
+            this.wordData = await response.map(item => ({
+              name: item.name,    // 章节名称
+              type: item.type,    // 类型
+              value: parseInt(item.value) // 出现次数（确保是数字类型）
+            }));
+            console.log('wordData:');
+
+            // 初始化词云图
+            await this.initEchartsWordCloud();
+          } catch (error) {
+            console.error('请求失败:', error);
+          }
+        },
+        toStudents() {
+          G.$go('/pages/students/list')
+        },
+        toPractice() {
+          G.$go('/pages/practice/list')
+        },
+        toChapter() {
+          G.$go('/pages/workspace/index')
+          // G.$go('/pages/chapter/datalist')
+        },
+        toTopic() {
+          G.$go('/pages/questionBank/list1')
+        },
+        handleMouseEnter() {
+          this.isIconHovered = true;
+        },
+        handleMouseLeave() {
+          this.isIconHovered = false;
+        },
+        // 新增窗口resize处理
+        handleWindowResize() {
+          this.windowWidth = document.documentElement.clientWidth;
+          // 窗口大小改变时更新时间显示格式
+          this.updateTime();
+          console.log('窗口宽度更新:', this.windowWidth);
+        },
+
+        // 销毁Master组件
+        destroyMaster: function () {
+          if (webMaster) {
+            const masterElement = document.getElementById('webMaster');
+            if (masterElement) {
+              masterElement.remove();
+              webMaster = null;
+            }
+          }
+        },
+        // 获取课程token统计
+        async fetchCourseTokenStats(courseId) {
+          try {
+            // 获取Python服务URL
+            const pythonUrl = G.Storage.get('PYTHONURL') || 'http://localhost:8000';
+            
+            // 获取当前时间范围（最近30天）
+            const endTime = new Date();
+            const startTime = new Date();
+            startTime.setDate(startTime.getDate() - 30);
+            
+            // 格式化为 YYYY-MM-DD HH:MM:SS 格式
+            const formatDateTime = (date) => {
+              const year = date.getFullYear();
+              const month = String(date.getMonth() + 1).padStart(2, '0');
+              const day = String(date.getDate()).padStart(2, '0');
+              const hours = String(date.getHours()).padStart(2, '0');
+              const minutes = String(date.getMinutes()).padStart(2, '0');
+              const seconds = String(date.getSeconds()).padStart(2, '0');
+              return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+            };
+            
+            const timeRange = {
+              start_time: formatDateTime(startTime),
+              end_time: formatDateTime(endTime)
+            };
+            
+            // console.log('开始请求token统计，参数:', {
+            //   course_id: courseId,
+            //   ...timeRange,
+            //   group_by: 'user_type'
+            // });
+            
+            const response = await G.get(pythonUrl + '/api/chat-history/token-stat/course', {
+              course_id: courseId,
+              ...timeRange,
+              group_by: 'user_type'
+            }, null, { errNotify: false });
+            
+            // console.log('课程token统计响应:', response);
+            
+            if (response && response.data) {
+              // 处理API返回的数据
+              let totalTokens = 0;
+              let teacherTokens = 0;
+              let studentTokens = 0;
+              
+              // 修复：使用 response.data.group_data 而不是 response.data
+              const groupData = response.data.group_data || [];
+              
+              if (Array.isArray(groupData)) {
+                groupData.forEach(item => {
+                  const tokens = parseInt(item.total_tokens) || 0;
+                  totalTokens += tokens;
+                  
+                  if (item.user_type === 'teacher') {
+                    teacherTokens += tokens;
+                  } else if (item.user_type === 'student') {
+                    studentTokens += tokens;
+                  }
+                });
+              }
+              
+              // 如果API直接返回了total_tokens，也可以使用
+              if (response.data.total_tokens && totalTokens === 0) {
+                totalTokens = parseInt(response.data.total_tokens) || 0;
+              }
+              
+              this.tokenStats = {
+                total_tokens: totalTokens.toLocaleString(),
+                teacher_tokens: teacherTokens.toLocaleString(),
+                student_tokens: studentTokens.toLocaleString()
+              };
+              
+              // console.log('Token统计更新:', this.tokenStats);
+            } else {
+              console.log('API返回数据格式异常:', response);
+              this.tokenStats = {
+                total_tokens: '0',
+                teacher_tokens: '0',
+                student_tokens: '0'
+              };
+            }
+          } catch (error) {
+            console.error('获取课程token统计失败:', error);
+            // 设置默认值
+            this.tokenStats = {
+              total_tokens: '0',
+              teacher_tokens: '0',
+              student_tokens: '0'
+            };
+          }
+        },
+
+        // 检查并同步课程学生进度
+        async checkAndSyncCourseProgress(courseId) {
+          try {
+            if (!courseId) {
+              console.log('没有课程ID，跳过进度同步检查');
+              return;
+            }
+
+            console.log(`检查课程 ${courseId} 的学生进度更新状态`);
+
+            // 调用检查接口
+            const statusResponse = await G.get('/api/sync/courseProgress/status', {
+              sp_course_id: courseId
+            });
+
+            if (statusResponse.success) {
+              const { needsUpdate, lastUpdateTime } = statusResponse.data;
+
+              if (needsUpdate) {
+                console.log('课程进度需要更新，正在启动后台同步...');
+
+                // 显示提示信息（非阻塞）
+                this.$message({
+                  message: '正在同步学生课程进度（后台运行）',
+                  type: 'info',
+                  duration: 3000
+                });
+
+                // 触发异步更新
+                const syncResponse = await G.post('/api/sync/courseProgress', {
+                  sp_course_id: courseId
+                });
+
+                if (syncResponse.success) {
+                  console.log('进度同步任务已启动');
+                } else {
+                  console.error('启动进度同步失败:', syncResponse.message);
+                }
+              } else {
+                console.log('课程进度在1小时内已更新，跳过同步');
+              }
+            } else {
+              console.error('检查进度状态失败:', statusResponse.message);
+            }
+          } catch (error) {
+            console.error('检查并同步课程进度时发生错误:', error);
+          }
+        },
+      },
+      beforeDestroy() {
+        // 销毁 ECharts 实例
+        if (this.chartInstance) {
+          this.chartInstance.dispose();
+        }
+        if (this.masteryRankChartInstance) {
+          this.masteryRankChartInstance.dispose();
+        }
+        if (this.completionStatsChartInstance) {
+          this.completionStatsChartInstance.dispose();
+        }
+        if (this.projectCompletionChartInstance) {
+          this.projectCompletionChartInstance.dispose();
+        }
+        clearInterval(this.timer);
+
+        window.removeEventListener('resize', this.handleWindowResize);
+        window.removeEventListener('resize', this.handleProjectChartResize);
+      },
+      async mounted() {
+        this.updateTime()
+        this.timer = setInterval(this.updateTime, 1000)
+        // js的几种获取系统当前时间的方法打印出来，标注每个方法获取的时间
+        // console.log('Date.now()', Date.now());
+        // console.log('new Date()', new Date());
+        // console.log('new Date().getTime()', new Date().getTime());
+        // console.log('new Date().valueOf()', new Date().valueOf());
+        // console.log('new Date().getTime()', new Date().getTime());
+        // console.log('new Date().toLocaleString()', new Date().toLocaleString());
+        // console.log('new Date().toLocaleDateString()', new Date().toLocaleDateString());
+        // console.log('new Date().toLocaleTimeString()', new Date().toLocaleTimeString());
+        // console.log('new Date().toISOString()', new Date().toISOString());
+        // console.log('new Date().toJSON()', new Date().toJSON());
+        // console.log('new Date().toString()', new Date().toString());
+        // console.log('new Date().toGMTString()', new Date().toGMTString());
+        // console.log('new Date().toUTCString()', new Date().toUTCString());
+        // console.log('new Date().toDateString()', new Date().toDateString());
+        // console.log('new Date().toTimeString()', new Date().toTimeString());
+        // console.log('new Date().toUTCString()', new Date().toUTCString());
+        // console.log('new Date().getTimezoneOffset()', new Date().getTimezoneOffset());
+        //1.创建一个nodes对象，用于存储网络拓扑图中的节点数据
+        this.nodes = new vis.DataSet([]);
+        //2.创建一个edges对象，用于存储网络拓扑图中的边（连线）数据
+        this.edges = new vis.DataSet([]);
+        _this = this;
+        this.destroyMaster();
+        var courseId = sessionStorage.getItem('courseId');
+        var userInfo = JSON.parse(sessionStorage.getItem('user'));
+        // console.log('courseId from sessionStorage:', courseId);
+
+        // 如果没有courseId，尝试从course对象中获取
+        if (!courseId) {
+          try {
+            const courseStr = sessionStorage.getItem('course');
+            if (courseStr) {
+              const course = JSON.parse(courseStr);
+              courseId = course.id || course.sp_course_id;
+              console.log('courseId from course object:', courseId);
+            }
+          } catch (error) {
+            console.error('解析course对象失败:', error);
+          }
+        }
+
+        // 如果仍然没有courseId，给出提示
+        if (!courseId) {
+          console.error('无法获取课程ID，请先选择课程');
+          this.$alert('请先选择课程后再查看数据大屏', '提示', {
+            confirmButtonText: '确定'
+          });
+          return;
+        }
+        this.getTotalTopic(courseId);
+        this.getTotalStudents(courseId);
+        this.getTotalPractice(courseId);
+        this.fetchCourseTokenStats(courseId);
+        this.getWordCloudData(courseId);
+        this.getCourseProgress(courseId);
+        this.fetchDataAndRenderChart(courseId);
+        this.renderProjectCompletionChart(courseId);
+        this.fetchStudentMasteryAndCompletion(courseId);
+        _this.init();
+        // 新增窗口resize监听
+        window.addEventListener('resize', this.handleWindowResize);
+        window.addEventListener('resize', this.handleProjectChartResize);
+        this.$refs.visnetwork.init({ sp_course_id: courseId, scores: await G.get('/v1/chapter/score', { courseId: courseId }) })
+
+        // 检查并同步课程学生进度
+        this.checkAndSyncCourseProgress(courseId);
+
+        // 添加token统计调用
+       
+      }
+    }));
+  })(Y)
+</script>
+<style scoped>
+  .datav-container {
+    padding: clamp(10px, 2vh, 20px);
+    /* 响应式padding */
+    display: flex;
+    gap: clamp(10px, 2vw, 20px);
+    /* 响应式gap */
+    height: calc(100vh - clamp(60px, 8vh, 100px));
+    /* 减去顶部标题高度 */
+  }
+
+  /* 左侧面板 */
+  .datav-container .left-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* 中间面板 */
+  .datav-container .center-panel {
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .datav-container .stats-row {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+
+  .datav-container .stat-box {
+    padding: 20px;
+    text-align: center;
+    max-height: 90px;
+    background: #00000A;
+    box-shadow: inset 0px 0px 87px 0px rgba(1, 194, 255, 0.4);
+    border-radius: 0px 0px 0px 0px;
+    border: 1px solid #0E9CFF;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    /* 鼠标悬停时显示手型指针，表示可点击 */
+    z-index: 100;
+  }
+
+  .datav-container .stat-box-left {
+    text-align: left;
+  }
+
+  .datav-container .stat-box-right {
+    text-align: right;
+  }
+
+  .datav-container .el-icon-document,
+  .datav-container .el-icon-notebook-2,
+  .datav-container .el-icon-user-solid {
+    color: white;
+    transition: color 0.3s ease;
+    /* 新增图标大小设置 */
+    font-size: 24px;
+    /* 基础大小 */
+    width: 1em;
+    /* 保持宽高比例 */
+    height: 1em;
+  }
+
+  /* 响应式适配 */
+  @media (max-width: 768px) {
+
+    .datav-container .el-icon-document,
+    .datav-container .el-icon-notebook-2,
+    .datav-container .el-icon-user-solid {
+      font-size: 18px;
+    }
+  }
+
+
+  .datav-container .el-icon-document:hover,
+  .datav-container .el-icon-notebook-2:hover,
+  .datav-container .el-icon-user-solid:hover,
+  .datav-container .el-icon-document.is-hovered,
+  .datav-container .el-icon-notebook-2.is-hovered,
+  .datav-container .el-icon-user-solid.is-hovered {
+    color: #0E9CFF;
+    /* 鼠标悬停时图标颜色 */
+    cursor: pointer;
+    /* 鼠标悬停在图标上时显示手型指针 */
+    /* 可选：悬停时放大效果 */
+    transform: scale(1.2);
+    transition: all 0.3s ease;
+    /* 增加过渡动画 */
+  }
+
+  .datav-container .stat-title {
+    color: #ffffff;
+    font-size: 16px;
+    margin-bottom: 10px;
+  }
+
+  .datav-container .stat-value {
+    color: #409eff;
+    font-size: 24px;
+    font-weight: bold;
+  }
+
+  /* 右侧面板 */
+  .datav-container .right-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .datav-container .box-card {
+    /* background: rgba(255, 255, 255, 0.9);
+    border-radius: 8px;
+    padding: 15px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1); */
+    background: #0A1A34;
+    box-shadow: inset 0px 1px 15px 0px rgba(3, 251, 255, 0.6);
+    border: 1px solid rgba(89, 175, 249, 0.7049);
+  }
+
+  /* 柱状图容器 */
+  .datav-container .chart-box {
+    flex: 1;
+    max-height: 400px;
+  }
+
+
+
+
+
+  /* 表格行样式 */
+  .datav-container .even-row {
+    background-color: transparent !important;
+  }
+
+  .datav-container .odd-row {
+    background-color: transparent !important;
+  }
+
+
+
+  /* 表格透明效果 */
+  .datav-container ::v-deep .scroll-table.el-table {
+    background: transparent !important;
+    --table-header-bg: rgba(40, 40, 40, 0.8);
+
+    /* 自定义表头背景 */
+  }
+
+  html body .el-table,
+  html body .el-table__expanded-cell {
+    background: transparent !important;
+  }
+
+  .datav-container ::v-deep .scroll-table.el-table th,
+  .datav-container ::v-deep .scroll-table.el-table td {
+    background-color: transparent !important;
+    /* color: #e1e1e1 !important; */
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  /* 滚动动画 */
+  @keyframes table-scroll {
+    0% {
+      transform: translateY(0);
+    }
+
+    100% {
+      transform: translateY(calc(-100% + 400px));
+    }
+  }
+
+  /* 新的无缝滚动动画 */
+  @keyframes table-scroll-seamless {
+    0% {
+      transform: translateY(0);
+    }
+
+    100% {
+      transform: translateY(-50%);
+    }
+  }
+
+  .datav-container .scroll-table {
+    position: relative;
+  }
+
+  .datav-container .el-table,
+  .datav-container .el-table__expanded-cell {
+    background-color: transparent;
+  }
+
+  .datav-container .scroll-table ::v-deep .el-table__body-wrapper {
+    overflow: hidden !important;
+    /* height: 400px !important;  El-Table的height属性会处理这里，无需硬编码 */
+    -webkit-mask-image: linear-gradient(to bottom,
+        transparent 0%,
+        black 5%,
+        black 95%,
+        transparent 100%);
+    mask-image: linear-gradient(to bottom,
+        transparent 0%,
+        black 5%,
+        black 95%,
+        transparent 100%);
+    /* 渐变遮罩 */
+  }
+
+  /* 移除无缝滚动相关的样式 */
+  /* .datav-container .scroll-table ::v-deep .el-table__body ... */
+  /* .datav-container .scroll-table.mastery-table ::v-deep .el-table__body ... */
+  /* .datav-container .scroll-table:hover ::v-deep .el-table__body ... */
+
+
+  /* 针对表格所在的盒子单独设置宽度 */
+  .datav-container .table-container {
+    /* 宽度自适应父容器 */
+    max-width: 100%;
+    /* 去除原有的300px限制 */
+    min-height: 360px;
+    /* background-color: transparent!important; */
+  }
+
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    /* 禁用全局滚动条 */
+  }
+
+  .bigdata-box {
+    background: #000001;
+    border: 1px solid #000000;
+    width: 100vw;
+    /* 使用视窗宽度 */
+    height: 100vh;
+    /* 使用视窗高度 */
+    min-height: 100vh;
+    /* 防止内容不足时高度收缩 */
+    position: fixed;
+    /* 脱离文档流 */
+    top: 0;
+    left: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    /* 隐藏溢出内容 */
+    box-sizing: border-box;
+    /* 包含边框在尺寸内 */
+  }
+
+
+  .box-title {
+    font-family: Roboto, Roboto;
+    font-size: 20px;
+    color: #A8D6FF;
+    line-height: 28px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+    margin-left: 30px;
+    margin-top: 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .percentage-display {
+    font-size: 14px;
+    color: #409eff;
+    font-weight: bold;
+    /* margin-right: 30px; */
+  }
+
+  .page-indicator {
+    font-size: 12px;
+    color: #A8D6FF;
+    /* margin: 0 10px; */
+  }
+
+  .page-controls {
+    display: flex;
+    align-items: center;
+    /* gap: 8px; */
+  }
+
+  .page-btn {
+    background: rgba(14, 156, 255, 0.2);
+    border: 1px solid rgba(14, 156, 255, 0.5);
+    color: #A8D6FF;
+    border-radius: 4px;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .page-btn:hover:not(:disabled) {
+    background: rgba(14, 156, 255, 0.4);
+    border-color: rgba(14, 156, 255, 0.8);
+  }
+
+  .page-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .page-btn i {
+    font-size: 14px;
+  }
+
+  /* 表头背景透明 */
+  .datav-container ::v-deep .scroll-table.el-table th,
+  .datav-container ::v-deep .scroll-table.el-table thead {
+    background-color: transparent !important;
+    color: #16AFCC !important;
+  }
+
+
+
+  /* 如果使用斑马纹需要同时修改 */
+  .datav-container ::v-deep .scroll-table.el-table .el-table__row--striped:hover>td {
+    background-color: rgba(22, 175, 204, 0.05) !important;
+  }
+
+  /* 覆盖当前选中行的背景色 */
+  .datav-container ::v-deep .scroll-table.el-table .current-row td {
+    background-color: transparent !important;
+  }
+
+  /* 覆盖选中行的高亮边框 */
+  .datav-container ::v-deep .scroll-table.el-table .current-row::after {
+    background-color: transparent !important;
+  }
+
+  /* 如果使用了斑马纹，需要覆盖条纹颜色 */
+  .datav-container ::v-deep .scroll-table.el-table .el-table__row--striped td {
+    background-color: transparent !important;
+  }
+
+  /* 在style区块中添加 */
+  .datav-container ::v-deep .scroll-table.el-table thead {
+    background-color: transparent !important;
+  }
+
+  .datav-container ::v-deep .scroll-table.el-table th.el-table__cell {
+    background-color: transparent !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  }
+
+  .datav-container ::v-deep .scroll-table.el-table .el-table__header-wrapper {
+    background: transparent !important;
+  }
+
+  .datav-container .el-table tr {
+    background: transparent !important;
+  }
+
+  .datav-container .el-table__header {
+    background: transparent !important;
+  }
+
+  .datav-container .el-table .el-table__cell .gutter {
+    background: transparent !important;
+  }
+
+  .datav-container .el-table th.el-table__cell {
+    background: transparent !important;
+  }
+
+  .datav-container .el-table {
+    color: #409eff !important;
+  }
+
+  /* 完全禁用悬停变色 */
+  .datav-container ::v-deep .scroll-table.el-table tbody tr:hover>td {
+    background-color: transparent !important;
+    color: inherit !important;
+  }
+
+  .datav-container .el-table--scrollable-y .el-table__body-wrapper {
+    overflow-y: hidden !important;
+    /* 隐藏滚动条 */
+  }
+
+  .datav-container .el-table::before {
+    height: 0px !important;
+    /* 隐藏表格底部横线 */
+  }
+
+  /* 新增/修改的CSS */
+  .top-title {
+    position: relative;
+    min-height: clamp(60px, 8vh, 100px);
+    /* 使用clamp实现响应式高度 */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 clamp(10px, 2vw, 30px);
+    /* 响应式padding */
+    flex-wrap: wrap;
+    /* 允许换行 */
+  }
+
+  .title-bg {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 1200px;
+    /* 背景图原始宽度 */
+    height: 160px;
+    /* 背景图原始高度 */
+    overflow: hidden;
+    /* 关键裁剪属性 */
+  }
+
+  .bg-crop {
+    background: url("images/toptitle.png") no-repeat center top/contain;
+    width: 100%;
+    height: 60%;
+    /* 放大显示区域 */
+    position: absolute;
+    top: 0%;
+    /* 上移背景图 */
+    background-size: 180%;
+  }
+
+  .title-text {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    font-size: 30px;
+    color: #fff;
+    white-space: nowrap;
+    font-family: "Microsoft YaHei", Arial, sans-serif, 'weui';
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+  /* 调试辅助线 */
+
+
+  .datav-container .datavBox {
+    z-index: 100;
+  }
+
+
+  .datav-container .system-entry-btn {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    background: linear-gradient(135deg, #0E9CFF 0%, #16AFCC 100%);
+    color: white;
+    padding: 12px 25px;
+    border-radius: 30px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(14, 156, 255, 0.4);
+    transition: all 0.3s;
+    font-weight: bold;
+    font-size: 18px;
+  }
+
+  .datav-container .system-entry-btn:hover {
+    background: linear-gradient(135deg, #16AFCC 0%, #0E9CFF 100%);
+    /* transform: translateY(0px) scale(1.05); */
+    box-shadow: 0 6px 20px rgba(14, 156, 255, 0.6);
+  }
+
+  .datav-container .system-entry-btn i {
+    margin-right: 8px;
+    font-size: 20px;
+  }
+
+  .datav-container .box-test {
+
+    height: 300px;
+    width: 100%;
+  }
+
+  .datav-container .network_id1 {
+    width: 100%;
+    height: 600px;
+    /* 确保高度足够 */
+  }
+
+  /* 图例样式 */
+  .datav-container .box-wordcloud .wordcloud-legend {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 20px;
+  }
+
+  .datav-container .box-wordcloud .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .datav-container .box-wordcloud .color-block {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+  }
+
+  .datav-container .box-wordcloud .type-label {
+    font-size: 12px;
+    color: #ffffff;
+  }
+
+  .radar-chart-container {
+    padding: 32px;
+  }
+
+  .radar-chart {
+    width: 100%;
+    height: 350px;
+  }
+
+  .title-left {
+    display: flex;
+    align-items: center;
+    margin-right: clamp(10px, 2vw, 30px);
+    order: -1;
+    /* 确保时间显示在最左边 */
+  }
+
+  .time-icon {
+    color: #fff;
+    width: 24px;
+    height: 24px;
+    margin-right: 8px;
+  }
+
+  .current-time {
+    font-family: 'Source Han Sans', sans-serif;
+    font-weight: 400;
+    font-size: clamp(14px, 2.5vw, 20px);
+    /* 响应式字体大小 */
+    color: #FFFFFF;
+    line-height: 1.4;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  /* Token统计卡片样式 */
+  .token-stats-card {
+    position: relative;
+    top: 10px;
+    /* right: 20px; */
+    z-index: 10;
+    background: rgba(10, 26, 52, 0.9);
+    border: 1px solid rgba(14, 156, 255, 0.6);
+    border-radius: 8px;
+    padding: clamp(8px, 1.5vh, 12px) clamp(12px, 2vw, 16px);
+    min-width: clamp(280px, 25vw, 320px);
+    /* 响应式宽度 */
+    box-shadow: 0 4px 15px rgba(14, 156, 255, 0.3);
+    backdrop-filter: blur(10px);
+    order: 1;
+    /* 确保在右侧 */
+    margin-left: auto;
+  }
+
+  .token-stats-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+    color: #A8D6FF;
+    font-size: 14px;
+    font-weight: bold;
+    justify-content: center; /* 标题居中 */
+  }
+
+  .token-stats-header i {
+    margin-right: 6px;
+    color: #409eff;
+  }
+
+  .token-stats-content {
+    display: flex;
+    flex-direction: row; /* 改为横向排列 */
+    gap: 16px; /* 增加间距 */
+    justify-content: space-between; /* 均匀分布 */
+  }
+
+  .token-stat-item {
+    display: flex;
+    flex-direction: column; /* 每个项目内部垂直排列 */
+    align-items: center; /* 居中对齐 */
+    font-size: 12px;
+    flex: 1; /* 平均分配空间 */
+  }
+
+  .token-stat-item.total {
+    border-left: 1px solid rgba(255, 255, 255, 0.2); /* 改为左边框 */
+    padding-left: 12px; /* 左边距 */
+    margin-left: 8px; /* 左边距 */
+    font-weight: bold;
+  }
+
+  .token-label {
+    color: #A8D6FF;
+    margin-bottom: 4px; /* 标签和数值之间增加间距 */
+    font-size: 11px;
+  }
+
+  .token-value {
+    color: #409eff;
+    font-weight: bold;
+    font-size: 14px; /* 数值字体稍大 */
+  }
+
+  .token-stat-item.total .token-value {
+    color: #67c23a;
+    font-size: clamp(14px, 2vw, 16px); /* 响应式总计数值 */
+  }
+
+  /* 响应式媒体查询 */
+  @media (max-width: 1200px) {
+    .top-title {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+    }
+
+    .title-text {
+      order: -1;
+      text-align: center;
+      margin: 0;
+    }
+
+    .token-stats-card {
+      order: 0;
+      margin-left: 0;
+      align-self: flex-end;
+    }
+
+    .title-left {
+      order: -2;
+      margin-right: 0;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .top-title {
+      padding: 0 15px;
+      gap: 8px;
+    }
+
+    .title-text {
+      font-size: 18px;
+      white-space: normal;
+      /* 允许换行 */
+      word-break: break-word;
+    }
+
+    .token-stats-card {
+      min-width: 250px;
+      padding: 8px 12px;
+      align-self: center;
+    }
+
+    .token-stats-content {
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .token-stat-item {
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .token-stat-item.total {
+      border-left: none;
+      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      padding-left: 0;
+      padding-top: 8px;
+      margin-left: 0;
+      margin-top: 4px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .top-title {
+      padding: 0 10px;
+    }
+
+    .title-text {
+      font-size: 16px;
+    }
+
+    .token-stats-card {
+      min-width: 200px;
+      padding: 6px 10px;
+    }
+
+    .token-label {
+      font-size: 10px;
+    }
+
+    .token-value {
+      font-size: 12px;
+    }
+
+    /* 小屏垂直布局 */
+    .datav-container {
+      flex-direction: column;
+      height: calc(100vh - clamp(120px, 15vh, 200px));
+      /* 调整高度以适应垂直布局 */
+    }
+
+    .datav-container .left-panel,
+    .datav-container .center-panel,
+    .datav-container .right-panel {
+      flex: none;
+      min-height: 300px;
+      /* 固定最小高度 */
+    }
+  }
+</style>

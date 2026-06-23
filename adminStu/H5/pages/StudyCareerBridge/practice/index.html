@@ -1,0 +1,1978 @@
+<template>
+  <div class="practice-study-career-bridge-page">
+    <style scoped>
+      .practice-header-title-container {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .practice-title-icon {
+        width: 5px;
+        height: 16px;
+        border-radius: 50px;
+        opacity: 1;
+        background: linear-gradient(180deg, #9481FF 0%, #3374F5 96%);
+        flex-shrink: 0;
+      }
+    </style>
+    <navbar></navbar>
+    <div class="practice-main-container">
+      <!-- 为CourseDetail组件添加activeTab属性，设置为2（对应课程作业标签）来测试props功能 -->
+      <course-detail :course-id="currentCourseId" :active-tab="2" @tab-change="handleTabChange"></course-detail>
+      <div class="practice-content-container">
+        <!-- 头部标题+进度条区域 -->
+        <div class="practice-page-header">
+          <div class="practice-header-top-row">
+            <div class="practice-header-title-container">
+              <div class="practice-title-icon"></div>
+              <div class="practice-header-title">课程作业 - 作业布置</div>
+            </div>
+            <div class="practice-progress-container">
+              <span class="practice-progress-label">完成情况:</span>
+              <div class="practice-progress-bar">
+                <div class="practice-progress-fill" :style="{ width: progressPercentage + '%' }"></div>
+              </div>
+              <span class="practice-progress-text">{{ completedCount }}/{{ totalCount }}</span>
+            </div>
+          </div>
+          <div class="practice-search-filter-row">
+            <div class="practice-search-input-container">
+              <i class="el-icon-search"></i>
+              <input class="practice-search-input" type="text" placeholder="搜索作业名称" @input="onSearchInput"
+                v-model="searchKeyword" />
+            </div>
+            <div class="practice-filter-buttons">
+              <!-- 章节筛选 -->
+              <div class="filter-dropdown-container">
+                <el-cascader v-model="selectedChapterPath" :options="chapterTree" :props="cascaderProps"
+                  placeholder="选择章节" clearable @change="onChapterCascaderChange" style="width: 180px;">
+                </el-cascader>
+              </div>
+
+              <!-- 时间筛选 -->
+              <div class="filter-dropdown-container">
+                <el-select v-model="selectedTimeRange" placeholder="选择时间" @change="onTimeRangeChange">
+                  <el-option label="全部时间" value="all"></el-option>
+                  <el-option label="近一周" value="week"></el-option>
+                  <el-option label="近一个月" value="month"></el-option>
+                  <el-option label="自选时间段" value="custom"></el-option>
+                </el-select>
+              </div>
+
+              <!-- 自定义时间段选择器 -->
+              <div class="filter-dropdown-container" v-if="selectedTimeRange === 'custom'">
+                <el-date-picker v-model="customTimeRange" type="daterange" range-separator="至" start-placeholder="开始日期"
+                  end-placeholder="结束日期" format="yyyy-MM-dd" value-format="yyyy-MM-dd" @change="onCustomTimeChange">
+                </el-date-picker>
+              </div>
+
+              <!-- 清除筛选 -->
+              <div class="filter-dropdown-container">
+                <el-button @click="clearAllFilters" size="small">清除筛选</el-button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 作业列表区域 -->
+        <div class="practice-worker-list">
+            <div class="practice-worker-card" v-for="(work, index) in displayList" :key="work.id"
+            @click="toQuestionPage(work)">
+            <!-- 左右布局容器 -->
+            <div class="practice-card-container">
+              <!-- 左侧内容区域 -->
+              <div class="practice-card-left">
+                <!-- 新的左右布局：编号独立，内容垂直排列 -->
+                <div class="practice-work-main-layout">
+                  <!-- 左侧：作业编号 -->
+                  <div class="practice-work-number-container">
+                    <span class="practice-work-number" :class="getWorkNumberClass(work)">{{ index + 1 }}</span>
+                  </div>
+
+                  <!-- 右侧：作业内容垂直容器 -->
+                  <div class="practice-work-content-container">
+                    <!-- 作业名称 -->
+                    <div class="practice-work-name-section">
+                      <span class="practice-work-name">{{ work.name }}</span>
+                    </div>
+
+                    <!-- 状态和提交时间信息 -->
+                    <div class="practice-work-info">
+                      <div class="practice-work-status" :class="getWorkStatusClass(work)">
+                        <span>{{ getWorkStatusText(work) }}</span>
+                      </div>
+                      <!-- 创建时间显示 -->
+                      <div class="practice-work-create-info" v-if="work.createTimeString">
+                        <span class="practice-work-create-time">创建时间：{{ work.createTimeString }}</span>
+                      </div>
+                      <div class="practice-work-submit-info" v-if="work.isCompleted && work.recordSubmitTimeString">
+                        <span class="practice-work-submit-time">提交时间：{{ work.recordSubmitTimeString }}</span>
+                      </div>
+                      <!-- 批改中状态显示提示 -->
+                      <div class="practice-work-grading-info" v-if="work.isGrading">
+                        <span class="practice-work-grading-time">请等待批改完成</span>
+                      </div>
+                    </div>
+
+                    <!-- 作业类型 -->
+                    <!-- <div class="practice-work-type">
+                      {{ work.type === '1' || work.type === 1 ? '章节练习' : work.type === '2' || work.type === 2 ? '综合测试' : '其他' }}
+                    </div> -->
+                  </div>
+                </div>
+              </div>
+
+              <!-- 右侧按钮区域 -->
+              <div class="practice-card-right">
+                <button class="practice-action-btn" :class="getActionButtonClass(work)"
+                  @click.stop="toQuestionPage(work)">
+                  <img :src="getActionButtonIcon(work)" class="practice-action-icon" alt="">
+                  {{ getActionButtonText(work) }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 空状态提示 -->
+        <div class="practice-empty-state" v-if="displayList.length === 0">
+          <span class="practice-empty-icon">📚</span>
+          <span class="practice-empty-text">暂无作业数据</span>
+          <div class="practice-empty-description">暂无符合条件的作业记录</div>
+        </div>
+
+        <!-- 分页区域 -->
+        <div class="practice-pagination-container" v-if="totalCount > 0">
+          <el-pagination 
+            @size-change="handleSizeChange" 
+            @current-change="handleCurrentChange"
+            :current-page="currentPage" 
+            :page-size="pageSize" 
+            :page-sizes="[4, 10, 20, 50]"
+            layout="total, sizes, prev, pager, next, jumper"
+            :total="totalCount"
+            :small="false">
+          </el-pagination>
+        </div>
+      </div>
+    </div>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "navbar": "/components/Navbar/Navbar",
+        "course-detail": "/components/CourseDetail/CourseDetail"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "课程作业"
+    }, {
+      data: {
+        // 分页相关
+        currentPage: 1,
+        pageSize: 4,
+        totalCount: 0,
+        totalPages: 1,
+
+        // 作业列表数据
+        workerList: [],
+        displayList: [], // 显示的作业列表（分页后）
+        filteredList: [], // 筛选后的列表
+
+        // 筛选和搜索条件
+        searchKeyword: '',
+        sortType: 'newest', // newest: 最新, oldest: 最早
+        activeTab: 'all',
+
+        // 标签计数
+        tabCounts: {
+          all: 0,
+          afterClass: 0,
+          unitTest: 0,
+          review: 0
+        },
+
+        // 下拉菜单（已替换为ElementUI组件）
+        dropdownVisible: false,
+
+        // 路由参数
+        practiceIds: [],
+        practiceType: null,
+        currentCourseId: null,
+
+        // 进度条相关
+        completedCount: 0,
+        progressPercentage: 0,
+
+        // 新增筛选条件
+        selectedTimeRange: 'all', // all, week, month, custom
+        selectedChapterId: null,
+        selectedChapterPath: [], // cascader选中的章节路径
+        selectedPracticeTypes: [], // 选中的作业类型数组
+        customTimeRange: null, // ElementUI日期范围选择器的值 [startDate, endDate]
+        customStartTime: null,
+        customEndTime: null,
+
+        // 章节和类型选项
+        chapterOptions: [], // 保留兼容性
+        chapterTree: [], // cascader章节树数据
+        practiceTypeOptions: [],
+
+        // cascader配置
+        cascaderProps: {
+          multiple: false,  // 单选模式
+          value: 'id',
+          label: 'name',
+          children: 'children',
+          checkStrictly: true,  // 允许选择任意级别节点
+          // 禁用 type="1" 的节点（课程本身），允许选择 type=2,3,4 的章节
+          disabled: (data) => {
+            return data.type === "1" || data.type === 1;
+          }
+        },
+
+        // 搜索防抖
+        searchTimeout: null,
+
+        // 服务端返回的类型统计
+        serverTypeStats: null,
+
+        // 批改中作业的轮询定时器
+        gradingPollingTimer: null,
+        gradingPracticeIds: [] // 正在批改中的作业ID列表
+      },
+      methods: {
+        // 搜索功能（更新为服务端搜索）
+        onSearchInput(e) {
+          this.searchKeyword = e.target.value;
+          // 使用防抖，避免频繁请求
+          clearTimeout(this.searchTimeout);
+          this.searchTimeout = setTimeout(() => {
+            this.onFilterChange();
+          }, 500);
+        },
+
+        // 过滤作业（保持兼容性）
+        filterWorks() {
+          this.onFilterChange();
+        },
+
+        // 排序功能
+        changeSort(sortType) {
+          this.sortType = sortType;
+          this.resetPagination();
+          this.filterAndSortList();
+        },
+
+        // 切换下拉菜单
+        toggleDropdown() {
+          this.dropdownVisible = !this.dropdownVisible;
+        },
+
+        // 关闭下拉菜单
+        closeDropdown(e) {
+          if (!e.target.closest('.dropdown-trigger')) {
+            this.dropdownVisible = false;
+          }
+        },
+
+        // 清除筛选条件
+        clearFilter() {
+          this.searchKeyword = '';
+          this.sortType = 'newest';
+          this.activeTab = 'all';
+          this.filterAndSortList();
+          this.dropdownVisible = false;
+        },
+
+        // 切换标签
+        changeTab(tab) {
+          this.activeTab = tab;
+          this.resetPagination();
+          this.filterAndSortList();
+        },
+
+        // 格式化日期
+        formatDate(date) {
+          if (!date) return '-';
+          const d = new Date(date);
+          const year = d.getFullYear();
+          const month = String(d.getMonth() + 1).padStart(2, '0');
+          const day = String(d.getDate()).padStart(2, '0');
+          const hours = String(d.getHours()).padStart(2, '0');
+          const minutes = String(d.getMinutes()).padStart(2, '0');
+          return `${year}-${month}-${day} ${hours}:${minutes}`;
+        },
+
+        // 获取作业类型名称
+        getPracticeTypeName(type) {
+          if (String(type) === '0') return '课后练习';
+          if (String(type) === '1') return '单元测试';
+          if (String(type) === '4') return '错题再练';
+          return '未知类型';
+        },
+
+        // 获取作业状态文本
+        getWorkStatusText(work) {
+          if (work.isCompleted) {
+            return '已完成';
+          } else if (work.isGrading) {
+            return '批改中';
+          } else {
+            return '未完成';
+          }
+        },
+
+        // 获取作业状态样式类
+        getWorkStatusClass(work) {
+          if (work.isCompleted) {
+            return 'status-finished';
+          } else if (work.isGrading) {
+            return 'status-grading';
+          } else {
+            return 'status-unfinished';
+          }
+        },
+
+        // 获取作业编号样式类
+        getWorkNumberClass(work) {
+          if (work.isCompleted) {
+            return 'number-finished';
+          } else {
+            return 'number-unfinished';
+          }
+        },
+
+        // 获取按钮样式类
+        getActionButtonClass(work) {
+          if (work.isCompleted) {
+            return 'btn-completed';
+          } else if (work.isGrading) {
+            return 'btn-grading';
+          } else {
+            return 'btn-start';
+          }
+        },
+
+        // 获取按钮文本
+        getActionButtonText(work) {
+          if (work.isCompleted) {
+            return '查看详情';
+          } else if (work.isGrading) {
+            return '批改中';
+          } else {
+            return '开始作业';
+          }
+        },
+
+        // 获取按钮图标
+        getActionButtonIcon(work) {
+          if (work.isCompleted) {
+            return 'images/version2/practice/finished.png';
+          } else if (work.isGrading) {
+            return 'images/version2/practice/finished.png'; // 批改中使用已完成图标
+          } else {
+            return 'images/version2/practice/start.png';
+          }
+        },
+
+        // 跳转到作业详情页
+        toQuestionPage(work) {
+          if (!work) return;
+          const practiceId = work.practiceId || work.id;
+          if (!practiceId) return;
+          
+          // 如果正在批改中，不允许再次答题
+          if (work.isGrading) {
+            this.$message.warning('作业正在批改中，请等待批改完成');
+            return;
+          }
+          
+          if (work.isCompleted) {
+            const name = encodeURIComponent(work.name || '');
+            const recordId = work.recordId || work.record_id;
+            const query = [`practiceId=${practiceId}`, `practiceName=${name}`];
+            if (recordId) {
+              query.push(`recordId=${recordId}`);
+            }
+            G.$go(`/pages/StudyCareerBridge/practice/detail?${query.join('&')}`);
+          } else {
+            G.$go('/pages/StudyCareerBridge/practice/exercises?practiceId=' + practiceId);
+          }
+        },
+
+        // ElementUI分页组件事件处理
+        handleSizeChange(val) {
+          this.pageSize = val;
+          this.currentPage = 1; // 重置到第一页
+          this.getworkList().catch(error => {
+            console.error('分页大小变更后获取数据失败:', error);
+          });
+        },
+
+        handleCurrentChange(val) {
+          // 验证页码范围
+          const totalCount = parseInt(this.totalCount) || 0;
+          const maxPage = Math.ceil(totalCount / this.pageSize) || 1;
+          
+          // console.log(`[分页验证] 总数: ${totalCount}, 每页: ${this.pageSize}, 最大页: ${maxPage}, 请求页: ${val}`);
+          
+          if (val > maxPage) {
+            console.warn(`页码 ${val} 超出范围，最大页码为 ${maxPage}`);
+            this.currentPage = maxPage;
+            return;
+          }
+          if (val < 1) {
+            console.warn(`页码 ${val} 小于1，重置为第1页`);
+            this.currentPage = 1;
+            return;
+          }
+          
+          this.currentPage = val;
+          this.getworkList().catch(error => {
+            console.error('分页切换后获取数据失败:', error);
+          });
+        },
+
+        // 保留旧的分页方法（兼容性）
+        goToPrevPage() {
+          if (this.currentPage > 1) {
+            this.currentPage--;
+            this.getworkList().catch(error => {
+              console.error('上一页获取数据失败:', error);
+            });
+          }
+        },
+
+        goToNextPage() {
+          if (this.currentPage < this.totalPages) {
+            this.currentPage++;
+            this.getworkList().catch(error => {
+              console.error('下一页获取数据失败:', error);
+            });
+          }
+        },
+
+        onPageChange() {
+          this.getworkList().catch(error => {
+            console.error('页码变更后获取数据失败:', error);
+          });
+        },
+
+        jumpToPage() {
+          let page = parseInt(this.currentPage);
+          if (isNaN(page)) page = 1;
+          if (page < 1) page = 1;
+          if (page > this.totalPages) page = this.totalPages;
+
+          // 更新页码
+          this.currentPage = page;
+          this.getworkList().catch(error => {
+            console.error('跳转页码后获取数据失败:', error);
+          });
+        },
+
+        // 更新显示列表（分页）
+        calculateDisplayList() {
+          const startIndex = (this.currentPage - 1) * this.pageSize;
+          const endIndex = startIndex + this.pageSize;
+          this.displayList = this.filteredList.slice(startIndex, endIndex);
+
+          // 更新总页数
+          this.totalPages = Math.ceil(this.filteredList.length / this.pageSize) || 1;
+
+          // 确保当前页不超过总页数
+          if (this.currentPage > this.totalPages) {
+            this.currentPage = this.totalPages;
+            this.calculateDisplayList();
+          }
+        },
+
+        // 重置分页（保持服务端分页逻辑）
+        resetPagination() {
+          this.currentPage = 1;
+          // 注意：totalCount 和 totalPages 现在由服务端接口返回，不在这里重新计算
+        },
+
+        // 更新标签计数和进度（原方法，会重新计算完成情况）
+        updateTabCounts() {
+          const counts = {
+            all: this.workerList.length,
+            afterClass: 0,
+            unitTest: 0,
+            review: 0
+          };
+
+          // 计算完成的作业数量
+          this.completedCount = this.workerList.filter(work => work.record_id).length;
+          this.totalCount = this.workerList.length;
+
+          // 计算进度百分比
+          this.progressPercentage = this.totalCount > 0 ?
+            Math.round((this.completedCount / this.totalCount) * 100) : 0;
+
+          this.workerList.forEach(work => {
+            if (String(work.type) === '0') counts.afterClass++;
+            else if (String(work.type) === '1') counts.unitTest++;
+            else if (String(work.type) === '4') counts.review++;
+          });
+
+          this.tabCounts = counts;
+        },
+
+        // 只更新标签计数，不重新计算完成情况（使用服务端数据）
+        updateTabCountsOnly() {
+          const counts = {
+            all: this.totalCount, // 使用服务端返回的总数
+            afterClass: 0,
+            unitTest: 0,
+            review: 0
+          };
+
+          // 使用服务端返回的类型统计（如果有的话）
+          if (this.serverTypeStats) {
+            counts.afterClass = this.serverTypeStats.afterClass || 0;
+            counts.unitTest = this.serverTypeStats.unitTest || 0;
+            counts.review = this.serverTypeStats.midTerm + this.serverTypeStats.finalTerm || 0; // 期中+期末作为复习
+          } else {
+            // 降级方案：统计当前页的类型分布
+            this.workerList.forEach(work => {
+              if (String(work.type) === '0') counts.afterClass++;
+              else if (String(work.type) === '1') counts.unitTest++;
+              else if (String(work.type) === '2' || String(work.type) === '3') counts.review++;
+            });
+          }
+
+          this.tabCounts = counts;
+        },
+
+        // 筛选和排序列表
+        filterAndSortList() {
+          let filteredList = [...this.workerList];
+
+          // 按标签筛选
+          if (this.activeTab !== 'all') {
+            filteredList = filteredList.filter(work =>
+              String(work.type) === this.activeTab
+            );
+          }
+
+          // 按关键词搜索
+          if (this.searchKeyword) {
+            const keyword = this.searchKeyword.toLowerCase();
+            filteredList = filteredList.filter(work =>
+              (work.name && work.name.toLowerCase().includes(keyword)) ||
+              (work.course_name && work.course_name.toLowerCase().includes(keyword))
+            );
+          }
+
+          // 排序
+          filteredList.sort((a, b) => {
+          const timeA = this.getWorkSortTime(a);
+          const timeB = this.getWorkSortTime(b);
+            return this.sortType === 'newest' ? timeB - timeA : timeA - timeB;
+          });
+
+          this.filteredList = filteredList;
+          this.displayList = filteredList;
+          this.resetPagination();
+        },
+
+      // 获取用于排序的时间戳（优先使用更新时间）
+      getWorkSortTime(work) {
+        if (!work) return 0;
+        const candidate = work.updateTime
+          || work.createTime
+          || work.updateTimeString
+          || work.createTimeString
+          || 0;
+        const date = new Date(candidate);
+        if (!isNaN(date.getTime())) {
+          return date.getTime();
+        }
+        const numeric = Number(candidate);
+        return isNaN(numeric) ? 0 : numeric;
+      },
+
+        // 获取作业列表数据（使用新的高级接口）
+        getworkList() {
+          return new Promise((resolve, reject) => {
+            try {
+              const userInfo = JSON.parse(sessionStorage.getItem('user'));
+              const course = JSON.parse(sessionStorage.getItem('course'));
+
+              if (!userInfo || !userInfo.stu || !course) {
+                reject('用户信息或课程信息不完整');
+                return;
+              }
+
+              const stu_id = userInfo.stu.student_id;
+              const sp_course_id = course.sp_course_id;
+
+              // console.log('[作业列表] 开始获取数据:', { stu_id, sp_course_id });
+
+              // 构建请求参数
+              const params = {
+                sp_course_id: sp_course_id,
+                sp_students_id: stu_id,
+                pageNum: this.currentPage,
+                pageSize: this.pageSize
+              };
+
+              // 添加搜索条件
+              if (this.searchKeyword && this.searchKeyword.trim()) {
+                params.name = this.searchKeyword.trim();
+              }
+
+              // 添加时间筛选条件
+              if (this.selectedTimeRange && this.selectedTimeRange !== 'all') {
+                if (this.selectedTimeRange === 'custom') {
+                  if (this.customStartTime && this.customEndTime) {
+                    params.timeRange = this.selectedTimeRange;
+                    params.startTime = this.customStartTime;
+                    params.endTime = this.customEndTime;
+                  }
+                } else {
+                  params.timeRange = this.selectedTimeRange;
+                }
+              }
+
+              // 添加章节筛选条件
+              if (this.selectedChapterId) {
+                params.chapterId = this.selectedChapterId;
+              }
+
+              // 添加作业类型筛选条件
+              if (this.selectedPracticeTypes && this.selectedPracticeTypes.length > 0) {
+                params.practiceType = this.selectedPracticeTypes.join(',');
+              }
+
+              // console.log('[作业列表] 请求参数:', params);
+
+              // 调用新的高级接口
+              G.get('/api/practice/list/advanced', params).then(res => {
+                // console.log('[作业列表] 接口返回:', res);
+                // console.log('[作业列表] total类型:', typeof res.data?.total, '值:', res.data?.total);
+
+                if (res.success && res.data) {
+                  // 更新作业列表数据
+                  this.workerList = res.data.rows || [];
+                  this.totalCount = parseInt(res.data.total) || 0;
+                  this.totalPages = Math.ceil(this.totalCount / this.pageSize) || 1;
+                  
+                  // 检查当前页码是否超出范围
+                  if (this.currentPage > this.totalPages) {
+                    console.warn(`当前页码 ${this.currentPage} 超出范围，调整到最后一页 ${this.totalPages}`);
+                    this.currentPage = this.totalPages;
+                  }
+
+                  // 更新完成情况统计（使用服务端返回的总体统计）
+                  if (res.data.summary) {
+                    this.completedCount = res.data.summary.completed || 0;
+                    // 注意：不要重复设置totalCount，使用res.data.total
+                    this.progressPercentage = res.data.summary.completionRate || 0;
+                    this.serverTypeStats = res.data.summary.typeStats || null;
+                  }
+
+                  // 处理作业数据，添加兼容性字段
+                  this.workerList = this.workerList.map(work => {
+                    const recordId = work.recordId || work.record_id || null;
+                    return {
+                      ...work,
+                      recordId,
+                      record_id: recordId,
+                      end_time: work.end_time
+                        || work.endTime
+                        || work.deadlineTime
+                        || work.deadline
+                        || work.expected_end_time
+                        || work.closeTime
+                        || null,
+                      description: work.remark || work.knowledge_points || '',
+                      course_name: (course && course.csname) || work.course_name || ''
+                    };
+                  });
+
+                  // console.log('[作业列表] 处理后的数据:', this.workerList);
+
+                  // 更新显示列表
+                  this.filteredList = [...this.workerList];
+                  this.displayList = [...this.workerList];
+
+                  // 更新标签计数（但不重新计算完成情况，使用服务端数据）
+                  this.updateTabCountsOnly();
+
+                  // 更新批改中作业列表，并启动轮询
+                  this.updateGradingPractices();
+
+                  resolve(this.workerList);
+                } else {
+                  const errorMsg = res.errorMsg || '获取作业列表失败';
+                  console.error('[作业列表] 接口错误:', errorMsg);
+                  reject(errorMsg);
+                }
+              }).catch(err => {
+                console.error('[作业列表] 请求失败:', err);
+                reject(err);
+              });
+
+            } catch (error) {
+              console.error('[作业列表] 参数处理失败:', error);
+              reject(error);
+            }
+          });
+        },
+
+        // 根据作业ID过滤列表
+        filterByPracticeIds() {
+          this.workerList = this.workerList.filter(item =>
+            this.practiceIds.includes(String(item.id))
+          );
+          this.filterAndSortList();
+        },
+
+        // 获取章节选项
+        async getChapterOptions() {
+          try {
+            const course = JSON.parse(sessionStorage.getItem('course'));
+            if (!course) return;
+
+            const res = await G.get('/api/practice/chapters/tree', {
+              sp_course_id: course.sp_course_id
+            });
+
+            if (res.success && res.data) {
+              this.chapterOptions = res.data; // 保留兼容性
+              // 接口已经返回完整的树形结构（包含 children），直接使用即可
+              // 使用深拷贝确保数据独立性
+              this.chapterTree = JSON.parse(JSON.stringify(res.data));
+              // console.log('[章节选项] 获取成功:', this.chapterOptions);
+              // console.log('[章节树] 处理成功，树形结构:', this.chapterTree);
+              // console.log('[章节树] 第一个节点的children:', this.chapterTree[0]?.children);
+            }
+          } catch (error) {
+            console.error('[章节选项] 获取失败:', error);
+          }
+        },
+
+        // 获取作业类型选项
+        async getPracticeTypeOptions() {
+          try {
+            const res = await G.get('/api/practice/types');
+
+            if (res.success && res.data) {
+              this.practiceTypeOptions = res.data;
+              // console.log('[作业类型选项] 获取成功:', this.practiceTypeOptions);
+            }
+          } catch (error) {
+            console.error('[作业类型选项] 获取失败:', error);
+          }
+        },
+
+        // 筛选条件变更时重新获取数据
+        onFilterChange() {
+          this.currentPage = 1; // 重置到第一页
+          this.getworkList().catch(error => {
+            console.error('筛选后获取数据失败:', error);
+          });
+        },
+
+        // 时间范围选择
+        selectTimeRange(range) {
+          this.selectedTimeRange = range;
+          this.showTimeDropdown = false;
+          this.onFilterChange();
+        },
+
+        // ElementUI章节cascader选择事件
+        onChapterCascaderChange(value) {
+          // value是选中节点的路径数组，如 [parentId, childId]
+          // 我们需要最后一个值作为选中的章节ID
+          if (value && value.length > 0) {
+            this.selectedChapterId = value[value.length - 1];
+          } else {
+            this.selectedChapterId = null;
+          }
+          this.currentPage = 1; // 重置到第一页
+          this.onFilterChange();
+        },
+
+        // ElementUI章节选择事件（保留兼容性）
+        onChapterChange(chapterId) {
+          this.selectedChapterId = chapterId;
+          this.currentPage = 1; // 重置到第一页
+          this.onFilterChange();
+        },
+
+        // ElementUI时间范围选择事件
+        onTimeRangeChange(timeRange) {
+          this.selectedTimeRange = timeRange;
+          this.currentPage = 1; // 重置到第一页
+          // 如果不是自定义时间，清空自定义时间范围
+          if (timeRange !== 'custom') {
+            this.customTimeRange = null;
+            this.customStartTime = null;
+            this.customEndTime = null;
+            // 非自定义时间立即发送请求
+            this.onFilterChange();
+          }
+          // 如果是自定义时间，不立即发送请求，等待用户选择具体日期
+        },
+
+        // ElementUI自定义时间范围选择事件
+        onCustomTimeChange(dateRange) {
+          if (dateRange && dateRange.length === 2) {
+            this.customStartTime = dateRange[0];
+            this.customEndTime = dateRange[1];
+            // 只有在有有效的开始和结束时间时才发送请求
+            this.currentPage = 1; // 重置到第一页
+            this.onFilterChange();
+          } else {
+            this.customStartTime = null;
+            this.customEndTime = null;
+            // 清空自定义时间，恢复为全部时间
+            if (this.selectedTimeRange === 'custom') {
+              this.selectedTimeRange = 'all';
+            }
+            this.currentPage = 1;
+            this.onFilterChange();
+          }
+        },
+
+        // 章节选择（保留兼容性）
+        selectChapter(chapterId) {
+          this.selectedChapterId = chapterId;
+          this.onFilterChange();
+        },
+
+        // 作业类型选择（支持多选）
+        togglePracticeType(type) {
+          const index = this.selectedPracticeTypes.indexOf(type);
+          if (index > -1) {
+            this.selectedPracticeTypes.splice(index, 1);
+          } else {
+            this.selectedPracticeTypes.push(type);
+          }
+          this.onFilterChange();
+        },
+
+        // 清除所有筛选条件
+        clearAllFilters() {
+          this.searchKeyword = '';
+          this.selectedTimeRange = 'all';
+          this.selectedChapterId = null;
+          this.selectedChapterPath = []; // 清空cascader选择
+          this.selectedPracticeTypes = [];
+          this.customTimeRange = null;
+          this.customStartTime = null;
+          this.customEndTime = null;
+          this.currentPage = 1; // 重置到第一页
+          this.onFilterChange();
+        },
+
+        // 初始化数据
+        async initData() {
+          try {
+            // 并行获取选项数据
+            await Promise.all([
+              this.getChapterOptions(),
+              this.getPracticeTypeOptions()
+            ]);
+
+            // 获取作业列表数据
+            await this.getworkList();
+            // console.log('数据获取成功');
+          } catch (error) {
+            console.error('获取作业列表失败:', error);
+            // 使用mock数据进行测试
+            this.useMockData();
+          }
+        },
+
+        // 原有的初始化逻辑保持不变
+        initDataLegacy() {
+          try {
+            // 尝试从API获取数据
+            this.getworkList().then(() => {
+              // console.log('数据获取成功');
+            }).catch(error => {
+              console.error('获取作业列表失败:', error);
+              // 使用mock数据进行测试
+              this.useMockData();
+            });
+          } catch (e) {
+            console.error('初始化数据出错:', e);
+            // 使用mock数据进行测试
+            this.useMockData();
+          }
+        },
+
+        // 使用模拟数据进行测试
+        useMockData() {
+          // console.log('使用模拟数据进行展示');
+
+          // 模拟作业数据
+          this.workerList = [
+            {
+              id: '1',
+              name: 'JavaScript基础语法练习',
+              type: '0',
+              course_name: 'Web前端开发',
+              end_time: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // 7天后
+              sp_student_id: '1001'
+            },
+            {
+              id: '2',
+              name: 'CSS布局单元测试',
+              type: '1',
+              course_name: 'Web前端开发',
+              end_time: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(), // 3天后
+              sp_student_id: '1001',
+              record_id: 'rec1' // 已完成
+            },
+            {
+              id: '3',
+              name: 'HTML标签错题再练',
+              type: '4',
+              course_name: 'Web前端开发',
+              end_time: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(), // 2天前
+              sp_student_id: '1001'
+            },
+            {
+              id: '4',
+              name: 'Vue组件练习',
+              type: '0',
+              course_name: '前端框架',
+              end_time: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(), // 10天后
+              sp_student_id: '1001'
+            },
+            {
+              id: '5',
+              name: 'React Hooks单元测试',
+              type: '1',
+              course_name: '前端框架',
+              end_time: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(), // 5天后
+              sp_student_id: '1001'
+            }
+          ];
+
+          // 更新标签计数
+          this.updateTabCounts();
+          // 应用过滤和排序
+          this.filterAndSortList();
+
+          // console.log('模拟数据加载完成');
+        },
+
+        // 处理标签切换（跳转逻辑已在组件内部实现）
+        handleTabChange(index, tab) {
+          this.activeTab = index;
+          // console.log('切换到标签:', tab.label, '索引:', index);
+          // 注意：实际跳转逻辑已在CourseDetail组件内部的switchTab方法中实现
+          // 这里只保留事件监听和日志记录
+        },
+
+        // 更新批改中的作业列表
+        updateGradingPractices() {
+          // 收集所有批改中的作业ID
+          const gradingIds = this.workerList
+            .filter(work => work.isGrading)
+            .map(work => work.id || work.practiceId);
+          
+          this.gradingPracticeIds = gradingIds;
+          
+          // 如果有批改中的作业，启动轮询；否则停止轮询
+          if (gradingIds.length > 0) {
+            this.startGradingPolling();
+          } else {
+            this.stopGradingPolling();
+          }
+        },
+
+        // 启动批改完成轮询
+        startGradingPolling() {
+          // 如果已经有轮询在运行，先停止
+          this.stopGradingPolling();
+          
+          // console.log('[批改轮询] 启动轮询，批改中的作业数量:', this.gradingPracticeIds.length);
+          
+          // 每10秒检查一次批改状态
+          this.gradingPollingTimer = setInterval(() => {
+            this.checkGradingStatus();
+          }, 10000); // 10秒轮询一次
+        },
+
+        // 停止批改完成轮询
+        stopGradingPolling() {
+          if (this.gradingPollingTimer) {
+            clearInterval(this.gradingPollingTimer);
+            this.gradingPollingTimer = null;
+            // console.log('[批改轮询] 停止轮询');
+          }
+        },
+
+        // 检查批改状态
+        async checkGradingStatus() {
+          if (this.gradingPracticeIds.length === 0) {
+            this.stopGradingPolling();
+            return;
+          }
+
+          try {
+            const userInfo = JSON.parse(sessionStorage.getItem('user'));
+            const course = JSON.parse(sessionStorage.getItem('course'));
+
+            if (!userInfo || !userInfo.stu || !course) {
+              return;
+            }
+
+            const stu_id = userInfo.stu.student_id;
+            
+            // 检查每个批改中的作业是否已完成
+            let hasCompleted = false;
+            for (const practiceId of this.gradingPracticeIds) {
+              try {
+                // 检查是否有完成记录
+                const recordResult = await G.get('/api/model/sp_practice_record', {
+                  sp_practice_id: practiceId,
+                  sp_students_id: stu_id
+                });
+
+                // 如果有完成记录，说明批改已完成
+                if (recordResult && recordResult.length > 0) {
+                  const record = recordResult[0];
+                  if (Number(record.state || 0) === 1) {
+                    // console.log(`[批改轮询] 作业 ${practiceId} 批改已完成`);
+                    hasCompleted = true;
+                    break;
+                  }
+                }
+              } catch (err) {
+                console.warn(`[批改轮询] 检查作业 ${practiceId} 状态失败:`, err);
+              }
+            }
+
+            // 如果有作业批改完成，刷新列表
+            if (hasCompleted) {
+              // console.log('[批改轮询] 检测到批改完成，刷新列表');
+              await this.getworkList();
+              this.$message?.success('作业批改已完成');
+            }
+          } catch (error) {
+            console.error('[批改轮询] 检查批改状态失败:', error);
+          }
+        }
+      },
+      mounted: function (query) {
+        // 添加全局点击事件监听器
+        document.addEventListener('click', this.closeDropdown);
+
+        // 从路由参数中获取各种过滤参数
+          // console.log('接收到的参数:', query);
+
+        // 从sessionStorage获取课程信息
+        const course = JSON.parse(sessionStorage.getItem('course'));
+        if (course && course.sp_course_id) {
+          this.currentCourseId = course.sp_course_id;
+        }
+
+        // 处理作业ID列表参数
+        const practiceIdsStr = query.practice_ids || query.sp_practice_ids;
+        if (practiceIdsStr) {
+          this.practiceIds = practiceIdsStr.split(',');
+          // console.log('作业ID列表:', this.practiceIds);
+        }
+
+        // 处理作业类型参数
+        const practiceTypeStr = query.type;
+        if (practiceTypeStr) {
+          this.practiceType = practiceTypeStr;
+          this.activeTab = practiceTypeStr;
+          // console.log('作业类型:', this.practiceType);
+        }
+
+        // 初始化数据
+        this.initData();
+      },
+      beforeDestroy: function () {
+        // 移除事件监听器
+        document.removeEventListener('click', this.closeDropdown);
+        // 停止批改轮询
+        this.stopGradingPolling();
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  /* 页面基础样式 */
+  .practice-study-career-bridge-page {
+    min-height: 100vh;
+    background-color: #F8F9FA;
+  }
+
+  /* 主容器样式 - 避免影响CourseDetail组件 */
+  .practice-main-container {
+    padding: 44px 0 20px 0;
+    background-color: #F8F9FA !important;
+    width: 100%;
+    max-width: 1152px;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+
+  .practice-content-container {
+    margin-top: 26px;
+    background-color: #ffffff;
+    border-radius: 8px;
+    padding: 24px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+
+  /* 头部标题+进度条区域 */
+  .practice-page-header {
+    background: #fff;
+    border-radius: 8px;
+    /* padding: 24px 32px; */
+    margin-bottom: 20px;
+    /* box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); */
+  }
+
+  .practice-header-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .practice-header-title {
+    font-family: Inter;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 28px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #1F2937;
+  }
+
+  .practice-progress-container {
+    display: flex;
+    align-items: center;
+  }
+
+  .practice-progress-label {
+    font-family: Inter;
+    font-size: 14px;
+    font-weight: normal;
+    line-height: 20px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #4B5563;
+    margin-right: 16px;
+    /* min-width: 80px; */
+  }
+
+  /* 移除progress-bar样式以避免与CourseDetail组件冲突 */
+  .practice-progress-bar {
+    width: 200px;
+    height: 8px;
+    background-color: #e6e6e6;
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .practice-progress-fill {
+    height: 100%;
+    /* background-color: #67c23a; */
+    border-radius: 9999px;
+    transition: width 0.3s ease;
+    background: linear-gradient(180deg, #3657CB 0%, #8A4FFF 100%);
+    ;
+  }
+
+  .practice-progress-text {
+
+    font-family: Inter;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #1F2937;
+    margin-left: 12px;
+  }
+
+  /* 搜索和筛选行 */
+  .practice-search-filter-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* .practice-filter-buttons {
+    display: flex;
+    gap: 12px;
+  } */
+
+  .practice-filter-btn-1 {
+    justify-content: space-between;
+    padding: 8px 16px;
+    background-color: #ffffff;
+    border: 1px solid #dcdfe6;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #606266;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.3s;
+    width: 180px;
+    height: 40px;
+  }
+
+  .practice-filter-btn-1:hover {
+    border-color: #c0c4cc;
+    color: #303133;
+  }
+
+  .practice-filter-btn-2 {
+    justify-content: space-between;
+    padding: 8px 16px;
+    background-color: #ffffff;
+    border: 1px solid #dcdfe6;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #606266;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.3s;
+    width: 120px;
+    height: 40px;
+  }
+
+  .practice-filter-btn-2:hover {
+    border-color: #c0c4cc;
+    color: #303133;
+  }
+
+  .practice-dropdown-arrow {
+    font-size: 12px;
+  }
+
+  /* 搜索筛选栏 */
+  .practice-search-filter-bar {
+    background: #fff;
+    border-radius: 8px;
+    padding: 20px 32px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+
+  /* 搜索框和图标样式 */
+  .practice-search-input-container {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: #FFFFFF;
+    box-sizing: border-box;
+    border: 0.8px solid #D1D5DB;
+    border-radius: 8px;
+    padding: 0 16px 0 16px;
+    height: 40px;
+    width: 100%;
+    /* transition: all 0.3s; */
+    margin-right: 16px;
+  }
+
+  .practice-search-icon {
+    position: absolute;
+    left: 16px;
+    font-size: 16px;
+    color: #909399;
+  }
+
+  .practice-search-input {
+    border: none;
+    outline: none;
+    background: transparent;
+    width: 100%;
+    height: 100%;
+    font-size: 14px;
+    color: #606266;
+    margin-left: 10px;
+  }
+
+  /* 排序选项 */
+  .practice-sort-options {
+    display: flex;
+    align-items: center;
+    margin-top: 12px;
+  }
+
+  .practice-sort-label {
+    font-size: 14px;
+    color: #606266;
+    margin-right: 12px;
+  }
+
+  .practice-sort-item {
+    margin-right: 20px;
+    font-size: 14px;
+    cursor: pointer;
+    color: #606266;
+    transition: color 0.3s;
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    border-radius: 4px;
+  }
+
+  .practice-sort-item:hover {
+    color: #409eff;
+    background: #ecf5ff;
+  }
+
+  .practice-sort-item.practice-active {
+    color: #fff;
+    background: #409eff;
+  }
+
+  /* 下拉菜单 */
+  .practice-dropdown-trigger {
+    position: relative;
+  }
+
+  .practice-dropdown-arrow {
+    margin-left: 4px;
+    font-size: 10px;
+    transition: transform 0.3s;
+  }
+
+  .practice-dropdown-arrow.practice-rotate {
+    transform: rotate(180deg);
+  }
+
+  .practice-dropdown-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 4px;
+    background: #fff;
+    border: 1px solid #ebeef5;
+    border-radius: 4px;
+    box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.15);
+    min-width: 100px;
+    z-index: 1000;
+  }
+
+  .practice-dropdown-item {
+    padding: 10px 16px;
+    font-size: 14px;
+    color: #606266;
+    cursor: pointer;
+    transition: background-color 0.3s;
+  }
+
+  .practice-dropdown-item:hover {
+    background-color: #f5f7fa;
+  }
+
+  /* 移除可能覆盖CourseDetail组件标签样式的代码 */
+  /* 自定义标签样式已移除，避免与CourseDetail组件冲突 */
+
+  /* 移除tab-count样式以避免影响CourseDetail组件 */
+
+  /* 作业列表区域 */
+  .practice-worker-list-container {
+    flex: 1;
+    background: #fff;
+    border-radius: 8px;
+    padding: 24px 32px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    margin-bottom: 20px;
+  }
+
+  .practice-worker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .practice-worker-card {
+    background: #fff;
+    box-sizing: border-box;
+border: 0.8px solid #F3F4F6;
+    border-radius: 8px;
+    padding: 20px;
+    /* margin-bottom: 16px; */
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+
+  /* 左右布局容器 */
+  .practice-card-container {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  /* 左侧内容区域 */
+  .practice-card-left {
+    flex: 1;
+    min-width: 0;
+    /* 防止内容溢出 */
+  }
+
+  /* 右侧按钮区域 */
+  .practice-card-right {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  /* 新的主布局：编号与内容左右排列 */
+  .practice-work-main-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  /* 编号容器 */
+  .practice-work-number-container {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  /* 内容容器：垂直排列 */
+  .practice-work-content-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    /* 防止内容溢出 */
+  }
+
+  /* 状态和提交时间信息区域 */
+  .practice-work-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+
+  /* 作业类型区域 */
+  .practice-work-type {
+    align-self: flex-start;
+  }
+
+  .practice-worker-card:hover {
+    box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.1);
+    transform: translateY(-2px);
+  }
+
+  .practice-worker-card:hover::before {
+    opacity: 1;
+  }
+
+  .practice-card-header {
+    /* display: flex; */
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .practice-work-header-left {
+    display: flex;
+    align-items: center;
+    flex: 1;
+  }
+
+  .practice-work-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* 已完成作业编号样式 */
+  .practice-work-number.number-finished {
+    background: rgba(46, 204, 113, 0.1);
+    color: #2ECC71;
+  }
+
+  /* 未完成作业编号样式 */
+  .practice-work-number.number-unfinished {
+    background: #DBEAFE;
+    color: #3B82F6;
+  }
+
+  .practice-work-name {
+    font-size: 18px;
+    font-weight: 600;
+    color: #303133;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.4;
+  }
+
+  .practice-work-type {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 10px;
+    background-color: #f5f7fa;
+    color: #909399;
+    white-space: nowrap;
+  }
+
+  /* 作业类型样式 */
+  .work-type.after-class {
+    background-color: #ecf5ff;
+    color: #409eff;
+  }
+
+  .work-type.unit-test {
+    background-color: #f0f9eb;
+    color: #67c23a;
+  }
+
+  .work-type.review {
+    background-color: #fdf6ec;
+    color: #e6a23c;
+  }
+
+  .practice-card-body {
+    font-size: 14px;
+    color: #606266;
+  }
+
+  .practice-work-info {
+    /* margin-bottom: 12px; */
+    display: flex;
+    align-items: center;
+  }
+
+  .practice-info-label {
+    color: #909399;
+    margin-right: 8px;
+    min-width: 60px;
+  }
+
+  .practice-info-value {
+    color: #606266;
+    font-weight: 500;
+  }
+
+  .practice-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    /* margin-top: 16px; */
+    /* padding-top: 16px; */
+    /* border-top: 1px solid #f0f0f0; */
+  }
+
+  /* 重命名action-btn为practice-action-btn以避免与CourseDetail组件冲突 */
+  .practice-action-btn {
+    padding: 8px 20px;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.3s;
+    outline: none;
+    color: white;
+    min-width: 80px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .practice-action-icon {
+    width: 14px;
+    height: 12px;
+    flex-shrink: 0;
+  }
+
+  /* 已完成作业按钮样式 */
+  .practice-action-btn.btn-completed {
+    background-color: #67c23a;
+    border-radius: 9999px;
+  }
+
+  .practice-action-btn.btn-completed:hover {
+    background-color: #85ce61;
+    transform: scale(1.05);
+  }
+
+  /* 未完成作业按钮样式 */
+  .practice-action-btn.btn-start {
+    border-radius: 9999px;
+    opacity: 1;
+    background: #3B82F6;
+  }
+
+  /* 批改中按钮样式 */
+  .practice-action-btn.btn-grading {
+    border-radius: 9999px;
+    opacity: 1;
+    background: #FFC107;
+    cursor: not-allowed;
+  }
+
+  .practice-action-btn.btn-grading:hover {
+    background: #FFC107;
+    transform: none;
+  }
+
+  .practice-work-time-info {
+    /* margin-top: 8px; */
+    font-size: 14px;
+    color: #909399;
+  }
+
+  /* 创建时间样式 */
+  .practice-work-create-info {
+    margin-top: 4px;
+    font-size: 14px;
+  }
+
+  .practice-work-create-time {
+    font-family: Inter;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #6B7280;
+  }
+
+  /* 提交时间样式 */
+  .practice-work-submit-info {
+    margin-top: 4px;
+    font-size: 14px;
+    color: #67c23a;
+  }
+
+  .practice-work-submit-time {
+    font-family: Inter;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+
+    font-feature-settings: "kern" on;
+    color: #6B7280;
+  }
+
+  .practice-work-status {
+    /* 基础样式，具体样式由状态类定义 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 作业状态样式 - 更新为新的设计规范 */
+  .practice-work-status.status-finished {
+    height: 20px;
+    border-radius: 9999px;
+    opacity: 1;
+    background: rgba(46, 204, 113, 0.1);
+    padding: 2px 12px;
+    /* 调整padding以适应20px高度 */
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .practice-work-status.status-finished span {
+    font-family: Inter;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #2ECC71;
+  }
+
+  .practice-work-status.status-unfinished {
+    height: 20px;
+    border-radius: 9999px;
+    opacity: 1;
+    background: #DBEAFE;
+    padding: 2px 12px;
+    /* 调整padding以适应20px高度 */
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .practice-work-status.status-unfinished span {
+    font-family: Inter;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #3B82F6;
+  }
+
+  /* 保留过期状态样式 */
+  .practice-work-status.status-overdue {
+    height: 20px;
+    border-radius: 9999px;
+    opacity: 1;
+    background: #fef0f0;
+    padding: 2px 12px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .practice-work-status.status-overdue span {
+    font-family: Inter;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #f56c6c;
+  }
+
+  /* 批改中状态样式 */
+  .practice-work-status.status-grading {
+    height: 20px;
+    border-radius: 9999px;
+    opacity: 1;
+    background: rgba(255, 193, 7, 0.1);
+    padding: 2px 12px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .practice-work-status.status-grading span {
+    font-family: Inter;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #FFC107;
+  }
+
+  /* 批改中提示信息样式 */
+  .practice-work-grading-info {
+    display: inline-block;
+  }
+
+  .practice-work-grading-time {
+    font-family: Inter;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 16px;
+    letter-spacing: 0em;
+    font-feature-settings: "kern" on;
+    color: #FFC107;
+    background: rgba(255, 193, 7, 0.1);
+    padding: 2px 8px;
+    border-radius: 12px;
+  }
+
+  /* 空状态 */
+  .practice-empty-state {
+    text-align: center;
+    padding: 80px 40px;
+    color: #909399;
+  }
+
+  .practice-empty-icon {
+    font-size: 64px;
+    display: block;
+    margin-bottom: 20px;
+    color: #c0c4cc;
+  }
+
+  .practice-empty-text {
+    font-size: 16px;
+    margin-bottom: 8px;
+  }
+
+  .practice-empty-description {
+    font-size: 14px;
+    color: #c0c4cc;
+  }
+
+  /* ElementUI筛选组件样式 */
+  .filter-dropdown-container {
+    margin-right: 10px;
+    display: inline-block;
+  }
+
+  .filter-dropdown-container .el-select {
+    width: 150px;
+  }
+
+  .filter-dropdown-container .el-cascader {
+    width: 180px;
+  }
+
+  .filter-dropdown-container .el-date-editor {
+    width: 250px;
+  }
+
+  .practice-filter-buttons {
+    display: flex;
+    align-items: center;
+    /* flex-wrap: wrap; */
+    gap: 10px;
+  }
+
+  /* 分页栏 */
+  .practice-pagination-container {
+    display: flex;
+    justify-content: center;
+    padding: 20px 0;
+    align-items: center;
+    background: #fff;
+    border-radius: 8px;
+    padding: 12px;
+    /* box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); */
+  }
+
+  .practice-pagination-info {
+    font-size: 14px;
+    color: #606266;
+  }
+
+  .practice-pagination-info .practice-total-count {
+    color: #409eff;
+    font-weight: 500;
+  }
+
+  .practice-pagination-controls {
+    display: flex;
+    align-items: center;
+  }
+
+  .page-btn {
+    padding: 8px 16px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    font-size: 14px;
+    color: #606266;
+    cursor: pointer;
+    transition: all 0.3s;
+    margin-left: 8px;
+    background: #fff;
+  }
+
+  .page-btn:hover:not(.disabled) {
+    color: #409eff;
+    border-color: #409eff;
+    background: #ecf5ff;
+  }
+
+  .page-btn.disabled {
+    color: #c0c4cc;
+    border-color: #ebeef5;
+    cursor: not-allowed;
+    background: #f5f7fa;
+  }
+
+  .page-btn.active {
+    color: #fff;
+    border-color: #409eff;
+    background: #409eff;
+  }
+
+  .practice-page-btn.active:hover {
+    color: #fff;
+    background: #66b1ff;
+    border-color: #66b1ff;
+  }
+
+  .practice-jump-btn {
+    background-color: #409eff;
+    color: #fff;
+    border-color: #409eff;
+  }
+
+  .practice-jump-btn:hover {
+    background-color: #66b1ff;
+    border-color: #66b1ff;
+    color: #fff;
+  }
+
+  .practice-page-input-container {
+    display: flex;
+    align-items: center;
+    margin-left: 8px;
+  }
+
+  .practice-page-input-label {
+    margin-right: 8px;
+    font-size: 14px;
+    color: #606266;
+  }
+
+  .practice-page-input {
+    width: 60px;
+    height: 32px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    text-align: center;
+    font-size: 14px;
+    margin-right: 8px;
+  }
+
+  .practice-page-input:focus {
+    outline: none;
+    border-color: #409eff;
+    box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+  }
+
+  /* 响应式设计 */
+  @media (max-width: 768px) {
+    .practice-content-container {
+      padding: 12px 16px 40px;
+    }
+
+    .practice-search-input-container {
+      width: 100%;
+    }
+
+    .practice-worker-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .practice-tab-list {
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+
+    .practice-pagination-container {
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .practice-pagination-info {
+      margin-bottom: 16px;
+    }
+  }
+</style>

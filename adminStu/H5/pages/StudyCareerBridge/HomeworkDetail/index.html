@@ -1,0 +1,210 @@
+<template>
+    <div class="homework-detail-page">
+        <navbar></navbar>
+        <div class="homework-container">
+            <!-- 返回按钮 -->
+            <div class="back-btn-container">
+                <button class="back-btn" @click="goBack">
+                    <span class="back-icon">←</span>
+                    <span>返回个人中心</span>
+                </button>
+            </div>
+
+            <!-- 页面标题 -->
+            <div class="page-header">
+                <div class="header-content">
+                    <h2 class="header-title">
+                        <span class="title-icon">📖</span>
+                        {{ pageTitle }}
+                    </h2>
+                    <span class="page-subtitle">共 {{ homeworkList.length }} 个作业</span>
+                </div>
+            </div>
+
+            <!-- 统计卡片（3个） -->
+            <div class="stats-overview">
+                <div class="stat-card primary" @click="showAllHomework">
+                    <div class="stat-icon-wrapper"></div>
+                    <div class="stat-content">
+                        <div class="stat-value">{{ totalHomework }}</div>
+                        <div class="stat-label">总作业数</div>
+                    </div>
+                </div>
+                <div class="stat-card success" @click="showCompletedHomework">
+                    <div class="stat-icon-wrapper">✅</div>
+                    <div class="stat-content">
+                        <div class="stat-value">{{ completedCount }}</div>
+                        <div class="stat-label">已完成</div>
+                    </div>
+                </div>
+                <div class="stat-card warning" @click="showPendingHomework">
+                    <div class="stat-icon-wrapper">⏰</div>
+                    <div class="stat-content">
+                        <div class="stat-value">{{ pendingCount }}</div>
+                        <div class="stat-label">未完成</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 作业列表 -->
+            <div class="homework-list" v-if="filteredHomeworkList.length > 0">
+                <div class="homework-card" v-for="homework in filteredHomeworkList" :key="homework.id" @click="goToHomework(homework)">
+
+                <div class="homework-header">
+                        <div class="homework-title">{{ homework.name }}</div>
+                        <div class="homework-status" :class="homework.isCompleted ? 'status-completed' : 'status-pending'">
+                            {{ homework.isCompleted ? '已完成' : '未完成' }}
+                        </div>
+                    </div>
+                    <div class="homework-info">
+                        <div class="info-item">
+                            <span class="info-label"> 课程：</span>
+                            <span class="info-value">{{ homework.courseName }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">📖 章节：</span>
+                            <span class="info-value">{{ homework.chapterName || '未分配章节' }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">📝 类型：</span>
+                            <span class="info-value">{{ homework.typeName }}</span>
+                        </div>
+                        <div class="info-item" v-if="homework.isCompleted">
+                            <span class="info-label">✅ 得分：</span>
+                            <span class="info-value score">
+        {{ homework.score }} / {{ homework.totalScore }} 分
+    </span>
+                        </div>
+
+                        <div class="info-item" v-if="homework.isCompleted">
+                            <span class="info-label">🕒 完成时间：</span>
+                            <span class="info-value">{{ homework.completedTime }}</span>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 空状态 -->
+            <div class="empty-state" v-if="filteredHomeworkList.length === 0">
+                <div class="empty-icon">📭</div>
+                <div class="empty-text">暂无作业数据</div>
+                <div class="empty-subtext">完成更多挑战，收获星光✨</div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "navigationBarTitleText": "作业详情",
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar"
+            }
+        }, {
+            data: function () {
+                return {
+                    activeTab: 'all',
+                    studentId: '',
+                    totalHomework: 0,
+                    completedCount: 0,
+                    pendingCount: 0,
+                    homeworkList: []
+                };
+            },
+            computed: {
+                pageTitle: function () {
+                    if (this.activeTab === 'completed') return '已完成的作业';
+                    if (this.activeTab === 'pending') return '未完成的作业';
+                    return '全部作业';
+                },
+                filteredHomeworkList: function () {
+                    if (this.activeTab === 'all') return this.homeworkList;
+                    if (this.activeTab === 'completed') return this.homeworkList.filter(h => h.isCompleted);
+                    if (this.activeTab === 'pending') return this.homeworkList.filter(h => !h.isCompleted);
+                    return this.homeworkList;
+                }
+            },
+            methods: {
+                showAllHomework: function() {
+                    this.activeTab = 'all';
+                },
+                showCompletedHomework: function() {
+                    this.activeTab = 'completed';
+                },
+                showPendingHomework: function() {
+                    this.activeTab = 'pending';
+                },
+
+                goToHomework: function(homework) {
+                    if (!homework || !homework.id) {
+                        console.error('作业 ID 缺失');
+                        return;
+                    }
+
+                    if (homework.isCompleted) {
+                        if (!homework.recordId) {
+                            console.error('作业记录 ID 缺失，无法查看作业详情');
+                            return;
+                        }
+                        var name = encodeURIComponent(homework.name || '');
+                        var query = [
+                            'practiceId=' + homework.id,
+                            'practiceName=' + name,
+                            'recordId=' + homework.recordId
+                        ];
+                        G.$go('/pages/StudyCareerBridge/practice/detail?' + query.join('&'), false, true);
+                    } else {
+                        // 未完成的作业，跳转到答题页（设置 entry 为 homeworkDetail）
+                        var name = encodeURIComponent(homework.name || '');
+                        var query = [
+                            'practiceId=' + homework.id,
+                            'practiceName=' + name,
+                            'entry=homeworkDetail'
+                        ];
+                        G.$go('/pages/StudyCareerBridge/practice/exercises?' + query.join('&'), false, true);
+                    }
+
+                },
+                getHomeworkList: function () {
+
+                    var self = this;
+                    G.get('/v1/student/homework/detail', {
+                        student_id: this.studentId
+                    }).then(function (res) {
+                        if (res && res.code === 200 && res.data) {
+                            var data = res.data;
+                            self.homeworkList = data.homeworkList || [];
+                            self.totalHomework = data.total || self.homeworkList.length;
+                            self.completedCount = data.completedCount || 0;
+                            self.pendingCount = data.pendingCount || 0;
+                        }
+                    }).catch(function (err) {
+                        console.error('获取作业列表失败:', err);
+                        G.alert('获取作业列表失败');
+                    });
+                },
+                goBack: function () {
+                    G.$go('/pages/StudyCareerBridge/Profile/index');
+                }
+            },
+            mounted: function () {
+                try {
+                    var userStr = sessionStorage.getItem('user');
+                    if (userStr) {
+                        var user = JSON.parse(userStr);
+                        this.studentId = (user.stu && user.stu.student_id) || user.studentId || '';
+                        if (this.studentId) {
+                            this.getHomeworkList();
+                        }
+                    }
+                } catch (e) {
+                    console.error('获取学生 ID 失败:', e);
+                }
+            }
+        });
+    })(Y);
+</script>
+
+<style src="./index.css"></style>

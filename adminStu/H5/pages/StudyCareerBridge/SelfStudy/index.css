@@ -1,0 +1,219 @@
+/* 自主学习页面样式 */
+.self-study-page {
+    min-height: 100vh;
+    background-color: #F8F9FA;
+}
+
+.self-study-container {
+    display: flex;
+    flex-direction: column;
+    padding: 44px 0 20px 0;
+    background-color: #F8F9FA !important;
+    justify-content: center !important;
+    width: 100%;
+    max-width: 1152px;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+
+.ss-card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 12px 30px rgba(27, 73, 170, 0.08);
+    margin-bottom: 20px;
+}
+
+.ss-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.ss-card-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: #1b2344;
+    margin: 0;
+}
+
+/* 课堂抢答区域样式 */
+.quiz-waiting-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 280px;
+    background: #fafbfc;
+    border-radius: 12px;
+    padding: 40px 20px;
+    text-align: center;
+}
+
+.waiting-icon {
+    font-size: 64px;
+    margin-bottom: 20px;
+    opacity: 0.6;
+}
+
+.waiting-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #606266;
+    margin-bottom: 12px;
+}
+
+.waiting-desc {
+    font-size: 14px;
+    color: #909399;
+    line-height: 1.6;
+    margin-bottom: 20px;
+}
+
+.quiz-refresh-btn {
+    padding: 10px 24px;
+    background: #409EFF;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.quiz-refresh-btn:hover {
+    background: #66b1ff;
+}
+
+.quiz-content-box {
+    padding: 20px;
+}
+
+.countdown {
+    font-size: 28px;
+    font-weight: bold;
+    color: #E6A23C;
+    text-align: center;
+    margin-bottom: 20px;
+    padding: 15px;
+    background: linear-gradient(135deg, #fdf6e3 0%, #fef5e7 100%);
+    border-radius: 8px;
+    border: 2px solid #E6A23C;
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+.countdown-warning {
+    color: #F56C6C;
+    border-color: #F56C6C;
+    background: linear-gradient(135deg, #fef0f0 0%, #feefef 100%);
+    animation: shake 0.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.02);
+    }
+}
+
+@keyframes shake {
+    0%, 100% {
+        transform: translateX(0);
+    }
+    25% {
+        transform: translateX(-5px);
+    }
+    75% {
+        transform: translateX(5px);
+    }
+}
+
+.quiz-answer-input textarea {
+    width: 100%;
+    min-height: 80px;
+    padding: 12px;
+    border: 2px solid #dcdfe6;
+    border-radius: 6px;
+    font-size: 15px;
+    resize: vertical;
+    transition: all 0.3s;
+}
+
+.quiz-answer-input textarea:focus {
+    border-color: #409EFF;
+    box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.quiz-answer-input textarea:disabled {
+    background: #f5f7fa;
+    cursor: not-allowed;
+}
+
+.quiz-submit-btn {
+    width: 100%;
+    padding: 14px;
+    background: linear-gradient(135deg, #409EFF 0%, #66b1ff 100%);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+    margin-top: 16px;
+}
+
+.quiz-submit-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+}
+
+.quiz-submit-btn:disabled {
+    background: #c0c4cc;
+    cursor: not-allowed;
+}
+
+.quiz-status-tip {
+    margin-top: 16px;
+    padding: 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    text-align: center;
+}
+
+.quiz-status-tip.success {
+    background: #f0f9eb;
+    color: #67c23a;
+}
+
+.quiz-status-tip.error {
+    background: #fef0f0;
+    color: #f56c6c;
+}
+
+.quiz-ended-card {
+    text-align: center;
+    padding: 40px 20px;
+    background: #f0f9eb;
+    border-radius: 12px;
+}
+
+.ended-icon {
+    font-size: 64px;
+    margin-bottom: 16px;
+}
+
+.ended-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #67c23a;
+    margin-bottom: 12px;
+}
+
+.ended-desc {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.6;
+}

@@ -1,0 +1,802 @@
+<template>
+    <master :title="title">
+        <div class="score-board-container">
+            <div class="content-header">
+                <h1>🏆 分数排行榜</h1>
+                <p>查看所有学生的抢答得分情况</p>
+            </div>
+
+            <div class="score-board-card">
+                <div class="section-header">
+                    <h2>📊 课堂抢答分数排行榜</h2>
+                    <button class="btn btn-sm btn-danger clear-btn" @click="clearAll()">清空所有数据</button>
+                </div>
+
+                <!-- 搜索筛选区域 - 移到标题下方 -->
+                <div class="search-filter-section">
+                    <div class="filter-row">
+                        <div class="filter-item keyword-filter">
+                            <label>🔍 关键词搜索：</label>
+                            <input
+                                    type="text"
+                                    v-model="searchKeyword"
+                                    class="search-input"
+                                    placeholder="输入姓名或学号搜索..."
+                                    @input="debounceSearch"
+                            >
+                        </div>
+
+                        <div class="filter-actions-inline">
+                            <button class="btn btn-sm btn-default" @click="resetFilters">🔄 重置</button>
+
+                        </div>
+                    </div>
+                </div>
+
+                <div id="scoreList"></div>
+
+
+                <div v-if="filteredScores.length > 0" class="pagination-wrapper">
+                    <div class="pagination-info">
+                        共 {{ filteredScores.length }} 条记录，第 {{ currentPage }}/{{ totalPages }} 页
+                    </div>
+                    <div class="pagination-controls">
+                        <button class="pagination-btn"
+                                :disabled="currentPage === 1"
+                                @click="goToPage(1)">
+                            ⏮️ 首页
+                        </button>
+                        <button class="pagination-btn"
+                                :disabled="currentPage === 1"
+                                @click="goToPage(currentPage - 1)">
+                            ◀️ 上一页
+                        </button>
+
+                        <button v-for="page in visiblePages"
+                                :key="page"
+                                class="pagination-btn page-number"
+                                :class="{ active: currentPage === page }"
+                                @click="goToPage(page)">
+                            {{ page }}
+                        </button>
+
+                        <button class="pagination-btn"
+                                :disabled="currentPage === totalPages"
+                                @click="goToPage(currentPage + 1)">
+                            下一页 ▶️
+                        </button>
+                        <button class="pagination-btn"
+                                :disabled="currentPage === totalPages"
+                                @click="goToPage(totalPages)">
+                            末页 ⏭️
+                        </button>
+                    </div>
+                    <div class="page-size-selector">
+                        <label>每页显示：</label>
+                        <select v-model.number="pageSize" @change="changePageSize" class="page-size-select">
+                            <option :value="3">3 条</option>
+                            <option :value="5">5 条</option>
+                            <option :value="10">10 条</option>
+                            <option :value="20">20 条</option>
+                            <option :value="50">50 条</option>
+                        </select>
+                    </div>
+                </div>
+
+
+            </div>
+        </div>
+    </master>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "分数排行"
+        }, {
+
+            data: {
+                title: '分数排行',
+                currentQuizId: null,
+                API_BASE: window.location.origin || 'http://localhost:3001',
+                searchKeyword: '',
+                startDateFilter: '',
+                endDateFilter: '',
+                currentPage: 1,
+                pageSize: 3,
+                allScores: [],
+                filteredScores: [],
+                searchTimer: null,
+                originalAllScores: []
+            },
+            computed: {
+                totalPages() {
+                    return Math.ceil(this.filteredScores.length / this.pageSize);
+                },
+                visiblePages() {
+                    const pages = [];
+                    const total = this.totalPages;
+                    const current = this.currentPage;
+
+                    if (total <= 7) {
+                        for (let i = 1; i <= total; i++) {
+                            pages.push(i);
+                        }
+                    } else {
+                        if (current <= 4) {
+                            for (let i = 1; i <= 5; i++) {
+                                pages.push(i);
+                            }
+                            pages.push('...');
+                            pages.push(total);
+                        } else if (current >= total - 3) {
+                            pages.push(1);
+                            pages.push('...');
+                            for (let i = total - 4; i <= total; i++) {
+                                pages.push(i);
+                            }
+                        } else {
+                            pages.push(1);
+                            pages.push('...');
+                            for (let i = current - 1; i <= current + 1; i++) {
+                                pages.push(i);
+                            }
+                            pages.push('...');
+                            pages.push(total);
+                        }
+                    }
+                    return pages;
+                }
+            },
+            mounted() {
+                this.loadScoresFromServer();
+            },
+
+
+            methods: {
+                debounceSearch() {
+                    if (this.searchTimer) {
+                        clearTimeout(this.searchTimer);
+                    }
+                    this.searchTimer = setTimeout(() => {
+                        this.applyFilters();
+                    }, 500);
+                },
+
+                async loadScoresFromServer() {
+                    try {
+                        const course = JSON.parse(sessionStorage.getItem('course'));
+                        const courseId = course ? course.id : '';
+
+                        console.log('🔍 步骤 1 - 从 sessionStorage 获取课程:', course);
+                        console.log('🔍 步骤 2 - 课程 ID:', courseId);
+
+                        if (!courseId) {
+                            console.error('❌ 无法获取课程 ID - sessionStorage 中没有课程信息');
+                            console.log('当前 sessionStorage 内容:', {
+                                'course': sessionStorage.getItem('course'),
+                                'currentQuizId': sessionStorage.getItem('currentQuizId')
+                            });
+                            this.showEmptyState('无法获取课程信息，请确保已进入课程');
+                            return;
+                        }
+
+                        console.log('📊 步骤 3 - 准备请求接口，参数:', { courseId: courseId });
+                        console.log('📊 请求完整 URL:', '/api/quiz/score-board');
+
+                        const params = new URLSearchParams();
+                        params.append('courseId', courseId);
+
+                        if (this.searchKeyword && this.searchKeyword.trim()) {
+                            params.append('studentName', this.searchKeyword.trim());
+                        }
+                        if (this.startDateFilter) {
+                            params.append('startDate', this.startDateFilter);
+                        }
+                        if (this.endDateFilter) {
+                            params.append('endDate', this.endDateFilter);
+                        }
+
+                        const result = await G.get(`${this.API_BASE}/api/quiz/score-board?${params.toString()}`);
+
+
+                        console.log('📊 步骤 4 - 接口返回结果:', result);
+                        console.log('📊 返回的 success 字段:', result.success);
+                        console.log('📊 返回的 data 字段:', result.data);
+                        console.log('📊 返回的 data 数组长度:', result.data ? result.data.length : 0);
+
+                        if (result && result.errorMsg) {
+                            console.error('❌ 后端返回错误:', result.errorMsg);
+                            if (result.errorMsg === 'Not Found') {
+                                this.showEmptyState('API 接口不存在，请检查后端服务是否已重启');
+                            } else {
+                                this.showEmptyState('后端错误：' + result.errorMsg);
+                            }
+                            return;
+                        }
+
+
+                        if (result.success && Array.isArray(result.data)) {
+                            console.log('✅ 排行榜数据加载成功:', result.data.length, '人');
+                            console.log('排行榜详情:', result.data);
+
+                            if (result.data.length === 0) {
+                                console.warn('⚠️ 没有匹配的数据');
+                                this.allScores = [];
+                                this.filteredScores = [];
+                                this.currentPage = 1;
+                                this.displayScores([]);
+                                return;
+                            }
+
+                            const scores = result.data.map(item => ({
+                                name: item.student_name || '匿名学生',
+                                studentId: item.student_id || '',
+                                totalScore: item.total_score || 0,
+                                totalCount: item.selection_count || 0,
+                                correctCount: item.correct_count || 0,
+                                wrongCount: item.wrong_count || 0
+                            }));
+
+                            scores.sort((a, b) => b.totalScore - a.totalScore);
+
+                            // 如果没有搜索条件，保存为原始完整排行榜
+                            if (!this.searchKeyword || !this.searchKeyword.trim()) {
+                                this.originalAllScores = [...scores];
+                            }
+
+                            this.allScores = scores;
+                            this.filteredScores = [...this.allScores];
+                            this.currentPage = 1;
+
+                            // 渲染第一页数据
+                            const start = 0;
+                            const end = this.pageSize;
+                            this.displayScores(this.filteredScores.slice(start, end));
+                        } else {
+                            console.warn('⚠️ 接口返回失败 - result:', result);
+                            if (result.status === 404 || (result.message && result.message.includes('404'))) {
+                                this.showEmptyState('API 接口不存在，请检查后端服务是否已启动');
+                            } else {
+                                this.showEmptyState('加载失败：' + (result.message || '未知错误'));
+                            }
+                        }
+                    } catch (error) {
+                        console.error('❌ 加载分数失败 - 错误详情:', error);
+                        console.error('错误堆栈:', error.stack);
+                        if (error.message && error.message.includes('404')) {
+                            this.showEmptyState('API 接口不存在 (404)，请确保后端服务已正确启动');
+                        } else {
+                            this.showEmptyState('加载失败：' + error.message);
+                        }
+                    }
+                },
+
+                applyFilters() {
+                    this.loadScoresFromServer();
+                },
+
+                resetFilters() {
+                    this.searchKeyword = '';
+                    this.startDateFilter = '';
+                    this.endDateFilter = '';
+                    this.loadScoresFromServer();
+                },
+
+                goToPage(page) {
+                    if (page >= 1 && page <= this.totalPages && typeof page === 'number') {
+                        this.currentPage = page;
+                        const start = (page - 1) * this.pageSize;
+                        const end = start + this.pageSize;
+                        this.displayScores(this.filteredScores.slice(start, end));
+                    }
+                },
+
+                changePageSize() {
+                    this.currentPage = 1;
+                    const start = 0;
+                    const end = this.pageSize;
+                    this.displayScores(this.filteredScores.slice(start, end));
+                },
+
+
+
+                displayScores(scores) {
+                    const list = document.getElementById('scoreList');
+                    list.innerHTML = '';
+
+                    if (!scores || scores.length === 0) {
+                        list.innerHTML = '<div class="empty-state"><div class="icon">📊</div><h3>暂无匹配的排行榜数据</h3></div>';
+                        return;
+                    }
+
+                    // 使用原始完整排行榜作为排名基准
+                    const rankBase = this.originalAllScores.length > 0 ? this.originalAllScores : this.allScores;
+
+                    scores.forEach((item) => {
+                        // 在原始排行榜中查找该学生的真实排名
+                        const realRank = rankBase.findIndex(s => s.studentId === item.studentId);
+                        const globalIndex = realRank >= 0 ? realRank : 0;
+
+                        let className = 'score-item';
+                        if (globalIndex === 0) className += ' top1';
+                        else if (globalIndex === 1) className += ' top2';
+                        else if (globalIndex === 2) className += ' top3';
+                        else if (item.totalScore === 0) className += ' zero-score';
+
+                        const div = document.createElement('div');
+                        div.className = className;
+                        div.innerHTML = `                            <div class="score-rank">${globalIndex === 0 ? '🥇' : globalIndex === 1 ? '🥈' : globalIndex === 2 ? '🥉' : (globalIndex + 1)}</div>
+                            <div class="score-info">
+                                <div class="score-name">${this.escapeHtml(item.name)}</div>
+                                <div class="score-detail">
+                                    <span>抢答 ${item.totalCount} 次</span>
+                                    ${item.correctCount > 0 ? `<span class="correct-tag">✔ 正确 ${item.correctCount}</span>` : ''}                                    ${item.wrongCount > 0 ? `<span class="wrong-tag">✘ 错误 ${item.wrongCount}</span>` : ''}                                </div>
+                            </div>
+                            <div class="score-value ${item.totalScore > 0 ? 'has-score' : item.totalScore < 0 ? 'no-score' : 'zero-score-text'}">
+                                ${item.totalScore > 0 ? '+' : ''}${item.totalScore} 分
+                            </div>
+                        `;
+                        list.appendChild(div);
+                    });
+                },
+                showEmptyState(customMessage) {
+                    const list = document.getElementById('scoreList');
+                    const message = customMessage || '暂无抢答记录';
+                    list.innerHTML = `
+                        <div class="empty-state">
+                            <div class="icon">📊</div>
+                            <h3>${customMessage ? '⚠️ ' : ''}${message}</h3>
+                            ${!customMessage ? '<p>还没有学生参与抢答</p>' : '<p style="font-size: 12px; color: #f56c6c;">请检查：</p><ul style="text-align: left; font-size: 12px;"><li>1. 是否已添加学生到课程</li><li>2. 学生是否参与了抢答</li></ul>'}
+                        </div>
+                    `;
+                },
+
+                refreshScores() {
+                    this.loadScoresFromServer();
+                },
+                async clearAll() {
+                    if (confirm('⚠️ 确定要清空所有分数数据吗？\n\n此操作将删除：\n• 所有抢答记录\n• 所有抢答题目\n\n此操作不可恢复，请谨慎操作！')) {
+                        try {
+                            const course = JSON.parse(sessionStorage.getItem('course'));
+                            const courseId = course ? course.id : '';
+
+                            if (!courseId) {
+                                alert('❌ 无法获取课程信息');
+                                return;
+                            }
+
+                            const result = await G.post(`${this.API_BASE}/api/quiz/clear-course-data`, {
+                                courseId: courseId
+                            });
+
+                            if (result.success) {
+                                alert(`✅ 清空成功！\n\n删除抢答记录：${result.data.answersDeleted} 条\n删除抢答题目：${result.data.quizzesDeleted} 道`);
+                                localStorage.removeItem('quizScores');
+                                this.loadScoresFromServer();
+                            } else {
+                                alert('❌ 清空失败：' + result.message);
+                            }
+                        } catch (error) {
+                            console.error('清空数据失败:', error);
+                            alert('❌ 清空失败：' + error.message);
+                        }
+                    }
+                },
+
+                goBack() {
+                    G.$go('/pages/quiz/teacher-live');
+                },
+                escapeHtml(str) {
+                    if (!str) return '';
+                    return str.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+                }
+            }
+        });
+    })(Y)
+</script>
+
+<style>
+    .score-board-container {
+        padding: 24px;
+        background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+        min-height: calc(100vh - 60px);
+    }
+
+    .score-board-container .content-header {
+        background: white;
+        padding: 32px;
+        border-radius: 16px;
+        margin-bottom: 24px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+        display: flex;
+        align-items: center;
+        gap: 20px;
+    }
+
+    .score-board-container .content-header h1 {
+        font-size: 32px;
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        font-weight: 800;
+        margin-bottom: 8px;
+    }
+
+    .score-board-container .content-header p {
+        color: #909399;
+        font-size: 15px;
+        margin: 0;
+    }
+
+    .score-board-container .score-board-card {
+        background: white;
+        border-radius: 16px;
+        padding: 40px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+        margin-bottom: 24px;
+    }
+
+    .score-board-container .search-filter-section {
+        padding: 20px 28px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-radius: 12px;
+        margin-bottom: 32px;
+    }
+
+    .score-board-container .filter-row {
+        display: flex;
+        gap: 20px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+    }
+
+    .score-board-container .filter-item {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .score-board-container .filter-item label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #475569;
+    }
+
+    .score-board-container .keyword-filter {
+        flex: 2;
+        min-width: 300px;
+    }
+
+    .score-board-container .search-input {
+        padding: 10px 14px;
+        border: 2px solid #e2e8f0;
+        border-radius: 10px;
+        font-size: 14px;
+        background: #ffffff;
+        transition: all 0.3s ease;
+        width: 100%;
+    }
+
+    .score-board-container .search-input:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .score-board-container .filter-actions-inline {
+        display: flex;
+        gap: 8px;
+        padding-bottom: 2px;
+    }
+
+    .score-board-container .btn-sm {
+        padding: 8px 16px;
+        font-size: 13px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border: 1px solid #e2e8f0;
+    }
+
+    .score-board-container .btn-sm:hover {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #93c5fd;
+        color: #2563eb;
+    }
+
+    .score-board-container .score-board-card h2 {
+        text-align: center;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin-bottom: 40px;
+        font-size: 28px;
+        font-weight: 800;
+    }
+
+    .score-board-container .section-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 32px;
+    }
+
+    .score-board-container .section-header h2 {
+        flex: 1;
+        text-align: center;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin: 0;
+        font-size: 28px;
+        font-weight: 800;
+    }
+
+    .score-board-container .clear-btn {
+        white-space: nowrap;
+    }
+
+    .score-board-container .pagination-wrapper {
+        padding: 24px 28px;
+        border-top: 1px solid #f1f5f9;
+        background: #ffffff;
+        margin-top: 32px;
+        margin-bottom: 40px;
+        border-radius: 12px;
+    }
+
+    .score-board-container .pagination-info {
+        text-align: center;
+        font-size: 14px;
+        color: #64748b;
+        margin-bottom: 16px;
+    }
+
+    .score-board-container .pagination-controls {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+    }
+
+    .score-board-container .pagination-btn {
+        padding: 8px 16px;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #475569;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        white-space: nowrap;
+    }
+
+    .score-board-container .pagination-btn:hover:not(:disabled) {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #93c5fd;
+        color: #2563eb;
+        transform: translateY(-2px);
+    }
+
+    .score-board-container .pagination-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .score-board-container .pagination-btn.active {
+        background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+        border-color: #3b82f6;
+        color: #ffffff;
+    }
+
+    .score-board-container .pagination-btn.page-number {
+        min-width: 40px;
+    }
+
+    .score-board-container .page-size-selector {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        color: #64748b;
+        margin-top: 12px;
+    }
+
+    .score-board-container .page-size-select {
+        padding: 6px 12px;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 14px;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .score-board-container .page-size-select:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .score-board-container .score-item {
+        padding: 24px;
+        margin: 16px 0;
+        border-radius: 16px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+        transition: all 0.3s ease;
+        border: 2px solid transparent;
+    }
+
+    .score-board-container .score-item:hover {
+        transform: translateX(8px) scale(1.02);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    }
+
+    .score-board-container .score-item.top1 {
+        background: linear-gradient(135deg, #ffd700 0%, #ffed4e 100%);
+        border-color: #ffd700;
+        box-shadow: 0 8px 24px rgba(255, 215, 0, 0.4);
+    }
+
+    .score-board-container .score-item.top2 {
+        background: linear-gradient(135deg, #c0c0c0 0%, #e8e8e8 100%);
+        border-color: #c0c0c0;
+        box-shadow: 0 8px 24px rgba(192, 192, 192, 0.3);
+    }
+
+    .score-board-container .score-item.top3 {
+        background: linear-gradient(135deg, #cd7f32 0%, #e8a87c 100%);
+        border-color: #cd7f32;
+        box-shadow: 0 8px 24px rgba(205, 127, 50, 0.3);
+    }
+
+    .score-board-container .score-item.zero-score {
+        opacity: 0.7;
+    }
+
+    .score-board-container .score-rank {
+        font-size: 28px;
+        font-weight: 800;
+        margin-right: 20px;
+        min-width: 50px;
+        text-align: center;
+    }
+
+    .score-board-container .score-item.top1 .score-rank {
+        color: #8b6914;
+    }
+
+    .score-board-container .score-item.top2 .score-rank {
+        color: #6b6b6b;
+    }
+
+    .score-board-container .score-item.top3 .score-rank {
+        color: #8b4513;
+    }
+
+    .score-board-container .score-info {
+        flex: 1;
+    }
+
+    .score-board-container .score-name {
+        font-weight: 700;
+        color: #333;
+        margin-bottom: 8px;
+        font-size: 18px;
+    }
+
+    .score-board-container .score-detail {
+        display: flex;
+        gap: 16px;
+        font-size: 14px;
+        color: #909399;
+    }
+
+    .score-board-container .correct-tag {
+        color: #28a745;
+        font-weight: 600;
+    }
+
+    .score-board-container .wrong-tag {
+        color: #dc3545;
+        font-weight: 600;
+    }
+
+    .score-board-container .score-value {
+        font-size: 32px;
+        font-weight: 800;
+        min-width: 100px;
+        text-align: right;
+        font-family: 'Courier New', monospace;
+    }
+
+    .score-board-container .score-value.has-score {
+        background: linear-gradient(135deg, #f56c6c 0%, #e74c3c 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .score-board-container .action-buttons {
+        display: flex;
+        justify-content: center;
+        gap: 16px;
+        margin-top: 20px;
+        padding-top: 24px;
+        border-top: 1px solid #f1f5f9;
+        flex-wrap: wrap;
+    }
+
+    .score-board-container .btn {
+        padding: 14px 32px;
+        border: none;
+        border-radius: 50px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .score-board-container .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+    }
+
+    .score-board-container .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+    }
+
+    .score-board-container .btn-danger {
+        background: linear-gradient(135deg, #f56c6c 0%, #e74c3c 100%);
+        color: white;
+    }
+
+    .score-board-container .btn-danger:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(245, 108, 108, 0.4);
+    }
+
+    .score-board-container .empty-state {
+        text-align: center;
+        padding: 80px 20px;
+        color: #909399;
+    }
+
+    .score-board-container .empty-state .icon {
+        font-size: 64px;
+        margin-bottom: 24px;
+        opacity: 0.5;
+    }
+
+    .score-board-container .date-filter {
+        flex: 1;
+        min-width: 180px;
+    }
+
+    .score-board-container .date-input {
+        width: 100%;
+    }
+
+    .score-board-container .score-value.no-score {
+        color: #909399;
+        font-size: 24px;
+    }
+</style>

@@ -1,0 +1,805 @@
+<template>
+    <master title="AI 面试官助手 / 面试记录" :active-path="'/pages/interviewer/interviewList'">
+        <div class="mainbody1">
+            <div class="mainbody1-item">
+                <div class="mainbody1-item-left">
+                    面试记录
+                    <span>管理所有学生的面试记录</span>
+                </div>
+                <div class="mainbody1-item-right">
+                    <div class="search">
+                        <el-input v-model="pageParams.keyWordLike" placeholder="按学号搜索" clearable @clear="searchList"
+                            @keyup.enter.native="searchList">
+                        </el-input>
+                        <el-button type="primary" icon="el-icon-search" @click="searchList">搜索</el-button>
+                        <div style="clear: both;"></div>
+                    </div>
+                </div>
+                <div style="clear: both;"></div>
+            </div>
+
+            <div class="mainbody1-item">
+                <div class="mainbody1-item-list">
+                    <el-table :data="tableData" style="width: 100%">
+                        <el-table-column type="index" label="#" width="50"></el-table-column>
+                        <el-table-column prop="student_id" label="学号"></el-table-column>
+                        <el-table-column prop="name" label="姓名"></el-table-column>
+                        <el-table-column prop="resume_file_id" label="简历文件">
+                            <template slot-scope="scope">
+                                <span class="file-text">{{ scope.row.resume_file_id }}</span>
+                                <a :href="APIURL + '/file/' + scope.row.resume_file_id" target="_blank"
+                                    class="file-link">
+                                    查看
+                                </a>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="面试状态">
+                            <template slot-scope="scope">
+                                <span :class="statusClass(scope.row.status)" class="zhuangtaiInfor">
+                                    {{ statusText(scope.row.status) }}
+                                </span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="操作">
+                            <template slot-scope="scope">
+                                <el-button v-if="scope.row.status === '2'" size="mini"
+                                    type="primary" @click="handleViewReport(scope.row)">
+                                    查看报告
+                                </el-button>
+                                <el-button size="mini" type="danger"
+                                    v-if="scope.row.status === '2' || scope.row.status === '6' || scope.row.status === '7'"
+                                    @click="handleDelete(scope.row)">
+                                    重置面试
+                                </el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </div>
+
+                <div class="mainbody1-item-page">
+                    <el-pagination @current-change="handleCurrentChange" :current-page="currentPage" background
+                        layout="total, prev, pager, next, jumper" :total="total" style="text-align: right;">
+                    </el-pagination>
+                </div>
+            </div>
+        </div>
+
+        <el-dialog title="面试报告" :visible.sync="reportDialogVisible" :lock-scroll="true" width="78%" top="4vh"
+            custom-class="interview-report-dialog" @open="resetReportScroll" @closed="resetReportScroll">
+            <div class="dialog-content report-dialog-content" v-if="currentRow">
+                <div class="report-page-header">
+                    <div class="report-page-title-wrap">
+                        <div class="report-page-title">
+                            面试详情 #{{ currentRow.id || currentRow.student_id || '--' }}
+                        </div>
+                        <div class="report-page-time">
+                            <i class="el-icon-time"></i>
+                            <span>完成于 {{ currentRow.updateTimeString || '--' }}</span>
+                        </div>
+                    </div>
+                    <!-- <el-button plain icon="el-icon-download" size="small">导出 PDF</el-button> -->
+                </div>
+
+                <el-card shadow="never" class="report-hero-card">
+                    <div class="report-hero-score">
+                        <el-progress type="circle" :percentage="reportScorePercent" :width="118" :stroke-width="8"
+                            color="#ffffff">
+                        </el-progress>
+                        <div class="report-hero-score-text">
+                            <div class="report-hero-score-value">{{ overallEvaluationData.all_score || '--' }}</div>
+                            <div class="report-hero-score-label">总分</div>
+                        </div>
+                    </div>
+                    <div class="report-hero-title">面试评估</div>
+                    <div class="report-hero-desc">{{ overallEvaluationData.all_eva || emptyText }}</div>
+                </el-card>
+
+                <el-card shadow="hover" class="report-info-card">
+                    <div slot="header" class="report-card-header success">
+                        <span><i class="el-icon-circle-check"></i> 表现优势</span>
+                    </div>
+                    <ul class="report-bullet-list">
+                        <li v-for="(item, index) in advantageList" :key="'advantage-' + index">{{ item }}</li>
+                    </ul>
+                </el-card>
+
+                <el-card shadow="hover" class="report-info-card">
+                    <div slot="header" class="report-card-header warning">
+                        <span><i class="el-icon-warning-outline"></i> 改进建议</span>
+                    </div>
+                    <ul class="report-bullet-list warning-list">
+                        <li v-for="(item, index) in suggestionList" :key="'suggestion-' + index">{{ item }}</li>
+                    </ul>
+                </el-card>
+
+                <div class="report-qa-title">
+                    <i class="el-icon-document"></i>
+                    <span>问答记录详情</span>
+                </div>
+
+                <el-collapse v-if="interviewRecordList.length" v-model="reportActiveNames" class="report-collapse">
+                    <el-collapse-item v-for="(item, index) in interviewRecordList" :key="'qa-' + index"
+                        :name="String(index)">
+                        <template slot="title">
+                            <div class="report-collapse-title">
+                                <span class="report-order">{{ item.index || (index + 1) }}</span>
+                                <el-tag size="mini" type="info">题目</el-tag>
+                                <el-tag v-if="item.AI_score" size="mini" type="success">
+                                    得分: {{ item.AI_score }}
+                                </el-tag>
+                                <span class="report-question-title">
+                                    {{ item.teacher_question || (questionPrefix + (index + 1)) }}
+                                </span>
+                            </div>
+                        </template>
+
+                        <el-card shadow="never" class="report-answer-card">
+                            <div class="report-answer-block">
+                                <div class="report-answer-label">
+                                    <i class="el-icon-chat-line-square"></i> 学生回答
+                                </div>
+                                <div class="report-answer-content">{{ item.student_answer || answerPlaceholder }}</div>
+                            </div>
+                            <div class="report-answer-block" v-if="item.AI_evaluation">
+                                <div class="report-answer-label">
+                                    <i class="el-icon-data-analysis"></i> AI 深度评价
+                                </div>
+                                <div class="report-answer-content">{{ item.AI_evaluation }}</div>
+                            </div>
+                            <div class="report-answer-block" v-if="item.AI_reference_answer">
+                                <div class="report-answer-label">
+                                    <i class="el-icon-reading"></i> 参考答案
+                                </div>
+                                <div class="report-answer-content">{{ item.AI_reference_answer }}</div>
+                            </div>
+                        </el-card>
+                    </el-collapse-item>
+                </el-collapse>
+
+                <el-card v-else shadow="never" class="report-info-card">
+                    <div slot="header" class="report-card-header">
+                        <span><i class="el-icon-document"></i> 问答记录详情</span>
+                    </div>
+                    <div class="report-plain-text">{{ formattedQaText }}</div>
+                </el-card>
+            </div>
+
+            <div class="dialog-content report-dialog-content" v-else>
+                <div class="report-empty">暂无面试报告数据</div>
+            </div>
+
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="reportDialogVisible = false">关闭</el-button>
+            </span>
+        </el-dialog>
+    </master>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "navigationBarTitleText": "面试记录",
+            "enablePullDownRefresh": true
+        }, {
+            data: {
+                courseId: '',
+                statusMap: {
+                    0: { text: "待面试", class: "status-pending" },
+                    1: { text: "面试已完成，等待报告中", class: "status-waiting" },
+                    2: { text: "已完成", class: "status-completed" },
+                    6: { text: "简历分析异常", class: "status-error" },
+                    7: { text: "面试分析异常", class: "status-error" },
+                },
+                emptyText: "暂无内容",
+                answerPlaceholder: "暂无回答内容",
+                questionPrefix: "问题 ",
+                APIURL: G.Storage.get("APIURL"),
+                pageParams: {
+                    pageSize: 10,
+                    pageNum: 1,
+                    keyWordLike: "",
+                    courseId: ''
+                },
+                total: 0,
+                currentPage: 1,
+                tableData: [],
+                reportDialogVisible: false,
+                reportActiveNames: [],
+                currentRow: null
+            },
+            computed: {
+                overallEvaluationData() {
+                    const value = this.currentRow && this.currentRow.overall_evaluation;
+                    if (!value) return {};
+                    if (typeof value === "object") return value;
+                    if (typeof value === "string") {
+                        try {
+                            return JSON.parse(value) || {};
+                        } catch (e) {
+                            return {};
+                        }
+                    }
+                    return {};
+                },
+                reportScorePercent() {
+                    const score = Number(this.overallEvaluationData && this.overallEvaluationData.all_score);
+                    if (Number.isNaN(score) || score < 0) return 0;
+                    if (score > 100) return 100;
+                    return score;
+                },
+                reportData() {
+                    const value = this.currentRow && this.currentRow.ques_answer_evaluation;
+                    if (!value) return {};
+                    if (typeof value === "object") return value;
+                    if (typeof value === "string") {
+                        try {
+                            return JSON.parse(value) || {};
+                        } catch (e) {
+                            return {};
+                        }
+                    }
+                    return {};
+                },
+                interviewRecordList() {
+                    const list = this.reportData && this.reportData.interview_record;
+                    return Array.isArray(list) ? list : [];
+                },
+                advantageList() {
+                    return this.toReportList(this.overallEvaluationData && this.overallEvaluationData.demonstrate_advantages);
+                },
+                suggestionList() {
+                    return this.toReportList(this.overallEvaluationData && this.overallEvaluationData.improvement_suggestions);
+                },
+                formattedQaText() {
+                    if (this.reportData && Object.keys(this.reportData).length) {
+                        try {
+                            return JSON.stringify(this.reportData, null, 2);
+                        } catch (e) {
+                            return this.emptyText;
+                        }
+                    }
+                    return this.emptyText;
+                }
+            },
+            methods: {
+                statusText(status) {
+                    const item = this.statusMap[status];
+                    return item ? item.text : "未知状态";
+                },
+                statusClass(status) {
+                    const item = this.statusMap[status];
+                    return item ? item.class : "";
+                },
+                handleViewReport(row) {
+                    this.currentRow = row;
+                    this.reportActiveNames = this.buildActiveNames(row && row.ques_answer_evaluation);
+                    this.reportDialogVisible = true;
+                },
+                resetReportScroll() {
+                    this.$nextTick(() => {
+                        const dialogBody = document.querySelector(".interview-report-dialog .el-dialog__body");
+                        if (dialogBody) {
+                            dialogBody.scrollTop = 0;
+                        }
+                    });
+                },
+                handleDelete(row) {
+                    const message = `重置姓名：${row.name || '--'} 的面试记录(只保留简历信息)，是否继续？`;
+                    this.$confirm(message, "提示", {
+                        confirmButtonText: "确定",
+                        cancelButtonText: "取消",
+                        type: "warning",
+                    }).then(() => {
+                        G.put("/def/project_resume_interview/reset", {
+                            id: row.id
+                        }).then(() => {
+                            this.$message({
+                                type: "success",
+                                message: "重置成功!"
+                            });
+                            if (this.currentRow && this.currentRow.id === row.id) {
+                                this.reportDialogVisible = false;
+                                this.currentRow = null;
+                                this.reportActiveNames = [];
+                            }
+                            this.getList();
+                        }).catch(() => {
+                            this.$message({
+                                type: "error",
+                                message: "重置失败!"
+                            });
+                        });
+                    }).catch(() => {
+                        this.$message({
+                            type: "info",
+                            message: "已取消重置"
+                        });
+                    });
+                },
+                handleCurrentChange(val) {
+                    this.pageParams.pageNum = val;
+                    this.getList();
+                },
+                getList() {
+                    if (!this.courseId) return;
+                    this.pageParams.courseId = this.courseId;
+                    G.get("/def/project_resume_interview/list", this.pageParams).then((res) => {
+                        this.currentPage = res.pageNum;
+                        this.tableData = res.rows;
+                        this.total = res.total;
+                    });
+                },
+                searchList() {
+                    this.pageParams.pageNum = 1;
+                    this.getList();
+                },
+                toReportList(value) {
+                    if (!value) return [this.emptyText];
+                    if (Array.isArray(value)) {
+                        return value.length ? value : [this.emptyText];
+                    }
+                    const text = String(value).replace(/\r/g, "\n");
+                    const list = text
+                        .split(/\n|；|;|。/)
+                        .map(item => item.trim())
+                        .filter(Boolean);
+                    return list.length ? list : [text];
+                },
+                buildActiveNames(value) {
+                    let list = [];
+                    if (typeof value === "object" && value && Array.isArray(value.interview_record)) {
+                        list = value.interview_record;
+                    } else if (Array.isArray(value)) {
+                        list = value;
+                    } else if (typeof value === "string") {
+                        try {
+                            const parsed = JSON.parse(value);
+                            if (parsed && Array.isArray(parsed.interview_record)) {
+                                list = parsed.interview_record;
+                            } else if (Array.isArray(parsed)) {
+                                list = parsed;
+                            }
+                        } catch (e) { }
+                    }
+                    return list.map((item, index) => String(index));
+                }
+            },
+            mounted() {
+                const courseId = sessionStorage.getItem('courseId');
+                if (courseId) {
+                    this.courseId = courseId;
+                } else {
+                    this.$alert('课程id不存在', '提示', {
+                        confirmButtonText: '确定',
+                        callback: () => {
+                            G.$go('/pages/courseSelection/list');
+                        }
+                    });
+                }
+                this.getList();
+            }
+        });
+    })(Y)
+</script>
+
+<style>
+    .mainbody1 {
+        margin: 20px;
+        width: calc(98% - 40px);
+        min-height: 81vh;
+        background-color: #f7fafd;
+        padding: 4vh 1vw;
+    }
+
+    .mainbody1 .zhuangtaiInfor {
+        color: rgb(37 99 235);
+        font-weight: 500;
+        font-size: 12px;
+        line-height: 16px;
+        padding: 2px 8px;
+        background-color: rgb(219 234 254);
+        border-radius: 4px;
+    }
+
+    .mainbody1 .status-pending {
+        color: rgb(37 99 235);
+        background-color: rgb(219 234 254);
+    }
+
+    .mainbody1 .status-waiting {
+        background-color: #fff7e6;
+        color: #fa8c16;
+    }
+
+    .mainbody1 .status-completed {
+        color: rgb(22 163 74);
+        background-color: rgb(209 250 229);
+    }
+
+    .mainbody1 .status-error {
+        color: rgb(185 28 28);
+        background-color: rgb(254 226 226);
+    }
+
+    .mainbody1 .mainbody1-item {
+        margin-bottom: 1vh;
+    }
+
+    .mainbody1 .mainbody1-item .mainbody1-item-left {
+        width: 50%;
+        float: left;
+        font-size: 2rem;
+        font-weight: bold;
+        margin-bottom: 1vh;
+    }
+
+    .mainbody1 .mainbody1-item .mainbody1-item-left span {
+        display: block;
+        height: 3rem;
+        line-height: 3rem;
+        font-size: 1rem;
+        font-weight: normal;
+        color: #999;
+    }
+
+    .mainbody1 .mainbody1-item .mainbody1-item-right {
+        width: 50%;
+        float: right;
+    }
+
+    .mainbody1 .mainbody1-item .mainbody1-item-right .search {
+        float: right;
+    }
+
+    .mainbody1 .mainbody1-item .mainbody1-item-right .search .el-input {
+        width: 240px;
+    }
+
+    .mainbody1 .mainbody1-item .mainbody1-item-list {
+        width: 100%;
+        min-height: 65vh;
+    }
+
+    .file-text {
+        display: inline-block;
+        width: 180px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    .mainbody1 .mainbody1-item .mainbody1-item-list .file-link {
+        color: #165dff;
+        font-size: 14px;
+        text-decoration: none;
+        cursor: pointer;
+        margin-left: 10px;
+    }
+
+    .interview-report-dialog {
+        border-radius: 18px;
+        overflow: hidden;
+        margin-top: 4vh !important;
+        height: 84vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .interview-report-dialog .el-dialog__header {
+        padding: 20px 24px 12px;
+    }
+
+    .interview-report-dialog .el-dialog__body {
+        padding: 20px;
+        background: linear-gradient(180deg, #f5f7ff 0%, #eef2ff 100%);
+        flex: 1;
+        min-height: 0;
+        box-sizing: border-box;
+        overflow-y: auto;
+        overflow-x: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .interview-report-dialog .el-dialog__footer {
+        flex-shrink: 0;
+        padding: 14px 20px 18px;
+        background: linear-gradient(180deg, #f5f7ff 0%, #eef2ff 100%);
+    }
+
+    .report-dialog-content {
+        min-height: 100%;
+        overflow: visible;
+        padding-right: 0;
+    }
+
+    .report-page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+
+    .report-page-title {
+        font-size: 28px;
+        font-weight: 700;
+        color: #1f2d3d;
+        line-height: 1.2;
+    }
+
+    .report-page-time {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        color: #7e8aa0;
+        font-size: 14px;
+    }
+
+    .report-hero-card {
+        margin-bottom: 18px;
+        border: none;
+        border-radius: 18px;
+        overflow: hidden;
+        background: linear-gradient(135deg, #7a2bff 0%, #8f36ff 38%, #6735ff 100%);
+        box-shadow: 0 14px 30px rgba(98, 64, 255, 0.22);
+    }
+
+    .report-hero-card .el-card__body {
+        padding: 36px 44px;
+        text-align: center;
+        color: #ffffff;
+    }
+
+    .report-hero-score {
+        position: relative;
+        width: 118px;
+        height: 118px;
+        margin: 0 auto 24px;
+    }
+
+    .report-hero-score .el-progress__text {
+        display: none;
+    }
+
+    .report-hero-score-text {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        color: #ffffff;
+    }
+
+    .report-hero-score-value {
+        font-size: 36px;
+        font-weight: 700;
+        line-height: 1;
+    }
+
+    .report-hero-score-label {
+        margin-top: 8px;
+        font-size: 14px;
+        opacity: 0.92;
+    }
+
+    .report-hero-title {
+        margin-bottom: 18px;
+        font-size: 24px;
+        font-weight: 700;
+    }
+
+    .report-hero-desc {
+        max-width: 760px;
+        margin: 0 auto;
+        font-size: 15px;
+        line-height: 2;
+        color: rgba(255, 255, 255, 0.94);
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .report-info-card {
+        margin-bottom: 18px;
+        border: 1px solid #e6ebf5;
+        border-radius: 18px;
+        box-shadow: 0 10px 24px rgba(31, 45, 61, 0.06);
+    }
+
+    .report-info-card .el-card__header {
+        padding: 18px 24px 0;
+        border-bottom: none;
+    }
+
+    .report-info-card .el-card__body {
+        padding: 8px 24px 22px;
+    }
+
+    .report-card-header {
+        font-size: 16px;
+        font-weight: 700;
+        color: #4c5a73;
+    }
+
+    .report-card-header.success {
+        color: #22b573;
+    }
+
+    .report-card-header.warning {
+        color: #ff9f1a;
+    }
+
+    .report-card-header i {
+        margin-right: 6px;
+        font-size: 18px;
+    }
+
+    .report-bullet-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .report-bullet-list li {
+        position: relative;
+        padding-left: 20px;
+        margin-top: 14px;
+        color: #44516a;
+        font-size: 15px;
+        line-height: 1.9;
+    }
+
+    .report-bullet-list li::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 12px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #6479ff;
+    }
+
+    .warning-list li::before {
+        background: #ff9f1a;
+    }
+
+    .report-qa-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 6px 0 14px;
+        color: #4f5fff;
+        font-size: 18px;
+        font-weight: 700;
+    }
+
+    .report-collapse {
+        border: none;
+        background: transparent;
+    }
+
+    .report-collapse .el-collapse-item {
+        margin-bottom: 16px;
+        border: none;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 10px 24px rgba(31, 45, 61, 0.06);
+        background: #fff;
+    }
+
+    .report-collapse .el-collapse-item__header {
+        height: auto;
+        min-height: 72px;
+        padding: 18px 22px;
+        border-bottom: none;
+        line-height: 1.6;
+        background: #ffffff;
+    }
+
+    .report-collapse .el-collapse-item__wrap {
+        border-bottom: none;
+        background: #ffffff;
+    }
+
+    .report-collapse .el-collapse-item__content {
+        padding: 0 22px 22px;
+    }
+
+    .report-collapse-title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        width: calc(100% - 24px);
+        padding-right: 10px;
+    }
+
+    .report-order {
+        width: 30px;
+        height: 30px;
+        border-radius: 10px;
+        background: #f2f5fb;
+        color: #5b6577;
+        text-align: center;
+        line-height: 30px;
+        font-weight: 700;
+    }
+
+    .report-question-title {
+        color: #2d3a4f;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .report-answer-card {
+        border-radius: 14px;
+        border: 1px solid #edf1f8;
+        background: #fafcff;
+    }
+
+    .report-answer-card .el-card__body {
+        padding: 18px 20px;
+    }
+
+    .report-answer-block+.report-answer-block {
+        margin-top: 18px;
+        padding-top: 18px;
+        border-top: 1px solid #ebeef5;
+    }
+
+    .report-answer-label {
+        margin-bottom: 10px;
+        color: #6a78ff;
+        font-size: 15px;
+        font-weight: 700;
+    }
+
+    .report-answer-label i {
+        margin-right: 6px;
+    }
+
+    .report-answer-content,
+    .report-plain-text {
+        color: #465468;
+        font-size: 15px;
+        line-height: 1.95;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .report-empty {
+        padding: 40px 0;
+        text-align: center;
+        color: #909399;
+        font-size: 14px;
+    }
+
+    @media (max-width: 768px) {
+        .report-page-header {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .report-page-title {
+            font-size: 22px;
+        }
+
+        .report-hero-card .el-card__body {
+            padding: 28px 20px;
+        }
+
+        .report-collapse .el-collapse-item__header {
+            padding: 14px 16px;
+        }
+
+        .report-collapse .el-collapse-item__content {
+            padding: 0 16px 16px;
+        }
+    }
+</style>

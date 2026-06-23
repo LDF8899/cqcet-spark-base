@@ -1,0 +1,1544 @@
+/* AI对话框样式优化 */
+
+/* 悬浮按钮 */
+.ai-float-btn {
+  position: fixed;
+  right: 32px;
+  bottom: 32px;
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 600;
+  box-shadow: 0 8px 32px rgba(102, 126, 234, 0.3);
+  cursor: pointer;
+  z-index: 10000;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+}
+
+.ai-float-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 40px rgba(102, 126, 234, 0.4);
+}
+
+/* 主窗口 */
+.ai-float-window {
+  position: fixed;
+  width: 580px;
+  height: 720px;
+  background: #ffffff;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+  border-radius: 16px;
+  z-index: 10001;
+  display: flex;
+  flex-direction: column;
+  /* 移除全局的 user-select: none; */
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+/* 为需要不可选择的元素单独设置 user-select: none */
+.ai-float-header,
+.ai-float-header-btns,
+.ai-float-header-btns button,
+.ai-float-header-btns i,
+.ai-input-controls,
+.ai-input-controls button,
+.ai-input-controls i,
+.ai-skill-dropdown,
+.ai-skill-dropdown button {
+  user-select: none;
+}
+
+/* 确保AI消息内容可以选择 */
+.ai-message-content,
+.ai-message-content *,
+.ai-chat-content,
+.ai-chat-content * {
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+}
+
+/* 确保拖拽区域不可选择 */
+.ai-float-header:not(.ai-float-header-btns) {
+  user-select: none;
+  cursor: move;
+}
+
+/* 确保按钮和图标不可选择 */
+button, i, .ai-input-controls, .ai-skill-dropdown {
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+}
+
+.ai-mode-float {
+  width: 580px !important;
+  max-width: 800px !important;
+}
+
+/* drawer模式吸附右侧 */
+.ai-mode-drawer {
+  width: 580px !important;
+  max-width: 800px !important;
+  right: 0 !important;
+  left: auto !important;
+  top: 0 !important;
+  height: 100vh !important;
+  border-radius: 0 !important;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.15);
+}
+
+.ai-mode-fullscreen {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* 渐变顶部条 */
+.ai-float-gradient-bar {
+  width: 100%;
+  height: 6px;
+  background: linear-gradient(90deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+  border-radius: 16px 16px 0 0;
+}
+
+/* 头部 */
+.ai-float-header {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 24px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  background: #ffffff;
+  /* border-radius: 0 0 16px 16px; */
+  flex-shrink: 0;
+  position: relative;
+}
+
+.ai-float-title {
+  font-weight: 600;
+  font-size: 18px;
+  color: #2d3748;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-float-title::before {
+  /* content: "🤖"; */
+  font-size: 20px;
+}
+
+.ai-float-close {
+  background: none;
+  border: none;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+  color: #718096;
+  transition: all 0.2s ease;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.ai-float-close:hover {
+  background: rgba(220, 38, 38, 0.1);
+  color: #dc2626;
+  transform: scale(1.05);
+}
+
+/* 关闭按钮工具提示 */
+.ai-float-close[title]:hover::after {
+  content: attr(title);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.8);
+  color: white;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 1000;
+  margin-bottom: 8px;
+  pointer-events: none;
+}
+
+.ai-float-close[title] {
+  position: relative;
+}
+
+/* 重试按钮样式 */
+.ai-retry-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+}
+
+.ai-retry-content {
+  display: flex;
+  align-items: center;
+  color: #7f1d1d;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ai-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: #dc2626;
+  color: #ffffff;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  align-self: flex-start;
+}
+
+.ai-retry-btn:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);
+}
+
+.ai-retry-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.2);
+}
+
+/* 回到底部按钮样式 */
+.ai-scroll-to-bottom-btn {
+  position: fixed;
+  bottom: 120px;
+  right: 20px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #3b82f6;
+  color: #ffffff;
+  border: none;
+  border-radius: 25px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  transition: all 0.2s ease;
+  animation: slideInUp 0.3s ease;
+}
+
+.ai-scroll-to-bottom-btn:hover {
+  background: #2563eb;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+}
+
+.ai-scroll-to-bottom-btn:active {
+  transform: translateY(0);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 头部按钮组 */
+.ai-float-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+}
+
+.ai-float-header-btns i {
+  font-size: 18px;
+  color: #718096;
+  cursor: pointer;
+  /* padding: 8px; */
+  border-radius: 6px;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.ai-float-header-btns i:hover {
+  background: rgba(102, 126, 234, 0.1);
+  color: #667eea;
+  transform: scale(1.05);
+}
+
+/* 工具提示样式增强 */
+.ai-float-header-btns i[title]:hover::after {
+  content: attr(title);
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.8);
+  color: white;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 1000;
+  margin-bottom: 8px;
+  pointer-events: none;
+}
+
+.ai-float-header-btns i[title] {
+  position: relative;
+}
+
+/* 内容区域 */
+.ai-float-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #fafbfc;
+  overflow: hidden;
+}
+
+/* 欢迎页面 */
+.ai-welcome-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #fafbfc;
+  overflow: hidden;
+  position: relative;
+}
+
+.ai-welcome-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 40px;
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  width: 100%;
+  padding: 0 24px 120px 24px;
+  box-sizing: border-box;
+  /* border-radius: 16px; */
+}
+
+/* 非全屏模式下的最大宽度限制 */
+.ai-mode-float .ai-welcome-center,
+.ai-mode-drawer .ai-welcome-center {
+  max-width: 800px;
+}
+
+.ai-welcome-icon {
+  font-size: 64px;
+  margin-bottom: 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.ai-welcome-hi {
+  font-size: 20px;
+  font-weight: 500;
+  margin-bottom: 8px;
+  color: #4a5568;
+}
+
+.ai-welcome-name {
+  font-size: 32px;
+  font-weight: 700;
+  margin-bottom: 32px;
+  color: #2d3748;
+}
+
+.ai-gradient {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* 问题列表 */
+.ai-welcome-questions {
+  max-width: 800px;
+  width: 100%;
+  margin-bottom: 32px;
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: 20px;
+}
+
+/* 非全屏模式下的最大宽度限制 */
+.ai-mode-float .ai-welcome-questions,
+.ai-mode-drawer .ai-welcome-questions {
+  max-width: 800px;
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: 20px;
+}
+
+.ai-question-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 12px;
+  font-size: 15px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: #4a5568;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+}
+
+.ai-question-row:hover {
+  background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
+  border-color: #667eea;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
+}
+
+.ai-arrow {
+  font-size: 16px;
+  color: #a0aec0;
+  transition: all 0.2s ease;
+}
+
+.ai-question-row:hover .ai-arrow {
+  color: #667eea;
+  transform: translateX(2px);
+}
+
+/* 输入区域 */
+.ai-welcome-input-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 92%;
+  margin: 0 auto 20px auto;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px 24px 16px 24px;
+  box-sizing: border-box;
+  /* 移除flex-shrink: 0，允许容器适应内容高度 */
+  position: relative;
+  border: 2px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s ease, padding 0.2s ease;
+  z-index: 10;
+}
+
+/* 非全屏模式下的最大宽度限制 */
+.ai-mode-float .ai-welcome-input-row,
+.ai-mode-drawer .ai-welcome-input-row {
+  max-width: 800px;
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  background: #ffffff;
+  width: 92%;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+}
+
+/* drawer模式下的输入框居中调整 */
+.ai-mode-drawer .ai-welcome-input-row {
+  left: 24px !important; /* 相对于drawer容器左侧的padding */
+  right: 24px !important; /* 相对于drawer容器右侧的padding */
+  transform: none !important; /* 移除transform，使用left和right来居中 */
+  width: auto !important; /* 让宽度由left和right决定 */
+  max-width: none !important; /* 移除最大宽度限制 */
+  position: absolute !important; /* 确保使用绝对定位 */
+}
+
+/* 全屏模式下的输入区域样式 */
+.ai-float-main .ai-welcome-input-row {
+  max-width: 800px;
+  width: 100% !important;
+  margin: 0 auto 20px auto !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  /* 移除flex-shrink: 0，允许容器适应内容高度 */
+  position: fixed !important;
+  bottom: 20px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  background: #ffffff !important;
+  border-radius: 16px !important;
+  padding: 20px 24px 16px 24px !important;
+  border: 2px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1) !important;
+  transition: all 0.3s ease !important;
+  z-index: 1000 !important;
+}
+
+/* 全屏模式下的聊天内容区域需要更多底部内边距 */
+.ai-float-main .ai-chat-content {
+  padding-bottom: 280px !important; /* 增加底部padding，确保不被输入框遮挡 */
+}
+
+/* 全屏模式下的输入框居中调整 - 基于主内容区域居中 */
+.ai-mode-fullscreen .ai-float-main .ai-welcome-input-row,
+.ai-float-main.ai-mode-fullscreen .ai-welcome-input-row {
+  left: calc(50vw + 140px) !important; /* 相对于主内容区域居中，140px是侧边栏宽度的一半 */
+  transform: translateX(-50%) !important;
+}
+
+
+
+.ai-float-main .ai-welcome-input-row:focus-within {
+  border-color: #667eea !important;
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.15) !important;
+  transform: translateX(-50%) translateY(-2px) !important;
+}
+
+/* 全屏模式下的输入框focus效果调整 */
+.ai-mode-fullscreen .ai-float-main .ai-welcome-input-row:focus-within,
+.ai-float-main.ai-mode-fullscreen .ai-welcome-input-row:focus-within {
+  transform: translateX(-50%) translateY(-2px) !important; /* 保持基于主内容区域的居中 */
+}
+
+/* 非全屏模式下的输入框悬浮效果 */
+.ai-mode-float .ai-welcome-input-row:focus-within,
+.ai-mode-drawer .ai-welcome-input-row:focus-within {
+  border-color: #667eea;
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.15);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+/* 默认模式下的输入框悬浮效果 */
+.ai-welcome-input-row:focus-within {
+  border-color: #667eea;
+  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.15);
+  transform: translateY(-2px);
+}
+
+.ai-welcome-input-row .ai-input-editor {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  outline: none;
+  min-height: 24px;
+  max-height: 168px;
+  /* 移除固定height，让JavaScript动态设置 */
+  padding: 0;
+  border-radius: 0;
+  transition: height 0.2s ease;
+  resize: none;
+  line-height: 1.6;
+  box-sizing: border-box;
+  overflow-y: hidden;
+  box-shadow: none;
+  color: #2d3748;
+  font-family: inherit;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  /* 确保文本可以正常换行和显示 */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  position: relative;
+}
+
+.ai-welcome-input-row .ai-input-editor:focus {
+  border: none;
+  box-shadow: none;
+  background-clip: padding-box;
+}
+
+/* contenteditable div的placeholder效果 */
+.ai-welcome-input-row .ai-input-editor:empty:before {
+  content: attr(data-placeholder);
+  color: #a0aec0;
+  font-size: 15px;
+  opacity: 1;
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.ai-welcome-input-row .ai-input-editor:focus:empty:before {
+  opacity: 0.7;
+}
+
+/* 焦点状态样式 */
+.ai-welcome-input-row .ai-input-editor.ai-input-focused {
+  background-color: rgba(102, 126, 234, 0.02);
+}
+
+/* 输入控制区域 */
+.ai-input-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  /* padding: 6px 12px;  */
+  transition: all 0.2s ease;
+  height: 36px;
+  box-sizing: border-box;
+}
+
+/* 左侧控制按钮组 */
+.ai-controls-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 右侧控制按钮组 */
+.ai-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 控制按钮 */
+.ai-control-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #ffffff;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: #6c757d;
+  font-size: 14px;
+  padding: 0 8px;
+}
+
+.ai-control-btn:hover {
+  border-color: rgba(0, 0, 0, 0.2);
+  background: #f8f9fa;
+  color: #495057;
+}
+
+/* 技能下拉菜单 */
+.ai-skill-dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.ai-skill-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  z-index: 1000;
+  min-width: 160px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+
+.ai-skill-item {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  color: #333;
+  font-size: 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.ai-skill-item:last-child {
+  border-bottom: none;
+}
+
+.ai-skill-item:hover {
+  background: #f8f9fa;
+  color: #007bff;
+}
+
+.ai-skill-item i {
+  margin-right: 8px;
+  font-size: 16px;
+  color: #6c757d;
+}
+
+.ai-skill-item:hover i {
+  color: #007bff;
+}
+
+.ai-control-btn:active {
+  background: #dee2e6;
+  transform: scale(0.95);
+}
+
+/* 分隔线 */
+.ai-control-separator {
+  width: 1px;
+  height: 20px;
+  background: #dee2e6;
+  margin: 0 4px;
+}
+
+/* 发送按钮 */
+.ai-send-btn-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 12px;
+  transition: margin-top 0.2s ease;
+}
+
+.ai-send-btn {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  border: none;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+  margin: 0;
+  transition: all 0.2s ease;
+  font-weight: 600;
+}
+
+.aiEditorBtn{
+    position: fixed;
+    bottom: 32px;
+    right: 32px;
+    width: 80px;
+    height: 80px;
+    line-height: 80px;
+    text-align: center;
+    border-radius: 50%;
+    background-color: #f56c6c;
+    color: #fff;
+    cursor: pointer;
+}
+
+.ai-send-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
+}
+
+.ai-send-btn:disabled {
+  background: #e2e8f0;
+  color: #a0aec0;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* 提示文字基础样式 */
+.ai-welcome-tip {
+  color: #a0aec0;
+  font-size: 12px;
+  text-align: center;
+  margin: 0 0 16px 0;
+  padding: 0 24px;
+  line-height: 1.4;
+  position: relative;
+}
+
+/* 弹窗和抽屉模式下的AI标语样式 */
+.ai-mode-float .ai-welcome-tip,
+.ai-mode-drawer .ai-welcome-tip {
+  max-width: 800px;
+  position: absolute;
+  bottom: -60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(10px);
+  padding: 8px 24px;
+  width: 92%;
+  text-align: center;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* drawer模式下的AI标语居中调整 */
+.ai-mode-drawer .ai-welcome-tip {
+  left: 24px !important; /* 相对于drawer容器左侧的padding */
+  right: 24px !important; /* 相对于drawer容器右侧的padding */
+  bottom: -60px !important; /* 在输入框下方 */
+  transform: none !important; /* 移除transform，使用left和right来居中 */
+  width: auto !important; /* 让宽度由left和right决定 */
+  max-width: none !important; /* 移除最大宽度限制 */
+}
+
+/* 聊天内容 */
+.ai-chat-content {
+  flex: 1;
+  width: 100%;
+  overflow-y: auto;
+  padding: 20px 24px 140px 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: #fafbfc;
+  min-height: 0;
+  transition: padding-bottom 0.2s ease;
+}
+
+/* 非全屏模式下的最大宽度限制 */
+.ai-mode-float .ai-chat-content,
+.ai-mode-drawer .ai-chat-content {
+  max-width: 800px;
+  padding-bottom: 160px;
+  transition: padding-bottom 0.2s ease;
+}
+
+/* 消息样式 */
+.ai-msg {
+  display: flex;
+  width: 100%;
+  animation: ai-fadein 0.3s ease-out;
+}
+
+.ai-msg.user {
+  justify-content: flex-end;
+}
+
+.ai-msg.bot {
+  justify-content: flex-start;
+}
+
+.ai-msg-inner {
+  /* max-width: 75%; */
+  padding: 12px 16px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  position: relative;
+}
+
+.ai-msg.user .ai-msg-inner {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #ffffff;
+  border-bottom-right-radius: 6px;
+}
+
+.ai-msg.bot .ai-msg-inner {
+  background: #ffffff;
+  color: #2d3748;
+  border-bottom-left-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* 复制按钮 */
+.ai-msg.bot .ai-copy-btn {
+  display: none;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(102, 126, 234, 0.1);
+  color: #667eea;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  padding: 4px 8px;
+  cursor: pointer;
+  z-index: 2;
+  transition: all 0.2s ease;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-msg.bot .ai-msg-inner:hover .ai-copy-btn {
+  display: flex;
+}
+
+.ai-msg.bot .ai-copy-btn:hover {
+  background: rgba(102, 126, 234, 0.2);
+}
+
+.ai-msg.bot .ai-copy-btn i {
+  font-size: 14px;
+  pointer-events: none;
+}
+
+/* AI对话框内段落样式优化 */
+.ai-msg-inner p {
+  margin: 0 0 8px 0; /* 减少段落上下间距 */
+  padding: 0;
+  line-height: 1.5;
+}
+
+.ai-msg-inner p:last-child {
+  margin-bottom: 0; /* 最后一个段落不需要底部间距 */
+}
+
+/* AI对话框内其他元素间距优化 */
+.ai-msg-inner h1,
+.ai-msg-inner h2,
+.ai-msg-inner h3,
+.ai-msg-inner h4,
+.ai-msg-inner h5,
+.ai-msg-inner h6 {
+  margin: 12px 0 8px 0;
+  padding: 0;
+  line-height: 1.4;
+}
+
+.ai-msg-inner ul,
+.ai-msg-inner ol {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.ai-msg-inner li {
+  margin: 4px 0;
+  line-height: 1.5;
+}
+
+/* 打字动画 */
+.typing-dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.typing-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #667eea;
+  animation: typing 1.4s infinite ease-in-out;
+}
+
+.typing-dots span:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.typing-dots span:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+.typing-dots span:nth-child(3) {
+  animation-delay: 0s;
+}
+
+@keyframes typing {
+  0%, 80%, 100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* 全屏模式布局 */
+.ai-float-fullscreen-layout {
+  display: flex;
+  height: 100%;
+  width: 100%;
+}
+
+.ai-float-sidebar {
+  width: 280px;
+  background: #f7fafc;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 40px 0 32px 0;
+  border-right: 1px solid rgba(0, 0, 0, 0.06);
+  height: 100%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.ai-sidebar-title {
+  display: none;
+}
+
+.ai-sidebar-bottom {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+.ai-sidebar-newchat {
+  width: 100%;
+  max-width: 232px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 0;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+  box-sizing: border-box;
+}
+
+.ai-sidebar-newchat:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
+}
+
+.ai-float-main {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #fafbfc;
+}
+
+.ai-float-main .ai-float-content {
+  width: 800px;
+  margin: 0 auto;
+  min-height: unset;
+  height: 100%;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+
+
+/* 全屏模式下的聊天内容样式 */
+.ai-float-main .ai-chat-content {
+  width: 100% !important;
+  margin: 0 auto !important;
+  padding: 20px 24px 280px 24px !important; /* 增加底部padding */
+  box-sizing: border-box !important;
+  flex: 1 !important;
+  overflow-y: auto !important;
+  min-height: 0 !important;
+  max-height: calc(100vh - 120px) !important;
+  scroll-behavior: smooth !important; /* 添加平滑滚动 */
+}
+
+/* 全屏模式下的欢迎页面样式 */
+.ai-float-main .ai-welcome-content {
+  width: 100% !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  flex: 1 !important;
+  overflow: hidden !important;
+  min-height: 0 !important;
+  max-height: 100vh !important;
+  position: relative !important;
+}
+
+/* 全屏模式下的消息样式调整 */
+.ai-float-main .ai-msg-inner {
+  max-width: 800px;
+}
+
+/* 全屏模式下的欢迎中心样式 */
+.ai-float-main .ai-welcome-center {
+  width: 100% !important;
+  margin: 40px auto auto auto !important;
+  padding: 0 24px !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  flex: 1 !important;
+  overflow-y: auto !important;
+  min-height: 0 !important;
+}
+
+
+
+/* 全屏模式下的提示文字样式 */
+.ai-float-main.ai-mode-fullscreen .ai-welcome-tip {
+  width: 400px !important;
+  margin: 0 auto 16px auto !important;
+  padding: 8px 16px !important;
+  box-sizing: border-box !important;
+  position: fixed !important;
+  bottom: 80px !important;
+  left: calc(50vw + 140px) !important; /* 与输入框保持一致，基于主内容区域居中 */
+  transform: translateX(-50%) !important;
+  z-index: 1001 !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  backdrop-filter: blur(10px) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1) !important;
+  text-align: center !important;
+}
+
+/* 动画效果 */
+.ai-fadein {
+  opacity: 0;
+  animation: ai-fadein 0.5s forwards;
+}
+
+@keyframes ai-fadein {
+  from { 
+    opacity: 0; 
+    transform: translateY(20px); 
+  }
+  to { 
+    opacity: 1; 
+    transform: translateY(0); 
+  }
+}
+
+/* 滚动条样式 */
+.ai-float-content::-webkit-scrollbar,
+.ai-chat-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ai-float-content::-webkit-scrollbar-track,
+.ai-chat-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ai-float-content::-webkit-scrollbar-thumb,
+.ai-chat-content::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 3px;
+}
+
+.ai-float-content::-webkit-scrollbar-thumb:hover,
+.ai-chat-content::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.2);
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .ai-float-window {
+    width: 100vw !important;
+    height: 100vh !important;
+    border-radius: 0 !important;
+  }
+  
+  .ai-mode-float {
+    width: 100vw !important;
+  }
+  
+  .ai-float-main .ai-float-content {
+    width: 100% !important;
+    margin: 0 !important;
+  }
+  
+  .ai-welcome-input-row:not(.ai-float-main .ai-welcome-input-row) {
+    width: 96%;
+  }
+  
+  .ai-chat-content {
+    padding: 16px 16px 120px 16px;
+  }
+  
+  /* 移动端全屏模式下的输入框调整 */
+  .ai-float-main .ai-welcome-input-row {
+    width: 90% !important;
+    max-width: none !important;
+    bottom: 10px !important;
+  }
+  
+  .ai-float-main .ai-welcome-tip {
+    width: 90% !important;
+    bottom: -50px !important;
+    font-size: 10px !important;
+  }
+  
+  /* 移动端全屏模式下的居中调整 */
+  .ai-mode-fullscreen .ai-float-main .ai-welcome-input-row,
+  .ai-float-main.ai-mode-fullscreen .ai-welcome-input-row {
+    left: 50% !important; /* 移动端全屏时基于整个屏幕居中 */
+    transform: translateX(-50%) !important;
+  }
+  
+  /* 移动端全屏模式下的AI标语样式 */
+  .ai-mode-fullscreen .ai-float-main .ai-welcome-tip,
+  .ai-float-main.ai-mode-fullscreen .ai-welcome-tip {
+    width: 90% !important;
+    left: 50% !important; /* 移动端全屏时基于整个屏幕居中，因为移动端没有侧边栏 */
+    transform: translateX(-50%) !important;
+    z-index: 1001 !important;
+    font-size: 10px !important;
+  }
+  
+
+  
+  /* 移动端非全屏模式下的输入框调整 */
+  .ai-mode-float .ai-welcome-input-row {
+    width: 90% !important;
+    bottom: 10px !important;
+  }
+  
+  .ai-mode-drawer .ai-welcome-input-row {
+    left: 5% !important;
+    right: 5% !important;
+    width: auto !important;
+    bottom: 10px !important;
+    transform: none !important;
+  }
+  
+  .ai-mode-float .ai-welcome-tip {
+    width: 90% !important;
+    bottom: -50px !important;
+    font-size: 10px !important;
+  }
+  
+  .ai-mode-drawer .ai-welcome-tip {
+    left: 5% !important;
+    right: 5% !important;
+    width: auto !important;
+    bottom: -50px !important;
+    font-size: 10px !important;
+    transform: none !important;
+  }
+  
+  /* 移动端AI对话框内段落样式优化 */
+  .ai-msg-inner p {
+    margin: 0 0 6px 0 !important; /* 移动端进一步减少段落间距 */
+    padding: 0 !important;
+    line-height: 1.4 !important;
+  }
+  
+  .ai-msg-inner p:last-child {
+    margin-bottom: 0 !important;
+  }
+  
+  .ai-msg-inner h1,
+  .ai-msg-inner h2,
+  .ai-msg-inner h3,
+  .ai-msg-inner h4,
+  .ai-msg-inner h5,
+  .ai-msg-inner h6 {
+    margin: 10px 0 6px 0 !important;
+    padding: 0 !important;
+    line-height: 1.3 !important;
+  }
+  
+  .ai-msg-inner ul,
+  .ai-msg-inner ol {
+    margin: 6px 0 !important;
+    padding-left: 16px !important;
+  }
+  
+  .ai-msg-inner li {
+    margin: 3px 0 !important;
+    line-height: 1.4 !important;
+  }
+}
+
+/* 确保布局正确 */
+.ai-float-main .ai-float-content,
+.ai-float-content,
+.ai-welcome-content {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+.ai-welcome-input-row,
+.ai-welcome-tip {
+  flex-shrink: 0 !important;
+}
+
+/* 智慧引导样式 */
+.ai-wisdom-container {
+  display: flex;
+  flex-direction: column;
+  /* gap: 12px; */
+  padding: 12px 16px;
+}
+
+.ai-wisdom-header {
+  font-size: 16px;
+  font-weight: 600;
+  color: #2d3748;
+}
+
+.ai-wisdom-radar {
+  width: 100%;
+  height: 240px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 12px;
+}
+
+.ai-wisdom-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #718096;
+  font-size: 12px;
+  padding: 0 2px;
+}
+
+.legend-item {
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  border-radius: 3px;
+}
+.legend-student { background: #38a169; }
+.legend-course { background: #3182ce; }
+.legend-gap { width: 16px; }
+
+.ai-wisdom-body {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.ai-wisdom-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #2d3748;
+  margin-bottom: 8px;
+}
+/* 内嵌学习iframe容器修饰 */
+.ai-msg-inner iframe {
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.ai-wisdom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.ai-wisdom-card {
+  background: #f9fafb;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 10px;
+  padding: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ai-wisdom-card:hover {
+  background: #ffffff;
+  border-color: #667eea;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.15);
+  transform: translateY(-1px);
+}
+
+.ai-wisdom-card .card-title {
+  font-size: 14px;
+  color: #2d3748;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.ai-wisdom-card .card-sub {
+  font-size: 12px;
+  color: #718096;
+}
+
+.ai-wisdom-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: #a0aec0;
+  font-size: 12px;
+  padding: 12px 0;
+}
+
+.ai-wisdom-loading,
+.ai-wisdom-error {
+  font-size: 12px;
+  color: #718096;
+}
+
+.ai-wisdom-error { color: #e53e3e; }
+
+/* 全屏模式优化尺寸 */
+.ai-float-main .ai-wisdom-radar { height: 280px; }
+.ai-float-main .ai-wisdom-grid { grid-template-columns: repeat(3, 1fr); }
+
+@media (max-width: 768px) {
+  .ai-wisdom-grid { grid-template-columns: 1fr; }
+  .ai-float-main .ai-wisdom-grid { grid-template-columns: 1fr; }
+  .ai-float-main .ai-wisdom-radar { height: 220px; }
+}
+
+.ai-progress-bar {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ai-progress-bar-inner {
+  height: 100%;
+  background: linear-gradient(90deg, #48bb78, #38a169);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+/* 隐藏全屏loading */
+.ai-float-main .ai-float-content .ai-msg-inner .ai-loading-fullscreen {
+  display: none !important;
+}
+
+/* 隐藏全屏模式下的loading消息 */
+.ai-float-main .ai-msg[data-type="loading"] {
+  display: none !important;
+}
+
+.aiEditor{
+    width: 100%;
+    min-height: 300px;
+    border: none;
+}
+
+/* 子章节列表特殊样式 */
+.ai-subchapters-container {
+  /* 确保在小窗模式下正常显示 */
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.ai-subchapters-grid {
+  display: grid;
+  /* 小窗模式下使用单列布局 */
+  grid-template-columns: 1fr !important;
+  gap: 8px !important;
+}
+
+/* 小窗模式下的子章节卡片优化 */
+.ai-mode-float .ai-subchapters-grid {
+  grid-template-columns: 1fr !important;
+}
+
+.ai-mode-float .ai-wisdom-card {
+  padding: 10px !important;
+  margin-bottom: 4px;
+}
+
+.ai-mode-float .ai-wisdom-card .card-title {
+  font-size: 13px !important;
+  line-height: 1.3;
+}
+
+.ai-mode-float .ai-wisdom-card .card-sub {
+  font-size: 11px !important;
+}
+
+/* 全屏模式下的子章节列表 */
+.ai-mode-fullscreen .ai-subchapters-grid {
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 12px !important;
+}
+
+/* 抽屉模式下的子章节列表 */
+.ai-mode-drawer .ai-subchapters-grid {
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 10px !important;
+}
+
+/* 确保子章节列表在小窗模式下不会溢出 */
+.ai-mode-float .ai-wisdom-container {
+  padding: 8px 12px !important;
+}
+
+.ai-mode-float .ai-wisdom-body {
+  padding: 8px !important;
+}
+
+/* 子章节列表标题优化 */
+.ai-mode-float .ai-wisdom-title {
+  font-size: 13px !important;
+  margin-bottom: 6px !important;
+}
+
+/* 小窗模式下的继续学习提示样式 */
+.ai-mode-float .ai-continue-learning-container {
+  padding: 16px !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+  margin-bottom: 20px !important;
+}
+
+.ai-mode-float .ai-continue-learning-container .ai-control-btn {
+  padding: 10px 16px !important;
+  font-size: 13px !important;
+  margin-bottom: 8px !important;
+}
+
+/* 确保小窗模式下的继续学习提示不会被输入框遮挡 */
+.ai-mode-float .ai-chat-content {
+  padding-bottom: 200px !important; /* 增加底部padding */
+}

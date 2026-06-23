@@ -1,0 +1,15 @@
+<div class="components_ProjectTypeNav_ProjectTypeNav">
+  <div class="project-type-nav">
+    <button
+      v-for="tab in tabs"
+      :key="tab.value"
+      class="nav-btn"
+      :class="{ active: tab.value === currentType }"
+      @click="handleClick(tab.value)"
+    >
+      {{ tab.label }}
+    </button>
+  </div>
+</div>
+
+

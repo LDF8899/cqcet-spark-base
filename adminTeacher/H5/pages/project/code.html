@@ -1,0 +1,50 @@
+<template>
+  <master :title="title" active-path="/pages/project/list">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "navigationBarTitleText": "代码打分",
+  "enablePullDownRefresh": true
+},G.modelList({///配置listpage组件
+  	modelName:'project_code_score',///entity名称
+    title:'代码打分',
+    listPage(list,query){///query为前一个页面传过来的参数
+      list.getUrl = {
+        url:'/api/model/project_code_score',
+        data:{
+          unitId:'all',
+          project_student_score_id:query.id
+        }
+      }
+      list.searchKey = 'url'
+      list.canBack = true
+    },
+    modeleditquery(edit,event,query){///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+      edit.values.projectId = query.id
+      edit.models.projectId = undefined
+    }
+  },{
+    data:{
+      
+    },
+    mounted:function(query){
+      _this = this
+    },
+    methods: {
+      
+    }
+  }))
+})(Y)
+</script>
+<style scoped>
+  
+</style>

@@ -1,0 +1,12 @@
+<div :class="{components_VisNetWork_VisNetWork:true,dark}" :style="{height:'100%',overflow:'hidden'}">
+    <div v-if="loading" class="networkloading">加载中...</div>
+    <div :id="id" class="network" :style="{height:(rect.height || 300) + 'px'}"></div>
+    <div class="score-legend" :style="legendStyle">
+        <div class="legend-item" v-for="(item,index) in colors">
+            <span class="color-block" :style="{backgroundColor:item[1]}"></span>
+            <span v-if="index<colors.length - 1" class="legend-text">{{item[0]}}-{{colors[index + 1][0]}}分</span>
+            <span v-else class="legend-text">>={{item[0]}}分</span>
+        </div>
+    </div>
+</div>
+  

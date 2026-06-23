@@ -1,0 +1,65 @@
+<template>
+    <master title="AI助手" :active-path="'/pages/workspace/index'" >
+        <Chat ref="chat" ></Chat>
+    </master>
+</template>
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {///引入组件
+                "master": "/components/Master/Master",///母版组件
+                "Chat": "/components/Chat/Index"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "AI助手",
+        }, {
+            data: {
+                chat_id: sessionStorage.getItem('courseId'),
+                user: JSON.parse(sessionStorage.getItem('user')).userId,
+                agent_info: '',
+                agents:[]
+            },
+            methods: {
+                
+            },
+            async mounted(query) {
+                let user = JSON.parse(sessionStorage.getItem('user'))
+                let course = JSON.parse(sessionStorage.getItem('course'))
+                this.agent_info = {
+                    user,
+                    course
+                }
+                let agents = await G.get('{PYTHONURL}/v1/agents',{ type:'teacher' })
+                agents = agents.filter(item => item.index !== 5 && item.index !== 7)
+                agents.sort((a,b) => {
+                    return a.index - b.index
+                })
+                for(let i = 0; i < agents.length; i ++){
+                    agents[i].chat = G.Storage.get('PYTHONURL') + agents[i].chat
+                }
+                let token = G.Storage.get('token',1)
+                let headers = { token }
+                this.$refs.chat.init({
+                    agents,
+                    headers,
+                    fileFormat(file){
+                        file.url = G.Storage.get('APIURL') + '/file/' + file.id
+                        return file
+                    },
+                    body:{
+                        userId:user.userId,
+                        subjectId:course.id,
+                        hide_message:`
+                            token:${token}
+                            sp_course_id:${course.id}
+                            unitId:${course.unitId}
+                            courseName:${course.name}`
+                    }
+                })
+            }
+        });
+    })(Y)
+</script>
+<style scoped>
+
+</style>

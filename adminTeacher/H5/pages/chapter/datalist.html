@@ -1,0 +1,2001 @@
+<template>
+    <master :title="title" :active-path="'/pages/chapter/datalist'">
+        <div class="custom-tree-container">
+            <div class="block">
+                <!-- <el-select v-model="selectedCourseId" placeholder="请选择课程" style="width: 200px;">
+                    <el-option v-for="item in SpCoursedata" :key="item.id" :label="item.name" :value="item.id">
+                    </el-option>
+                </el-select>
+                <el-button type="primary" @click="fetchChapterList">切换课程</el-button> -->
+                <div class="title-box">
+                    <div class="title-box-left">
+                        <span class="title-text">章节管理</span>
+                    </div>
+                    <div class="button-container">
+                        <el-input suffix-icon="el-icon-search" v-model="input" placeholder="搜索章节" class="search-input"
+                            style="margin-right: 10px;" @input="filterTree"></el-input>
+                        <el-button type="primary" @click="showtopicDialog">智能出题</el-button>
+                        <el-button v-if="!hasTypeOneRoot" @click="shownodeDialogs">新增章节</el-button>
+                    </div>
+                </div>
+                <!-- 树结构 -->
+                <div class="tree-box">
+                    <el-tree :data="filteredDatas" highlight-current default-expand-all show-checkbox node-key="id"
+                        :expand-on-click-node="false" :props="params" @node-click="handleNodeClick"
+                        @node-expand="openTreeNode" @node-collapse="closeTreeNode" ref="tree"
+                        @node-contextmenu="openTreeMenu" @check="checkChange" v-loading="loading">
+                        <span class="custom-tree-node" slot-scope="{ node, data }">
+                            <span>{{ node.label }}</span>
+                            <span style="color: rgb(35, 132, 212);" class="el-icon-s-promotion"
+                                :style="{ display: activeNodeId === data.id ? 'inline-block' : 'none' }"></span>
+                            <span>
+                                <!-- <el-button type="text" size="mini" @click="() => editNode(node, data)">
+                                    编辑
+                                </el-button> -->
+                                <!-- <el-button type="text" size="mini" @click="() => associateFiles(node, data)">
+                                    关联文件
+                                </el-button> -->
+                                <el-button type="text" size="mini" @click="() => append(node, data)">
+                                    新增
+                                </el-button>
+                                <!-- <el-button type="text" size="mini"
+                                    @click="() => handleShowChapterMaterials(node, data)">
+                                    资料
+                                </el-button> -->
+                                <el-button type="text" size="mini" @click="() => remove(node, data)">
+                                    删除
+                                </el-button>
+                            </span>
+                        </span>
+                    </el-tree>
+                </div>
+
+
+                <div v-show="showTreeMenu" class="treeMenu">
+                    <!-- <div @click="addOrg">
+                        <i class="el-icon-plus" style="color: #1e9fff"></i>
+                        增加子分组
+                    </div> -->
+                    <div @click="editOrg">
+                        <i class="el-icon-edit" style="color: #fcc465"></i>
+                        修改章节名称
+                    </div>
+                    <!-- <div @click="deleteOrg">
+                  <i class="el-icon-delete" style="color: red"></i>
+                  删除分组及子分组
+                </div> -->
+                    <div @click="showDialog">
+                        <i class="el-icon-plus" style="color: #65fc9a"></i>
+                        修改能力点
+                    </div>
+                </div>
+
+
+            </div>
+        </div>
+
+        <!--更改能力点对话框-->
+        <el-dialog title="修改能力点" :visible.sync="addOrgDialogVisible2" width="30%" style="margin: 20px;">
+            <el-select v-model="newOrgLabel2" placeholder="选择能力点" style="width: 100%;">
+                <el-option v-for="(item, index) in abilities" :key="index" :label="item.ability_name"
+                    :value="item.id"></el-option>
+            </el-select>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="addOrgDialogVisible2 = false">取消</el-button>
+                <el-button type="primary" @click="confirmAddOrg2">确定</el-button>
+            </span>
+        </el-dialog>
+
+        <!-- 添加子分组对话框 -->
+        <!-- <el-dialog title="添加子分组" :visible.sync="addOrgDialogVisible" width="30%" style="margin: 20px;">
+            <el-input v-model="newOrgLabel" placeholder="子分组名称"></el-input>
+            <el-select v-model="newOrgLabel5" placeholder="选择能力点" style="margin-top: 10px;">
+                <el-option v-for="(item, index) in abilities" :key="index" :label="item.ability_name"
+                    :value="item.id"></el-option>
+            </el-select>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="addOrgDialogVisible = false">取消</el-button>
+                <el-button type="primary" @click="confirmAddOrg">确定</el-button>
+            </span>
+        </el-dialog> -->
+
+        <!-- 添加子分组对话框右边版本 -->
+        <el-dialog title="添加子分组" :visible.sync="addOrgDialogVisible3" width="30%" style="margin: 20px;">
+            <el-input v-model="newOrgLabel3" placeholder="子分组名称"></el-input>
+            <el-select v-model="newOrgLabel6" placeholder="选择能力点" style="margin-top: 10px;">
+                <el-option v-for="(item, index) in abilities" :key="index" :label="item.ability_name" :value="item.id">
+                </el-option>
+            </el-select>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="addOrgDialogVisible3 = false">取消</el-button>
+                <el-button type="primary" @click="confirmAddOrg3">确定</el-button>
+            </span>
+        </el-dialog>
+
+
+        <!-- 添加子分组对话框根节点本 -->
+        <el-dialog title="添加子分组" :visible.sync="shownodeDialog" width="30%" style="margin: 20px;">
+            <el-input v-model="newOrgLabel4" placeholder="子分组名称"></el-input>
+            <el-select v-model="newOrgLabel7" placeholder="选择能力点" style="margin-top: 10px;">
+                <el-option v-for="(item, index) in abilities" :key="index" :label="item.ability_name" :value="item.id">
+                </el-option>
+            </el-select>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="shownodeDialog = false">取消</el-button>
+                <el-button type="primary" @click="shownodeDialogs2">确定</el-button>
+            </span>
+        </el-dialog>
+
+        <el-dialog title="新增节点" :visible.sync="dialogVisible" width="30%" style="margin: 20px;">
+            <el-input v-model="newLabel" placeholder="节点名称"></el-input>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="dialogVisible = false">取消</el-button>
+                <el-button type="primary" @click="confirmAppend">确定</el-button>
+            </span>
+        </el-dialog>
+
+        <!-- 修改章节名称对话框 -->
+        <el-dialog title="修改章节名称" :visible.sync="editOrgDialogVisible" width="30%">
+            <el-input v-model="editOrgLabel" placeholder="新章节名称"></el-input>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="editOrgDialogVisible = false">取消</el-button>
+                <el-button type="primary" @click="confirmEditOrg">确定</el-button>
+            </span>
+        </el-dialog>
+
+        <!-- 关联项目文件对话框 -->
+        <el-dialog title="关联项目文件" :visible.sync="associateFileDialogVisible" width="60%" style="margin: 20px;" @close="clearSelectedFiles">
+            <div class="search-container" style="margin-bottom: 15px;">
+                <el-input 
+                    placeholder="搜索目录或文件名"
+                    v-model="fileSearchQuery"
+                    @input="searchFiles"
+                    style="width: 300px;">
+                    <i slot="prefix" class="el-input__icon el-icon-search"></i>
+                </el-input>
+            </div>
+            <div class="project-tree-container" style="padding: 10px; height: 500px; overflow-y: auto;">
+                <style scoped>
+                    .el-tree {
+                        font-size: 14px;
+                    }
+                    /* 只对文件节点显示复选框，目录节点隐藏复选框 */
+                    .el-tree-node.is-parent > .el-tree-node__content .el-checkbox {
+                        display: none !important;
+                    }
+                    /* 确保文件节点的复选框正常显示 */
+                    .el-tree-node:not(.is-parent) > .el-tree-node__content .el-checkbox {
+                        display: inline-block !important;
+                    }
+                </style>
+                <!-- 使用el-tree组件并添加复选框 -->
+                <!-- 启用原生复选框并设置独立选中 -->
+                <el-tree 
+                    v-if="!loadingProjectFiles" 
+                    :data="filteredProjectFiles" 
+                    :show-checkbox="true"
+                    :check-strictly="true"
+                    node-key="id" 
+                    :props="{ label: 'name', children: 'children' }"
+                    default-expand-all
+                    v-loading="loadingProjectFiles"
+                    style="max-height: 400px; overflow-y: auto;"
+                    @check="handleNodeCheck"
+                    ref="projectFileTree">
+                    <!-- 自定义节点模板 - 仍然用于显示名称 -->
+                    <template v-slot:default="{ data }">
+                        <span>{{ data.name }}</span>
+                    </template>
+                </el-tree>
+                <!-- 加载状态 -->
+                <div v-else class="loading-state">
+                    <el-icon><Loading /></el-icon>
+                    <span>加载项目文件树...</span>
+                </div>
+            </div>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="associateFileDialogVisible = false">取消</el-button>
+                <el-button type="primary" @click="confirmAssociateFiles">确定</el-button>
+            </span>
+        </el-dialog>
+
+        <!-- <el-dialog title="上传章节资料" :visible.sync="addOrgDialogVisible" width="30%" style="margin: 20px;">
+            <el-input v-model="newOrgLabel" placeholder="子分组名称"></el-input>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="addOrgDialogVisible = false">取消</el-button>
+                <el-button type="primary" @click="confirmAddOrg">确定</el-button>
+            </span>
+        </el-dialog> -->
+
+
+
+
+        <el-dialog :visible.sync="ChapterDataDialogVisible" title="章节资料" width="60%">
+            <!-- 🚫 上传功能已移除：请在资料管理页面进行上传和管理 -->
+            <!-- 上传按钮 -->
+            <!-- <div class="UploadFormBtn">
+                <el-button type="primary" icon="el-icon-upload" @click="openUploadDialog">上传</el-button>
+                <div class="upload-tip">
+                    <el-tag type="info" effect="light">
+                        <i class="el-icon-info"></i> 支持上传类型：PDF、Word、Excel、文本、视频等
+                    </el-tag>
+                    <el-tag type="info" effect="light">
+                        <i class="el-icon-info"></i> 单个文件大小限制：1G以内
+                    </el-tag>
+                </div>
+            </div> -->
+
+            <el-table :data="filteredMaterials" border style="width: 100%">
+                <el-table-column prop="chapterName" label="章节名称" width="250">
+                    <template slot-scope="scope">
+                        {{ scope.row.chapterName }}
+                    </template>
+                </el-table-column>
+
+                <el-table-column prop="name" label="文件名称" width="300">
+                    <template slot-scope="scope">
+                        {{ scope.row.name }}
+                    </template>
+                </el-table-column>
+                <el-table-column prop="type" label="文件类型" width="100">
+                    <template slot-scope="scope">
+                        {{ scope.row.type }}
+                    </template>
+                </el-table-column>
+                <el-table-column prop="file_size" label="文件大小" width="100">
+                    <template slot-scope="scope">
+                        {{ formatFileSize(scope.row.file_size) }}
+                    </template>
+                </el-table-column>
+                <el-table-column label="操作" width="200">
+                    <template slot-scope="scope">
+                        <!-- 修改下载按钮，调用downloadFile方法 -->
+                        <!-- <el-button type="text" icon="el-icon-view" @click="ViewFile(
+                      scope.row.file_url,  // fileId
+                      scope.row.name.split('.')[0],  // 文件名（不含后缀）
+                      scope.row.type  // 文件类型（含点号）
+                    )">
+                            查看
+                        </el-button> -->
+                        <el-button type="text" icon="el-icon-download" @click="downloadFile(
+                            scope.row.file_url,  // fileId
+                            scope.row.name.split('.')[0],  // 文件名（不含后缀）
+                            scope.row.type  // 文件类型（含点号）
+                          )">
+                            下载
+                        </el-button>
+                        <el-button type="text" icon="el-icon-delete-solid" @click="deleteFile(
+                            scope.row,  // fileId
+                          )">
+                            删除
+                        </el-button>
+                    </template>
+                </el-table-column>
+            </el-table>
+        </el-dialog>
+
+
+        <!-- 🚫 文件上传input已移除 -->
+        <!-- <input type="file" ref="uploadInput" style="display: none;" @change="handleFileUpload" accept=".pdf,.docx,.txt,.md,.mdx,.markdown,.csv,.xlsx,.xls,.html,.htm,.json,
+          .mp4,.avi,.mov,.wmv,.mkv,.flv,.mpeg,.mpg,.3gp,.webm" /> -->
+    </master>
+    <topic-dialog :visible="topicdialogVisible" @close="handleClose" @saveDraft="handleSaveDraft"
+        @confirmPublish="handleConfirmPublish" @publishSuccess="handlePublishSuccess" :course-id="selectedCourseId"
+        :chapter="checkedNodesdata" :Nodesdata="halfCheckedNodesdata">
+    </topic-dialog>
+    <el-dialog title="文件预览" :visible.sync="previewVisible" width="80%" top="5vh">
+        <iframe :src="previewUrl" style="width: 100%; height: 80vh;" frameborder="0"></iframe>
+    </el-dialog>
+
+</template>
+<script type="text/javascript">
+    (function (G) {
+        var _this = null;
+        G.vue({
+            "usingComponents": {///引入组件
+                "master": "/components/Master/Master",///母版组件
+                "listpage": "/components/List/Page/Page",///通用列表组件
+                "modal": "/components/Modal/Modal",
+                "topic-dialog": "/components/TopicDialog/TopicDialog",
+            },
+            "navigationBarTitleText": "章节列表",
+            "enablePullDownRefresh": true
+        }, {
+            data: {
+                title: '章节列表',
+                // 新增根节点
+                shownodeDialog: false,
+                newOrgLabel4: '',
+                newOrgLabel5: '',
+                newOrgLabel6: '',
+                newOrgLabel7: '',
+                input: '',// 搜索框的值
+
+                filteredDatas: [], // 过滤后的数据
+                //出题
+                topicdialogVisible: false,
+                // topicdialogdata: {
+                checkedNodesdata: null,
+                checkedKeysdata: null,
+                halfCheckedNodesdata: null,
+                halfCheckedKeysdata: null,
+
+                // },
+                //顶部选择器
+                selectedCourseId: null,
+                SpCoursedata: null,
+
+                //转圈和右边添加
+                show: false,
+                ChapterDataDialogVisible: false,
+                chapterMaterialList: [], // 来自 getCourseChapterData
+                chapterRelationList: [], // 来自 filterChapterDataByChapterId
+                filteredMaterials: [],
+                currentChapterName: '', // 👉 当前章节名称
+                uploadUrl: '/upload',  // 上传接口地址
+                selectedChapterId: null, // 新增：存储点击资料时获取的章节 ID
+                currentNode: null, // 存储当前点击的节点
+                // 关联文件相关
+                associateFileDialogVisible: false, // 关联文件对话框显示状态
+                projectFileTree: [], // 项目文件树数据
+                filteredProjectFiles: [], // 过滤后的项目文件树数据
+                loadingProjectFiles: false, // 加载项目文件时的加载状态
+                selectedFiles: [], // 选中的文件列表
+                currentChapterData: null, // 当前选中的章节数据
+                fileSearchQuery: '', // 文件搜索关键词
+                previewVisible: false,
+                previewUrl: '',
+                /* 111111111111111111111111111 Ai视频资料数据 111111111111111111111111111111111 */
+                showvideodialog: false, // 控制弹窗显示
+                videoSrc: "../../images/video.mp4", // 视频路径
+
+                showtabledialog: false,
+                tableData: [{
+                    vedio: '视频名字1',
+                    pdfs: 'PDF1',
+                    importantss: '章节重点1'
+                }, {
+                    vedio: '视频名字2',
+                    pdfs: 'PDF2',
+                    importantss: '章节重点2'
+                }, {
+                    vedio: '视频名字3',
+                    pdfs: 'PDF3',
+                    importantss: '章节重点3'
+                }, {
+                    vedio: '视频名字4',
+                    pdfs: 'PDF4',
+                    importantss: '章节重点4'
+                }],
+
+                /* 1111111111111111111111111111 原本的树节点定义数据 11111111111111111111111111111111 */
+                //章节数据
+                datas: [],// 原始数据
+                params: {
+                    children: 'children',
+                    label: 'label',
+                },
+                id: 1000,
+                selectedCourseId: sessionStorage.getItem('courseId') || '',// 直接将课程 ID 写死///////////////////////////1879084504472227840
+                dialogVisible: false, // 对话框是否显示
+                originalDatas: [], // 备份的原始数据
+                /* 1111111111111111111111111111 覃泳淇定义的数据 11111111111111111111111111111111 */
+                newLabel: '', // 新节点名称
+                currentNode: null, // 当前操作的节点
+                showTreeMenu: false,
+                openTreeNode: '',
+                closeTreeNode: '',
+                contextNode: {},    //右键存放data的数据
+                nodes: {},     //右键存放nodes的数据
+                addOrgDialogVisible: false, // 添加子分组对话框是否显示
+                newOrgLabel: '', // 新子分组名称
+                editOrgDialogVisible: false, // 修改分组名称对话框是否显示
+                editOrgLabel: '', // 修改后的分组名称输入框数据
+                currentOrgLabel: '', // 当前分组名称
+
+                /* 111111111111111111111111111 实现右边新增对话框显示 111111111111111111111111111111111 */
+                contextNode3: {},    //右边存放data的数据
+                nodes3: {},     //右边存放nodes的数据
+                addOrgDialogVisible3: false, // 添加子分组对话框是否显示
+                newOrgLabel3: '', // 新子分组名称
+                loading: false, // 加载状态
+                activeNodeId: null, // 存储当前激活节点的 id
+                abilities: {},
+                addOrgDialogVisible2: false, // 修改能力点对话框是否显示
+                newOrgLabel2: '', // 新能力点名称
+                // 是否已存在 type=1 的根章节，用于控制“新增章节”按钮显示
+                hasTypeOneRoot: false,
+            },
+            methods: {
+                // 关联文件相关方法
+                async associateFiles(node, data) {
+                    try {
+                        // 保存当前章节数据
+                        this.currentChapterData = data;
+                        // 清空之前的选择
+                        this.selectedFiles = [];
+                        // 显示对话框
+                        this.associateFileDialogVisible = true;
+                        // 加载项目文件树
+                        await this.loadProjectFileTree();
+                        
+                        // 获取当前课程ID
+                        const courseData = JSON.parse(sessionStorage.getItem('course'));
+                        if (!courseData || !courseData.id) {
+                            this.$message.error('无法获取当前课程信息');
+                            return;
+                        }
+                        
+                        // 查询该章节已关联的文件
+                        const response = await G.get('/api/model/chapter_structure', {
+                            sp_course_id: courseData.id,
+                            sp_chapter_id: data.id
+                        });
+                        
+                        // 保存原始关联关系数据
+                        this.originalAssociations = [];
+                        
+                        if (response && response.rows && Array.isArray(response.rows)) {
+                            // 保存原始关联关系
+                            this.originalAssociations = response.rows;
+                            // 将已关联文件的ID添加到selectedFiles数组
+                            response.rows.forEach(item => {
+                                if (item.project_structure_id) {
+                                    this.selectedFiles.push({ id: item.project_structure_id });
+                                }
+                            });
+                        } else if (response && Array.isArray(response)) {
+                            // 保存原始关联关系
+                            this.originalAssociations = response;
+                            // 兼容返回直接是数组的情况
+                            response.forEach(item => {
+                                if (item.project_structure_id) {
+                                    this.selectedFiles.push({ id: item.project_structure_id });
+                                }
+                            });
+                        }
+                        
+                        // 等待DOM更新后设置树节点的选中状态
+                        this.$nextTick(() => {
+                            if (this.$refs.projectFileTree) {
+                                // 提取选中文件的ID数组
+                                const checkedIds = this.selectedFiles.map(file => file.id);
+                                // 设置树节点的选中状态
+                                this.$refs.projectFileTree.setCheckedKeys(checkedIds);
+                            }
+                        });
+                    } catch (error) {
+                        console.error('查询已关联文件失败:', error);
+                        this.$message.error('查询已关联文件失败');
+                    }
+                },
+                
+                // 初始化递归树结构
+                initRecursiveTree() {
+                    // 确保所有节点有expanded属性
+                    const processNode = (node) => {
+                        if (!node.hasOwnProperty('expanded')) {
+                            node.expanded = false;
+                        }
+                        if (node.children && node.children.length > 0) {
+                            node.children.forEach(child => processNode(child));
+                        }
+                    };
+                    
+                    if (this.projectFileTree) {
+                        this.projectFileTree.forEach(node => processNode(node));
+                    }
+                },
+                
+                // 加载项目文件树
+                async loadProjectFileTree() {
+                    this.loadingProjectFiles = true;
+                    try {
+                        // 调用新API获取项目文件树数据
+                        const structureResponse = await G.get('/api/model/project_structure');
+                        
+                        // 从扁平文件列表构建树状结构
+                        const buildTreeFromFlatList = (files) => {
+                            const tree = [];
+                            const pathMap = {};
+                            
+                            // 首先处理所有文件，构建路径映射
+                            files.forEach(file => {
+                                const nodeName = file['file_name'] || file['name'] || 'Unknown';
+                                const nodeId = file['id'] || file['path'] || `node-${Date.now()}-${Math.random()}`;
+                                
+                                // 创建文件节点
+                                const fileNode = {
+                                    name: nodeName,
+                                    id: nodeId,
+                                    expanded: false,
+                                    original: file
+                                };
+                                
+                                // 获取文件路径（不包含文件名）
+                                let pathParts = [];
+                                if (file['parent_path']) {
+                                    pathParts = file['parent_path'].split('/').filter(part => part);
+                                } else if (file['relative_path']) {
+                                    // 从relative_path中提取路径部分
+                                    const relPathParts = file['relative_path'].split('/').filter(part => part);
+                                    if (relPathParts.length > 1) {
+                                        pathParts = relPathParts.slice(0, -1);
+                                    }
+                                }
+                                
+                                // 如果没有路径，直接添加到根目录
+                                if (pathParts.length === 0) {
+                                    tree.push(fileNode);
+                                    pathMap[nodeId] = fileNode;
+                                } else {
+                                    // 确保路径上的所有目录节点都存在
+                                    let currentPath = '';
+                                    let currentParent = tree;
+                                    
+                                    for (let i = 0; i < pathParts.length; i++) {
+                                        const part = pathParts[i];
+                                        currentPath += '/' + part;
+                                        
+                                        let existingNode = null;
+                                        // 检查当前层级是否已存在该目录
+                                        for (const node of currentParent) {
+                                            if (node.name === part && node.children) {
+                                                existingNode = node;
+                                                break;
+                                            }
+                                        }
+                                        
+                                        if (!existingNode) {
+                                            // 创建新的目录节点
+                                            existingNode = {
+                                                name: part,
+                                                id: `dir-${currentPath}`,
+                                                expanded: false,
+                                                children: []
+                                            };
+                                            currentParent.push(existingNode);
+                                        }
+                                        
+                                        // 更新当前父节点和路径映射
+                                        pathMap[currentPath] = existingNode;
+                                        currentParent = existingNode.children;
+                                    }
+                                    
+                                    // 将文件添加到最后一个目录节点
+                                    currentParent.push(fileNode);
+                                    pathMap[nodeId] = fileNode;
+                                }
+                            });
+                            
+                            return tree;
+                        };
+                        
+                        if (structureResponse && !structureResponse.errorMsg) {
+                            // 从扁平文件列表构建树状结构
+                            const filesArray = Array.isArray(structureResponse.data) ? structureResponse.data : 
+                                              Array.isArray(structureResponse) ? structureResponse : [];
+                            
+                            this.projectFileTree = buildTreeFromFlatList(filesArray) || [];
+                            
+                            // 顶级目录默认展开
+                            this.projectFileTree.forEach(node => {
+                                if (node.children) {
+                                    node.expanded = true;
+                                }
+                            });
+                            
+                            console.log('构建的文件树:', this.projectFileTree);
+                        } else {
+                            console.error('获取项目结构失败:', structureResponse?.errorMsg || '未知错误');
+                            // 如果API调用失败或没有数据，使用默认空数组
+                            this.projectFileTree = [];
+                        }
+                        // 初始时过滤后的列表与原始列表相同
+                        this.filteredProjectFiles = JSON.parse(JSON.stringify(this.projectFileTree));
+                    } catch (error) {
+                        console.error('加载项目文件树失败:', error);
+                        this.projectFileTree = [];
+                        this.filteredProjectFiles = [];
+                    } finally {
+                        this.loadingProjectFiles = false;
+                    }
+                },
+                
+                // 搜索文件
+                searchFiles() {
+                    const query = this.fileSearchQuery.toLowerCase().trim();
+                    if (!query) {
+                        // 如果搜索框为空，显示所有文件
+                        this.filteredProjectFiles = JSON.parse(JSON.stringify(this.projectFileTree));
+                        return;
+                    }
+                    
+                    // 递归过滤函数
+                    const filterTree = (nodes) => {
+                        return nodes
+                            .filter(node => {
+                                // 检查当前节点名称是否匹配
+                                const matchSelf = node.name.toLowerCase().includes(query);
+                                
+                                // 如果有子节点，递归过滤
+                                if (node.children && node.children.length > 0) {
+                                    const filteredChildren = filterTree(node.children);
+                                    
+                                    // 如果当前节点匹配或有匹配的子节点，保留该节点
+                                    if (matchSelf || filteredChildren.length > 0) {
+                                        // 创建新节点，避免修改原始数据
+                                        const newNode = { ...node, children: filteredChildren };
+                                        return newNode;
+                                    }
+                                    return false;
+                                }
+                                
+                                // 对于叶子节点，直接返回是否匹配
+                                return matchSelf;
+                            })
+                            .map(node => {
+                                // 确保返回的是新对象
+                                return { ...node };
+                            });
+                    };
+                    
+                    // 执行过滤
+                    this.filteredProjectFiles = filterTree(JSON.parse(JSON.stringify(this.projectFileTree)));
+                },
+                
+                // 不再需要isFileSelected和toggleFileSelection方法，使用原生复选框处理
+                
+                // 处理节点勾选变化
+                handleNodeCheck(data, checkedInfo) {
+                    const isChecked = checkedInfo.checkedKeys.includes(data.id);
+                    
+                    // 只处理文件节点
+                    if (!data.children) {
+                        if (isChecked) {
+                            // 如果已选中，添加到选中列表
+                            if (!this.selectedFiles.some(file => file.id === data.id)) {
+                                this.selectedFiles.push(data);
+                            }
+                        } else {
+                            // 如果未选中，从列表中移除
+                            const index = this.selectedFiles.findIndex(file => file.id === data.id);
+                            if (index > -1) {
+                                this.selectedFiles.splice(index, 1);
+                            }
+                        }
+                    }
+                },
+                
+                // 处理文件勾选变化（保留以兼容）
+                handleFileCheckChange(data, checked, indeterminate) {
+                    // 更新选中的文件列表
+                    if (checked && !data.children) { // 只处理文件节点
+                        this.selectedFiles.push(data);
+                    } else if (!checked) {
+                        const index = this.selectedFiles.findIndex(file => file.id === data.id);
+                        if (index > -1) {
+                            this.selectedFiles.splice(index, 1);
+                        }
+                    }
+                },
+                
+                // 确认关联文件
+                async confirmAssociateFiles() {
+                    if (this.selectedFiles.length === 0) {
+                        this.$message.warning('请至少选择一个文件');
+                        return;
+                    }
+                    
+                    try {
+                        // 获取当前课程ID
+                        const courseData = JSON.parse(sessionStorage.getItem('course'));
+                        if (!courseData || !courseData.id) {
+                            this.$message.error('无法获取当前课程信息');
+                            return;
+                        }
+                        
+                        // 获取当前选中文件的ID集合
+                        const selectedFileIds = new Set(this.selectedFiles.map(file => file.id));
+                        
+                        // 1. 处理取消勾选的文件 - 删除关联
+                        if (this.originalAssociations && Array.isArray(this.originalAssociations)) {
+                            for (const association of this.originalAssociations) {
+                                // 如果原始关联的文件不在新的选择中，则删除关联
+                                if (association.project_structure_id && !selectedFileIds.has(association.project_structure_id)) {
+                                    // 调用删除接口
+                                    const deleteResponse = await G.delete('/api/model/chapter_structure', {
+                                        id: association.id
+                                    });
+                                    
+                                    // 检查删除操作是否成功
+                                    if (deleteResponse && deleteResponse.errorMsg) {
+                                        this.$message.error(`删除文件关联失败: ${deleteResponse.errorMsg}`);
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                        
+                        // 2. 处理新选中或保持选中的文件 - 添加关联
+                        for (const file of this.selectedFiles) {
+                            // 检查该文件是否已经在原始关联中
+                            let isAlreadyAssociated = false;
+                            if (this.originalAssociations && Array.isArray(this.originalAssociations)) {
+                                isAlreadyAssociated = this.originalAssociations.some(
+                                    association => association.project_structure_id === file.id
+                                );
+                            }
+                            
+                            // 如果不是已关联的文件，则添加新关联
+                            if (!isAlreadyAssociated) {
+                                const response = await G.post('/api/model/chapter_structure', {
+                                    project_structure_id: file.id,
+                                    sp_chapter_id: this.currentChapterData.id,
+                                    sp_course_id: courseData.id
+                                });
+                                
+                                // 检查返回值是否存在errorMsg
+                                if (response && response.errorMsg) {
+                                    this.$message.error(`关联文件失败: ${response.errorMsg}`);
+                                    return;
+                                }
+                            }
+                        }
+                        
+                        // 所有操作成功
+                        this.$message.success('文件关联更新成功');
+                        // 关闭对话框
+                        this.associateFileDialogVisible = false;
+                    } catch (error) {
+                        this.$message.error('关联文件时发生错误: ' + error.message);
+                    }
+                },
+                
+                // 清空选中的文件列表（对话框关闭时调用）
+                clearSelectedFiles() {
+                    this.selectedFiles = [];
+                    this.fileSearchQuery = '';
+                    this.filteredProjectFiles = JSON.parse(JSON.stringify(this.projectFileTree));
+                },
+                
+                formatFileSize(size) {
+                    if (!size || isNaN(size)) return '-';
+
+                    const b = parseFloat(size);
+                    if (b < 1024) {
+                        return `${b.toFixed(2)} B`;
+                    }
+
+                    const kb = b / 1024;
+                    if (kb < 1024) {
+                        return `${kb.toFixed(2)} KB`;
+                    }
+
+                    const mb = kb / 1024;
+                    return `${mb.toFixed(2)} MB`;
+
+                    const gb = mb / 1024;
+                    return `${gb.toFixed(2)} GB`;
+                },
+                //新增根节点
+
+                async get_abilities() {
+                    this.abilities = await G.get('/api/model/sp_course_ability?sp_course_id=' + JSON.parse(sessionStorage.getItem('course')).id)
+                    console.log('this.abilities', this.abilities)
+                },
+                shownodeDialogs() {
+                    if (!this.selectedCourseId) {
+                        this.$message({
+                            message: '请选择课程',
+                            type: 'info'
+                        });
+                        return
+                    }
+                    this.shownodeDialog = true;
+                },
+                shownodeDialogs2() {
+                    this.datas = []
+                    //1、新增对象的定义
+                    let editForm = {
+                        parent_id: 0,//已有的id
+                        name: this.newOrgLabel4,//输入的名字
+                        type: 1,//层级
+                        sp_course_id: this.selectedCourseId,
+                        unitId: JSON.parse(sessionStorage.getItem('course'))?.unitId
+                    }
+                    // console.log("editForm", editForm);
+                    // 2、新增
+                    G.post('/api/model/sp_chapter', editForm).then(res => {
+                        if (!res.errorMsg) {
+                            // console.log("res", res);
+                            let nodeId = res.id
+
+                            //3、新增节点之前需要获取数据库里新添加的id作为节点的id
+                            //如果存在v-model获取输入的值
+                            if (this.newOrgLabel4) {
+                                const label = this.newOrgLabel4;
+                                const newChild = { id: nodeId, label, children: [] };
+                                //如果右键点击的事件获取到了node，并且node存在子节点  
+                                this.datas.push(newChild);
+                                console.log("this.datas.push(newChild);", this.datas);
+
+                                // 表单隐藏
+                                this.shownodeDialog = false
+                                G.toask('添加根章节成功')
+                            }
+                            this.getList()
+                        }
+                    })
+                },
+                /* 1111111111111111111111111111 覃泳淇需要的数据 11111111111111111111111111111111 */
+                // 显示出题
+                showtopicDialog() {
+                    console.log("this.selectedCourseId", this.selectedCourseId);
+                    console.log("this.checkedNodesdata", this.checkedNodesdata);
+
+
+                    if (!this.selectedCourseId || !this.checkedNodesdata) {
+                        this.$message({
+                            type: 'info',
+                            message: '请选择课程或知识点'
+                        });
+                        return
+                    }
+                    console.log('checkedNodesdata:', this.checkedNodesdata);
+                    console.log('halfcheckedNodesdata:', this.halfCheckedNodesdata);
+
+                    this.topicdialogVisible = true
+                },
+                
+                // 处理复选框选择变化
+                handleCheckChange(data, checkedInfo) {
+                    console.log('选中的文件:', checkedInfo.checkedNodes);
+                    // 可以在这里处理选中文件的逻辑
+                    this.selectedFiles = checkedInfo.checkedNodes
+                        .filter(node => !node.children || node.children.length === 0) // 只获取文件节点
+                        .map(node => node.name);
+                },
+                
+                
+                // 监听对话框关闭，清空选中的文件列表
+                clearSelectedFiles() {
+                    this.selectedFiles = [];
+                },
+                handleClose() {
+                    this.topicdialogVisible = false;
+                },
+                handleSaveDraft(questions) {
+                    console.log('保存草稿', questions);
+                    // 实现保存草稿的逻辑
+                },
+                handleConfirmPublish(questions) {
+                    // 发布成功后刷新列表
+                    this.getList22();
+                },
+                // 添加发布成功的处理方法
+                handlePublishSuccess() {
+                    // 刷新题目列表
+                    this.getList22();
+                },
+                // 获取分页数据的函数
+                getList22() {
+                    G.get('/api/model/sp_topic', this.params)  // 请输入后端接口，params 传递题目名称和分页参数
+                        .then((res) => {
+                            this.total = parseInt(res.total);  // 将字符串转为整数的总条数
+                            this.rows = res.rows || res;    // 当前页数据
+                        })
+                        .catch(() => {
+                        });
+                },
+                /* 1111111111111111111111111111 覃泳淇需要的数据 11111111111111111111111111111111 */
+                // 主入口函数：点击资料按钮时触发
+                async handleShowChapterMaterials(node, data) {
+                    console.log('node', node);
+                    console.log('data', data);
+
+                    const allChapters = this.getAllNodeIds(node); // 获取当前节点及子节点
+                    console.log('allChapters', allChapters);
+                    const chapterIds = allChapters.map(c => c.id); // 提取纯ID
+                    await this.loadChapterRelations(chapterIds);
+                    await this.loadCourseMaterials();
+                    this.selectedChapterId = node.data.id; // 保存当前章节 ID
+                    // console.log('this.selectedChapterId', this.selectedChapterId);
+
+                    const materialIds = this.chapterRelationList
+                        .filter(item => chapterIds.includes(item.sp_chapter_id))  // 注意用 chapterIds 而不是 allChapters
+                        .map(item => item.sp_chapter_material_id);
+
+                    console.log('chapterMaterialList', this.chapterMaterialList);
+                    console.log('chapterRelationList', this.chapterRelationList);
+                    console.log('allChapters', allChapters);
+                    console.log('materialIds', materialIds);
+
+                    this.filteredMaterials = this.chapterMaterialList
+                        .filter(file => {
+                            return this.chapterRelationList.some(rel =>
+                                rel.sp_chapter_material_id === file.id &&
+                                chapterIds.includes(rel.sp_chapter_id)
+                            );
+                        })
+                        .map(file => {
+                            const rel = this.chapterRelationList.find(r => r.sp_chapter_material_id === file.id);
+                            const chapter = allChapters.find(c => c.id === rel?.sp_chapter_id); // 注意这里匹配的是 id
+                            return {
+                                ...file,
+                                chapterName: chapter?.name || '未知章节'
+                            };
+                        });
+
+
+                    console.log('this.filteredMaterials', this.filteredMaterials);
+
+                    this.ChapterDataDialogVisible = true;
+                    // this.loadCourseMaterials(data.id); // 加载该章节资料
+                    console.log('this.ChapterDataDialogVisible', this.ChapterDataDialogVisible);
+
+                },
+
+                // 获取当前节点及所有子节点的 id
+                getAllNodeIds(node) {
+                    const result = [];
+                    const traverse = (n) => {
+                        result.push({ id: n.data.id, name: n.data.label }); // 获取 id 和 name
+                        if (n.childNodes && n.childNodes.length) {
+                            n.childNodes.forEach(child => traverse(child));
+                        }
+                    };
+                    traverse(node);
+                    return result;
+                },
+
+
+                // 拉取所有章节资料关联信息
+                async loadChapterRelations(chapterIds) {
+                    const requests = chapterIds.map(chapterId =>
+                        G.get('/api/model/sp_chapter_material_relation', {
+                            sp_chapter_id: chapterId
+                        }).then(res => ({ chapterId, res }))
+                    );
+
+                    const responses = await Promise.all(requests);
+                    const allRelations = [];
+
+                    for (const { chapterId, res } of responses) {
+                        if (res && Array.isArray(res)) {
+                            console.log(`✅ 章节 ${chapterId} 关联资料 ${res.length} 条`, res);
+                            allRelations.push(...res);
+                        } else {
+                            console.warn(`❌ 章节 ${chapterId} 的资料关联信息无效`, res);
+                        }
+                    }
+
+                    this.chapterRelationList = allRelations;
+                },
+
+                // 拉取所有资料文件数据
+                async loadCourseMaterials() {
+                    const courseId = sessionStorage.getItem('courseId');
+                    const res = await G.get('/api/model/sp_chapter_material', {
+                        sp_course_id: courseId
+                    });
+                    console.log('🚀 ~ file: datalist.vue:197 ~ loadCourseMaterials ~ res:', res);
+
+                    // 确保返回的数据包含 name 和 type 字段
+                    this.chapterMaterialList = res.map(item => ({
+                        ...item,
+                        name: item.name || item.file_url.split('/').pop(),
+                        type: item.type || item.file_url.split('.').pop()
+                    }));
+                },
+
+                // 🚫 上传功能已移除
+                // 打开文件选择对话框
+                // openUploadDialog() {
+                //     this.$refs.uploadInput.click();
+                // },
+
+                // 处理文件选择
+                // handleFileUpload(event) {
+                //     const file = event.target.files[0];
+                //     if (file) {
+                //         this.uploadFile(file);
+                //     }
+                // },
+
+                // uploadFile(file) {
+                //     const api = G.Storage.get('APIURL');
+                //     console.log('api', api);
+                //     const url = 'http://localhost:3001';
+                //     if (api != url) {
+                //         // 【新增】文件类型校验
+                //         const allowedExtensions = [
+                //             'pdf', 'docx', 'txt', 'md', 'mdx', 'markdown', 'csv', 'xlsx', 'xls', 'html', 'htm', 'json',
+                //             'mp4', 'avi', 'mov', 'wmv', 'mkv', 'flv', 'mpeg', 'mpg', '3gp', 'webm'
+                //         ];
+
+                //         const fileExtension = file.name
+                //             .split('.') // 分割
+                //             .pop() // 取最后一个
+                //             ?.toLowerCase(); // 转小写，防止大小写不一致问题
+
+                //         if (!allowedExtensions.includes(fileExtension)) {
+                //             this.$message.error(`不支持的文件类型: .${fileExtension}，请上传允许的文件类型`);
+                //             return Promise.reject(new Error(`不支持的文件类型: .${fileExtension}`)); // 返回 reject，防止后续执行
+                //         }
+
+                //         // 开始上传流程
+                //         const formData = new FormData();
+                //         formData.append('file', file);
+
+                //         const url = `/upload`;
+
+                //         return G.post(url, formData)
+                //             .then(async ret => {
+                //                 if (!ret || !ret.id) {
+                //                     const errorMsg = ret.message || '服务器返回无效响应';
+                //                     this.$message.error('资料上传失败: ' + errorMsg);
+                //                     throw new Error('上传失败: ' + errorMsg);
+                //                 }
+
+                //                 this.$message({
+                //                     type: 'success',
+                //                     message: '资料上传成功',
+                //                     duration: 2000
+                //                 });
+
+                //                 const courseInfo = JSON.parse(sessionStorage.getItem('course'));
+                //                 const chapterInfo = this.selectedChapterId;
+                //                 console.log('chapterInfo', chapterInfo);
+
+                //                 const fileExtension = ret.originalname
+                //                     .split('.')
+                //                     .pop()
+                //                     ?.toLowerCase();
+
+                //                 const materialData = {
+                //                     name: ret.originalname,
+                //                     type: fileExtension,
+                //                     file_size: ret.size,
+                //                     file_url: ret.id,
+                //                     sp_course_id: courseInfo.id,
+                //                     unitId: courseInfo?.unitId
+                //                 };
+
+                //                 const materialRes = await G.post('/api/model/sp_chapter_material', materialData);
+
+                //                 if (!materialRes.errorMsg && materialRes.id) {
+                //                     await G.post('/api/model/sp_chapter_material_relation', {
+                //                         sp_chapter_id: chapterInfo,
+                //                         sp_chapter_material_id: materialRes.id,
+                //                         sort_order: 0,
+                //                         is_required: 1,
+                //                         visible_status: 1,
+                //                         sp_course_id: sessionStorage.getItem('courseId'),
+                //                         unitId: materialData.unitId
+                //                     });
+                //                 }
+
+                //                 this.ChapterDataDialogVisible = false;
+                //                 return ret;
+                //             })
+                //             .catch(error => {
+                //                 console.error('上传错误:', error);
+                //                 this.$message.error('上传过程中发生错误');
+                //                 throw error;
+                //             });
+                //     } else {
+                //         console.log('请勿在本地环境上传文件，本地环境上传文件会导致其他用户无法正确获取到资料');
+                //         this.$message.error('请勿在本地环境上传文件，本地环境上传文件会导致其他用户无法正确获取到资料');
+                //     }
+                // },
+
+                // 查看文件
+                ViewFile(fileId, fileName, fileExtension) {
+                    // try {
+                    // const url = `/file/${fileId}`;
+                    G.get(`/file/${fileId}`)
+                        .then((res) => {
+                            const blob = new Blob([res], { type: 'application/pdf' });
+                            const fileURL = URL.createObjectURL(blob);
+                            // window.open(fileURL);
+                        })
+                        .catch((err) => {
+                            console.error('文件预览失败', err);
+                            this.$message.error('文件预览失败');
+                        });
+
+                    // this.previewVisible = true;
+                    // // 确保扩展名以点号开头
+                    // const normalizedExtension = fileExtension.startsWith('.')
+                    //     ? fileExtension
+                    //     : `.${fileExtension}`;
+
+                    // // 拼接完整文件名
+                    // const fullFileName = `${fileName}${normalizedExtension}`;
+
+                    // // 创建下载链接
+                    // const link = document.createElement('a');
+                    // link.href = url;
+                    // link.setAttribute('download', fullFileName);
+
+                    // // 触发下载
+                    // document.body.appendChild(link);
+                    // link.click();
+                    // document.body.removeChild(link);
+
+                    // this.$message.success('文件下载已开始');
+                    // } catch (error) {
+                    //     console.error('下载错误:', error);
+                    //     this.$message.error('文件下载失败');
+                    // }
+                },
+
+                // 下载文件
+                downloadFile(fileId, fileName, fileExtension) {
+                    // try {
+                    const url = `/file/${fileId}?download`;
+
+                    // 确保扩展名以点号开头
+                    const normalizedExtension = fileExtension.startsWith('.')
+                        ? fileExtension
+                        : `.${fileExtension}`;
+
+                    // 拼接完整文件名
+                    const fullFileName = `${fileName}${normalizedExtension}`;
+
+                    // 创建下载链接
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', fullFileName);
+
+                    // 触发下载
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+
+                    this.$message.success('文件下载已开始');
+                    // } catch (error) {
+                    //     console.error('下载错误:', error);
+                    //     this.$message.error('文件下载失败');
+                    // }
+                },
+                async deleteFile(fileId) {
+                    console.log('fileId', fileId);
+                    // 校验是否存在学生学习记录
+                    const res = await G.get(`/api/model/sp_students_material_record?sp_chapter_material_id=${fileId.id}&sp_course_id=${fileId.sp_course_id}`)
+                    if (res.length > 0) {
+                        this.$message.error('该文件已存在学生学习记录，无法删除');
+                        return;
+                    }
+                    console.log('res', res);
+                    const deleteRelationResParams = {
+                        sp_chapter_material_id: fileId.id,
+                        sp_course_id: fileId.sp_course_id,
+                    }
+                    const relationRes = await G.get(`/api/model/sp_chapter_material_relation`, deleteRelationResParams)
+
+                    console.log('relationRes', relationRes);
+                    if (Array.isArray(relationRes) && relationRes.length > 0) {
+                        // 数组非空时执行
+                        const firstItem = relationRes[0];
+                        if (firstItem && firstItem.hasOwnProperty('id')) {
+                            console.log('id:', firstItem.id);
+                        } else {
+                            console.log('对象中不存在id字段');
+                        }
+                    } else {
+                        console.log('数组为空或非数组类型');
+                    }
+                    const RelationId = relationRes[0].id
+                    console.log('RelationId', RelationId);
+
+                    const deleteRelationRes = await G.delete(`/api/model/sp_chapter_material_relation?id=${RelationId}`)
+
+                    // const deleteRelationRes = await G.delete(`/api/model/sp_chapter_material_relation`, {deleteRelationResParams, sql:{ real:true }})  
+                    console.log('deleteRelationRes', deleteRelationRes);
+
+                    // 判断是否删除成功
+                    const hasSuccessfulDelete = deleteRelationRes.some(result => {
+                        return result.affectedRows > 0 || result.changedRows > 0;
+                    });
+
+
+                    if (hasSuccessfulDelete) {
+                        // this.$message.success('删除成功');
+                        const deleteChapterMaterialRes = await G.delete(`/api/model/sp_chapter_material?id=${fileId.id}`)
+                        console.log('deleteChapterMaterialRes', deleteChapterMaterialRes);
+                        const hasSuccessfulDeleteMaterial = deleteChapterMaterialRes.some(result => {
+                            return result.affectedRows > 0 || result.changedRows > 0;
+                        });
+
+                        if (hasSuccessfulDeleteMaterial) {
+                            // this.$message.success('删除成功');
+
+                            const fileRes = await G.delete(`/api/model/file?id=${fileId.file_url}`)
+                            console.log('fileRes', fileRes);
+                            const hasSuccessfulDeleteFile = fileRes.some(result => {
+                                return result.affectedRows > 0 || result.changedRows > 0;
+                            });
+                            if (hasSuccessfulDeleteFile) {
+                                this.$message.success('删除成功');
+                                this.ChapterDataDialogVisible = false
+                            }
+                        } else {
+                            this.$message.error('删除失败，请重试');
+                        }
+                        // if (deleteChapterMaterialRes.affectedRows > 0 || deleteChapterMaterialRes.changedRows > 0) {
+                        //     // this.$message.success('删除成功');
+                        //     const fileRes = await G.get(`/api/model/file?id=${fileId.file_url}`)
+                        //     console.log('fileRes', fileRes);
+                        //     if (fileRes.affectedRows > 0 || fileRes.changedRows > 0) {
+                        //         this.$message.success('删除成功');
+                        //     }
+
+                        // } else {
+                        //     this.$message.error('删除失败，请重试');
+                        // }
+
+
+                    } else {
+                        this.$message.error('删除失败，请重试');
+                    }
+
+                    // const data = G.get('/api/model/file')
+                    // console.log('data', data);
+
+                    // try {
+                    // G.delete(`/file/${fileId}`)
+                    //     .then((res) => {
+                    //         this.$message.success('文件删除成功');
+                    //     })
+                    //     .catch((err) => {
+                    //         console.error('文件删除失败', err);
+                    //         this.$message.error('文件删除失败');
+                    //     });
+                    // } catch (error) {}
+                },
+
+                /* 1111111111111111111111111111 覃泳淇需要的数据 11111111111111111111111111111111 */
+                checkChange(checkedNodes, checkedKeys, halfCheckedNodes, halfCheckedKeys) {
+                    const selectedNode = checkedNodes; // 假设你只想保留第一个选中的节点
+
+                    if (selectedNode) {
+                        this.$refs.tree.setCheckedKeys([selectedNode.id]); // 设置只选中当前节点
+                    } else {
+                        this.$refs.tree.setCheckedKeys([]); // 没有选中项时清空
+                    }
+                    this.checkedNodesdata = checkedNodes
+                    this.halfCheckedNodesdata = checkedKeys
+                    // 更新当前激活节点的 id
+                    this.activeNodeId = checkedNodes.id;
+
+                    console.log("11111", checkedNodes, checkedKeys, halfCheckedNodes, halfCheckedKeys);
+                    console.log("22222", this.checkedNodesdata);
+                    console.log("halfCheckedNodesdata", this.halfCheckedNodesdata);
+
+                    this.getCheckedNodes()
+
+
+
+                },
+                /* 1111111111111111111111111111 覃泳淇需要的数据 11111111111111111111111111111111 */
+                showDialog() {
+                    // 打开“修改能力点”对话框时，回显当前章节绑定的能力点
+                    if (this.contextNode && typeof this.contextNode.sp_ability_id !== 'undefined') {
+                        this.newOrgLabel2 = this.contextNode.sp_ability_id || ''
+                    } else {
+                        this.newOrgLabel2 = ''
+                    }
+                    this.addOrgDialogVisible2 = true; // 显示修改能力点对话框
+                },
+                hideDialog() {
+                    const dialog = document.querySelector("#pages_chapter_datalist > div.components_Master_Master > div > div:nth-child(4) > div:nth-child(7)"); // 获取对话框元素
+                    dialog.style.display = "none"; // 通过 display 隐藏对话框
+                },
+                /* 1111111111111111111111111111 覃泳淇定义的数据 11111111111111111111111111111111 */
+                // 提示方法
+                // addOrg() {
+                //     if (!this.selectedCourseId) {
+                //         this.$message({
+                //             message: '请选择课程',
+                //             type: 'info'
+                //         });
+                //         return
+                //     }
+                //     console.log('添加子分组', this.contextNode)
+                //     this.addOrgDialogVisible = true;
+                // },
+                editOrg() {
+                    console.log('修改章节名称', this.contextNode)
+                    this.currentOrgLabel = this.contextNode.label;
+                    this.editOrgLabel = this.contextNode.label; // 首次打开即回显当前章节名称
+                    this.editOrgDialogVisible = true;
+                },
+                deleteOrg() {
+                    this.$confirm('此操作将删除 [${this.contextNode.label}] 分组、下级子分组, 是否继续?', '提示', {
+                        confirmButtonText: '确定',
+                        cancelButtonText: '取消',
+                        type: 'warning'
+                    }).then(() => {
+                        this.$message({
+                            type: 'success',
+                            message: '删除成功!'
+                        });
+
+                        //清空列表
+                        // const parent1 = this.nodes.parent;
+                        // const children1 = parent1.data.children || parent1.data;
+                        // const index1 = children1.findIndex(d => d.id === data.id);
+                        // console.log('index1', index1);
+                        // console.log('children1', children1);
+                        // console.log('parent1', parent1);
+                        // children1.splice(index1, 1);
+                        //删除
+                        G.delete('/api/model/sp_chapter', { id: this.contextNode.id })
+                    }).catch(() => {
+                        this.$message({
+                            type: 'info',
+                            message: '已取消删除'
+                        });
+                    });
+                },
+                /* 1111111111111111111111111111 覃泳淇定义的数据 11111111111111111111111111111111 */
+
+                /* 1111111111111111111111111111 右键课程讲解视频方法 11111111111111111111111111111111 */
+                handleCellClick111(row, column, cell, event) {
+                    console.log('Clicked cell:', { row, column });
+                },
+                //显示视频
+                showVideo() {
+                    // console.log("11111", 11111);
+                    // 直接展示视频
+                    // this.showvideodialog = true;
+                    this.showtabledialog = true;
+
+                },
+                // 关闭视频弹窗
+                closeDialog() {
+                    this.showvideodialog = false;
+                    this.stopVideo(); // 确保关闭时停止视频
+
+                    this.showtabledialog = false;
+                },
+                // 停止视频播放
+                stopVideo() {
+                    const video = this.$refs.videoPlayer;
+                    if (video) {
+                        video.pause(); // 暂停视频
+                        video.currentTime = 0; // 可选：重置到视频开头
+                    }
+                },
+                onVideoLoaded() {
+                    console.log("视频已加载");
+                },
+                onVideoError() {
+                    console.error("视频加载失败，请检查视频路径");
+                },
+                /* 1111111111111111111111111111 右键课程讲解视频数据 11111111111111111111111111111111 */
+
+                /* 1111111111111111111111111111 覃泳淇定义的数据 11111111111111111111111111111111 */
+                // 右键点击获取数据
+                openTreeMenu(event, data, node, target) {
+                    console.log("event, data, node, target", event, data, node, target)
+                    this.showTreeMenu = true // 显示菜单
+                    this.contextNode = data // 存储数据
+                    this.nodes = node
+                    document
+                        .querySelector('.treeMenu')
+                        .setAttribute('style', `top:${event.clientY + 10}px;left:${event.clientX + 10}px;`)
+                    document.addEventListener('click', this.closeTreeMenu)
+                    document.addEventListener('contextmenu', this.closeTreeMenu)
+                },
+                closeTreeMenu() {
+                    this.showTreeMenu = false // 关闭菜单
+                    document.removeEventListener('click', this.closeTreeMenu)
+                    document.removeEventListener('contextmenu', this.closeTreeMenu)
+                },
+                /* 1111111111111111111111111111 覃泳淇定义的数据 11111111111111111111111111111111 */
+
+                editNode(node, data){
+                    console.log(node);
+                    console.log( data);
+                },
+                /* 1111111111111111111111111111 tree自带的方法 11111111111111111111111111111111 */
+                // 实际方法
+                // 1、右边添加
+                append(node, data, label) {
+                    if (!this.selectedCourseId) {
+                        this.$message({
+                            message: '请选择课程',
+                            type: 'info'
+                        });
+                        return
+                    }
+                    // 调用前清空数据
+                    this.contextNode3 = {}    //右边存放data的数据
+                    this.nodes3 = {}    //右边存放nodes的数据
+                    this.newOrgLabel3 = '', // 新子分组名称
+                    console.log("右边添加data", data);
+                    console.log("右边添加node", node);
+
+
+                    this.contextNode3 = data
+                    this.nodes3 = node
+                    this.addOrgDialogVisible3 = true // 添加子分组对话框是否显示
+                },
+                confirmAddOrg2() {
+                    if (!this.newOrgLabel2) {
+                        this.$message.error('请选择能力点');
+                        return;
+                    }
+                    const editForm = {
+                        id: this.contextNode.id, // 当前章节ID
+                        sp_ability_id: this.newOrgLabel2 // 绑定能力点ID
+                    };
+                    G.put('/api/model/sp_chapter', editForm).then(res => {
+                        if (!res.errorMsg) {
+                            // 仅更新绑定能力点，不修改章节显示名称
+                            this.contextNode.sp_ability_id = this.newOrgLabel2;
+                            this.addOrgDialogVisible2 = false;
+                            G.toask('能力点修改成功');
+                        }
+                    });
+                },
+                confirmAddOrg3() {
+                    console.log("this.newOrgLabel6", this.newOrgLabel6);
+                    if (!this.newOrgLabel6) {
+                        this.$message.error('请选择能力点');
+                        return;
+                    }
+                    // data.id 是parent_i
+
+                    // console.log('this.nodes3.level',this.nodes3.level + 1);
+                    
+                    //1、新增对象的定义
+                    let editForm = {
+                        parent_id: this.contextNode3.id,//已有的id
+                        name: this.newOrgLabel3,//输入的名字
+                        type: this.nodes3.level + 1,//层级
+                        sp_course_id: this.selectedCourseId,
+                        unitId: JSON.parse(sessionStorage.getItem('course'))?.unitId,
+                        sp_ability_id: this.newOrgLabel6
+                    }
+                    console.log("editForm", editForm);
+                    // 2、新增
+                    G.post('/api/model/sp_chapter', editForm).then(res => {
+                        if (!res.errorMsg) {
+                            // console.log("res", res);
+                            let nodeId = res.id
+
+                            //3、新增节点之前需要获取数据库里新添加的id作为节点的id
+                            //如果存在v-model获取输入的值
+                            if (this.newOrgLabel3) {
+                                const label = this.newOrgLabel3;
+                                const newChild = { id: nodeId, label, children: [] };
+                                //如果右键点击的事件获取到了node，并且node存在子节点  
+                                if (!this.contextNode3.children) {
+                                    this.$set(this.contextNode3, 'children', []);
+                                }
+                                this.contextNode3.children.push(newChild);
+                                // 表单隐藏
+                                this.addOrgDialogVisible3 = false
+                                G.toask('添加章节成功')
+                                this.getSpCoursedata();
+                                this.getList();
+                            }
+                        }
+                    })
+
+                    this.getList()
+                },
+                // 2、右边删除
+                async remove(node, data) {
+                    // console.log("右边删除data", data);
+                    // console.log("右边删除node", node);
+
+                    try {
+                        // 并行查询关联题目和资料
+                        const [topicRes, materialRes] = await Promise.all([
+                            G.get('/api/model/sp_topic', { sp_chapter_id: data.id }),
+                            G.get('/api/model/sp_chapter_material_relation', { sp_chapter_id: data.id })
+                        ]);
+
+                        // 校验是否有关联题目
+                        if (topicRes && topicRes.length > 0) {
+                            this.$message.error('无法删除：该章节下存在关联的题目');
+                            return;
+                        }
+
+                        // 校验是否有关联资料
+                        if (materialRes && materialRes.length > 0) {
+                            this.$message.error('无法删除：该章节下存在关联的资料');
+                            return;
+                        }
+
+                        // 校验是否有子章节
+                        if (data.children && data.children.length > 0) {
+                            this.$message.error('无法删除：请先删除所有子章节');
+                            return;
+                        }
+
+                        // 通过所有校验，确认删除
+                        this.$confirm('此操作将永久删除该章节, 是否继续?', '提示', {
+                            confirmButtonText: '确定',
+                            cancelButtonText: '取消',
+                            type: 'warning'
+                        }).then(async () => {
+                            // 执行删除操作
+                            const result = await G.delete('/api/model/sp_chapter', { id: data.id });
+                            // console.log("data.id", data.id);
+
+                            if (result) { // 根据实际接口返回判断
+                                this.$message.success('删除成功');
+
+                                // 更新树结构（从父节点移除当前章节）
+                                const parent = node.parent;
+                                const children = parent.data.children || parent.data;
+                                const index = children.findIndex(d => d.id === data.id);
+                                if (index !== -1) {
+                                    children.splice(index, 1);
+                                }
+                            } else {
+                                this.$message.error('删除失败，请重试');
+                            }
+                        }).catch(() => {
+                            this.$message.info('已取消删除');
+                        });
+                    } catch (error) {
+                        console.error('删除章节出错:', error);
+                        this.$message.error('操作失败，请稍后重试');
+                    }
+                },
+                /* 1111111111111111111111111111 tree自带的方法 11111111111111111111111111111111 */
+
+                /* 1111111111111111111111111111 覃泳淇定义的数据 11111111111111111111111111111111 */
+                // 对话框方法
+                confirmAppend() {
+                    if (this.newLabel.trim()) {
+                        this.append(this.currentNode, this.newLabel);
+                        this.dialogVisible = false; // 关闭对话框
+                    } else {
+                        this.$message.error('节点名称不能为空');
+                    }
+                },
+
+                // 右键打开对话框的实际增删改实现
+                // confirmAddOrg() {
+                //     console.log("this.newOrgLabel5", this.newOrgLabel5);
+
+                //     if (!this.newOrgLabel5) {
+                //         this.$message.error('请选择能力点');
+                //         return;
+                //     }
+                //     // trim() 是 JavaScript 字符串的内置方法，用于 移除字符串首尾的空格。
+                //     if (this.newOrgLabel.trim()) {
+
+                //         let addOrgForm = {
+                //             // 根据实际需求填写正确的参数
+                //             parent_id: this.contextNode.id,   //v-model获取右键点击的值
+                //             name: this.newOrgLabel,    //v-model获取输入的值
+                //             type: this.nodes.level,
+                //             unitId: JSON.parse(sessionStorage.getItem('course'))?.unitId
+                //         };
+                //         console.log("addOrgForm", addOrgForm);
+                //         G.post('/api/model/sp_chapter', addOrgForm).then(res => {
+                //             if (!res.errorMsg) {
+                //                 // console.log("res", res);
+                //                 let nodeId = res.id
+
+                //                 //3、新增节点之前需要获取数据库里新添加的id作为节点的id
+                //                 //如果存在v-model获取输入的值
+                //                 if (this.newOrgLabel) {
+                //                     const label = this.newOrgLabel;
+                //                     const newChild = { id: nodeId, label, children: [] };
+                //                     //如果右键点击的事件获取到了node，并且node存在子节点  
+                //                     if (!this.contextNode.children) {
+                //                         this.$set(this.contextNode, 'children', []);
+                //                     }
+                //                     this.contextNode.children.push(newChild);
+                //                     // 表单隐藏
+                //                     this.addOrgDialogVisible = false
+                //                     G.toask('添加章节成功')
+                //                     this.getSpCoursedata();
+                //                     this.getList();
+                //                 }
+                //             }
+                //         })
+
+                //     } else {
+                //         this.$message.error('子分组名称不能为空');
+                //     }
+                // },
+                confirmEditOrg() {
+                    if (this.editOrgLabel.trim() && this.editOrgLabel !== this.currentOrgLabel) {
+                        // 构建修改分组名称的数据对象并调用接口
+                        let editOrgForm = {
+                            id: this.contextNode.id,
+                            name: this.editOrgLabel   //输入修改的名称
+                        };
+                        G.put('/api/model/sp_chapter', editOrgForm).then(res => {
+                            if (!res.errorMsg) {
+                                console.log("res", res);
+                                G.toask('修改章节名称成功');
+                                this.editOrgDialogVisible = false;
+                                // 更新界面显示的名称
+                                this.contextNode.label = this.editOrgLabel;
+                            }
+                        });
+                    } else {
+                        this.$message.error('章节名称未修改或不能为空');
+                    }
+                },
+                /* 1111111111111111111111111111 覃泳淇定义的数据 11111111111111111111111111111111 */
+
+                // tree自带的点击事件方法，用于刷新list，但是太慢了我没有定义
+                handleNodeClick(data, node) {
+                    console.log('data1231', data);
+                },
+                //获取数据列表
+                // 获取数据
+                getList() {
+                    this.loading = true;
+                    G.get('/api/model/sp_chapter', {
+                        sp_course_id: this.selectedCourseId
+                    }).then((response) => {
+                        const source = response.rows || response;
+                        // 计算是否已存在 type=1 的章节
+                        this.hasTypeOneRoot = Array.isArray(source) && source.some(item => Number(item.type) === 1);
+                        const formattedData = this.buildTree(source);
+                        this.originalDatas = JSON.parse(JSON.stringify(formattedData));
+                        this.filteredDatas = JSON.parse(JSON.stringify(formattedData));
+                    }).catch((error) => {
+                        console.error('获取数据失败:', error);
+                    }).finally(() => {
+                        this.loading = false;
+                    });
+                },
+                // 过滤树节点
+                filterTree(input) {
+                    console.log('执行过滤方法');
+                    const filterNode = (node) => {
+                        // 如果当前节点匹配，返回 true
+                        if (node.label.includes(input)) {
+                            return true;
+                        }
+
+                        // 如果子节点有匹配的，保留子节点并返回 true
+                        if (node.children && node.children.length > 0) {
+                            node.children = node.children.filter(filterNode);
+                            return node.children.length > 0;
+                        }
+
+                        return false;
+                    };
+
+                    // 使用过滤方法更新数据
+                    this.filteredDatas = JSON.parse(JSON.stringify(this.originalDatas)).filter(filterNode);
+                },
+                // 还原树节点
+                restoreTree() {
+                    console.log('执行还原方法');
+                    this.filteredDatas = JSON.parse(JSON.stringify(this.originalDatas)); // 使用备份数据还原
+                },
+
+                //获取课程
+                getSpCoursedata() {
+                    G.get('/api/model/sp_course').then(res => {
+                        this.SpCoursedata = res
+                        // 默认选中最后一项
+                        // if (this.SpCoursedata.length > 0) {
+                        //     this.selectedCourseId = this.SpCoursedata[this.SpCoursedata.length - 1].id;
+                        // }
+                    })
+                },
+                buildTree(data) {
+                    // 1. 对原始数据按照 id 排序
+                    const sortedData = [...data].sort((a, b) => a.id.localeCompare(b.id));
+                    console.log('sortedData', sortedData);
+
+                    const map = {};
+                    const tree = [];
+
+                    // 2. 构建映射表
+                    sortedData.forEach(item => {
+                        map[item.id] = {
+                            id: item.id,
+                            label: item.name,
+                            sp_ability_id: item.sp_ability_id, // 保留绑定的能力点ID用于回显
+                            children: []
+                        };
+                    });
+                    console.log('sortedData1', sortedData);
+
+                    // 3. 构建树形结构
+                    sortedData.forEach(item => {
+                        const node = map[item.id];
+                        const parentId = item.parent_id;
+                        node.disabled = true;
+                        if (parentId === "0") {
+                            tree.push(node);
+                        } else {
+                            const parent = map[parentId];
+                            if (parent) {
+                                parent.children.push(node);
+                            }
+                        }
+                    });
+
+                    //                     // 4. 递归判断，仅保留三级节点不 disabled
+                    // const markLeafNodes = (nodes, level = 1) => {
+                    //   for (const node of nodes) {
+                    //     if (level === 3 && node.children.length === 0) {
+                    //       // 第三级且无子节点（叶子节点）
+                    //       node.disabled = false;
+                    //     }
+                    //     if (node.children && node.children.length > 0) {
+                    //       markLeafNodes(node.children, level + 1);
+                    //     }
+                    //   }
+                    // };
+                    // 判断末尾节点
+                    const markLeafNodes = (nodes) => {
+                        for (const node of nodes) {
+                            // If node has no children, it is a leaf node
+                            if (!node.children || node.children.length === 0) {
+                                node.disabled = false; // Enable leaf nodes
+                            } else {
+                                node.disabled = true;  // Disable non-leaf nodes
+                                markLeafNodes(node.children); // Recursively check child nodes
+                            }
+                        }
+                    };
+
+                    markLeafNodes(tree);
+                    console.log('sortedData2', sortedData);
+                    // 4. 递归对子节点排序
+                    const sortChildren = (node) => {
+                        if (node.children && node.children.length > 0) {
+                            node.children.sort((a, b) => a.id.localeCompare(b.id));
+                            node.children.forEach(child => sortChildren(child));
+                        }
+                    };
+                    tree.forEach(root => sortChildren(root));
+
+                    return tree;
+                },
+                testTimeMethods() {
+                    const now = new Date();
+
+                    // 格式化函数：YYYY-MM-DD HH:mm:ss
+                    function formatDateTime(date) {
+                        const year = date.getFullYear();
+                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        const day = String(date.getDate()).padStart(2, '0');
+                        const hours = String(date.getHours()).padStart(2, '0');
+                        const minutes = String(date.getMinutes()).padStart(2, '0');
+                        const seconds = String(date.getSeconds()).padStart(2, '0');
+                        return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+                    }
+
+                    // 格式化函数：UTC时间 YYYY-MM-DD HH:mm:ss
+                    function formatUTCDateTime(date) {
+                        const year = date.getUTCFullYear();
+                        const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+                        const day = String(date.getUTCDate()).padStart(2, '0');
+                        const hours = String(date.getUTCHours()).padStart(2, '0');
+                        const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+                        const seconds = String(date.getUTCSeconds()).padStart(2, '0');
+                        return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+                    }
+
+                    // 输出各种方法获取的日期时间
+                    console.log("Date直接获取的标准时间是：", formatDateTime(now));
+                    console.log("toLocaleString方法获取的标准时间是：", now.toLocaleString());
+                    console.log("ISO格式字符串是：", now.toISOString());
+                    console.log("UTC标准时间是：", formatUTCDateTime(now));
+
+                    // 时区信息
+                    console.log("当前时区偏移：", now.getTimezoneOffset() / -60, "小时");
+                    console.log("本地时区标识：", Intl.DateTimeFormat().resolvedOptions().timeZone);
+                },
+                getCheckedNodes() {
+                    console.log(this.$refs.tree.getCheckedNodes());
+                },
+            },
+            watch: {
+                input(newVal) {
+                    console.log('输入框变化:', newVal); // 调试日志
+                    if (newVal.trim() === '') {
+                        this.restoreTree(); // 还原树
+                    } else {
+                        this.filterTree(newVal.trim()); // 过滤树
+                    }
+                },
+            },
+            mounted: function (query) {
+                this.get_abilities()
+                this.testTimeMethods()
+                // 使用已声明的全局_this变量
+                window._this = this
+                this.getSpCoursedata();
+                this.getList();
+                // 页面进入时给出一次可自动关闭的提示，引导用户使用右键菜单
+                const h = this.$createElement;
+                this.$notify({
+                    title: '操作提示',
+                    message: h('i', { style: 'color: teal' }, '提示：右键章节节点可修改章节名称与能力点'),
+                    duration: 4500
+                });
+            }
+        });
+    })(Y)
+</script>
+<style scoped>
+    .tree-box {
+        flex: 1;
+        overflow-y: scroll;
+        padding: 16px;
+        background-color: #ffffff;
+        border-radius: 8px;
+        /* 圆角 */
+        border: 1px solid #e6ebf5;
+        /* 边框 */
+        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+        /* 阴影 */
+    }
+
+    .custom-tree-node {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 14px;
+        padding-right: 8px;
+    }
+
+    .treeMenu {
+        font-size: 14px;
+        position: fixed;
+        padding: 2px 0px 5px;
+        z-index: 99999;
+        top: 50%;
+        left: 50%;
+        background-color: rgba(255, 255, 255, 0.9);
+        overflow: hidden;
+        border-radius: 5px;
+        border: 1px solid #e6ebf5;
+        box-shadow: 0 2px 12px 0 rgb(0 0 0 / 10%);
+    }
+
+    .treeMenu div {
+        padding: 2px 10px;
+        box-sizing: border-box;
+        text-align: left;
+    }
+
+    .treeMenu div:hover {
+        background-color: #eee;
+        cursor: pointer;
+    }
+
+    /* .el-popup-parent--hidden {
+        padding-right: 0 !important;
+    } */
+
+    .block {
+        margin-bottom: 20px;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
+
+    .button-css {
+        margin-bottom: 20px;
+    }
+
+    .custom-tree-container {
+        overflow: hidden;
+        height: calc(100vh - 110px);
+        margin-left: 20px;
+        margin-right: 20px;
+        /* overflow-y: scroll; */
+        /* background: #f3f5f7; */
+    }
+    
+    .project-tree-container {
+        height: 500px;
+        overflow-y: auto;
+        border: 1px solid #ebeef5;
+        border-radius: 4px;
+        padding: 10px;
+    }
+    
+    .loading-state {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: #909399;
+    }
+    
+    .tree-node-content {
+        display: flex;
+        align-items: center;
+        width: 100%;
+    }
+    
+    .tree-node-content .el-checkbox {
+        margin-right: 8px;
+    }
+    
+    .el-tree {
+        font-size: 14px;
+    }
+    
+    .el-tree-node__content {
+        height: 32px;
+        line-height: 32px;
+    }
+
+    .title-box {
+        display: flex;
+        align-items: center;
+        /* 垂直居中 */
+        justify-content: space-between;
+        /* 左右分布 */
+        padding-top: 16px;
+        padding-bottom: 16px;
+    }
+
+    .title-box-left {
+        display: flex;
+        align-items: center;
+    }
+
+    .title-text {
+        font-size: 24px;
+        /* 标题字体变大 */
+        font-weight: bold;
+        /* 加粗 */
+        color: #303133;
+    }
+
+    .button-container {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        /* 元素之间的间距 */
+    }
+
+    .search-input {
+        width: 200px;
+        /* 搜索框宽度 */
+    }
+
+    .el-button {
+        margin-left: 0;
+        /* 移除按钮的默认左边距 */
+    }
+
+    /* .components_Master_Master {
+        background-color: #f3f5f7;
+    } */
+    .UploadFormBtn {
+        margin-bottom: 10px;
+    }
+
+    .project-tree-container {
+        max-height: 500px;
+        overflow-y: auto;
+        padding: 10px;
+    }
+    
+    .project-tree-container .el-tree {
+        font-size: 14px;
+    }
+    
+    .upload-tip {
+        margin-top: 6px;
+    }
+</style>

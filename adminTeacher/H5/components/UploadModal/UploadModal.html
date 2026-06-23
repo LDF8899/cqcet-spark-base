@@ -1,0 +1,85 @@
+<div class="components_UploadModal_UploadModal">
+  <div v-if="visible" class="upload-modal-overlay" @click="handleOverlayClick">
+    <div class="upload-modal-box" @click.stop>
+      <!-- 标题区域 -->
+      <div class="upload-modal-header">
+        <h3 class="upload-modal-title">{{ title }}</h3>
+      </div>
+      
+      <!-- 内容区域 -->
+      <div class="upload-modal-body">
+        <!-- 说明输入框 -->
+        <div class="form-item" v-if="showContent">
+          <label class="form-label">说明</label>
+          <textarea 
+            class="form-textarea" 
+            v-model="formData.content"
+            :placeholder="contentPlaceholder || '请输入说明'"
+            rows="4"
+          ></textarea>
+        </div>
+        
+        <!-- 文件上传区域 -->
+        <div class="form-item">
+          <label class="form-label">
+            附件
+            <el-tooltip placement="bottom-start" :open-delay="300" :popper-options="{ zIndex: 9999 }">
+              <div slot="content">
+                <div style="font-weight: 600; margin-bottom: 8px; color: #165DFF;">文件上传要求</div>
+                <div style="line-height: 1.6;">
+                  <div><strong>文件类型：</strong>{{ getAcceptTypesText() }}</div>
+                  <div><strong>大小限制：</strong>{{ getSizeLimitText() }}</div>
+                  <div><strong>数量限制：</strong>最多 {{ fileLimit }} 个文件</div>
+                  <div><strong>上传方式：</strong>点击上传或拖拽文件到区域内</div>
+                  <div v-if="showCodeWarning" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e5e9f2; color: #ff4d4f;">
+                    <strong>⚠️ 压缩包注意事项：</strong><br>
+                    请勿包含 node_modules、target、build、dist 等依赖/构建目录<br>
+                    包含依赖/构建目录易超出大小限制
+                  </div>
+                </div>
+              </div>
+              <i class="el-icon-info help-icon" title="可点击查看详情"></i>
+            </el-tooltip>
+          </label>
+          <div
+            class="file-upload-area"
+            :class="{ dragging: isDragging }"
+            @dragover.prevent="handleDragOver"
+            @dragleave.prevent="handleDragLeave"
+            @drop.prevent="handleDrop"
+          >
+            <!-- 已上传文件列表 -->
+            <div v-if="displayFileList.length > 0" class="file-list">
+              <div v-for="(file, index) in displayFileList" :key="index" class="file-item">
+                <span class="file-name">{{ file.originalname || file.filename || '文件' + (index + 1) }}<span v-if="file.__isPending">（待上传）</span></span>
+                <span class="file-remove" @click="removeFile(file, index)">删除</span>
+              </div>
+            </div>
+            
+            <!-- 上传按钮 -->
+            <div 
+              class="upload-trigger" 
+              @click="triggerUpload"
+            >
+              <i class="el-icon-upload2"></i>
+              <span v-if="uploading">上传中...</span>
+              <span v-else>点击上传或拖拽文件到此处</span>
+              <div v-if="fileTip" class="upload-tip">{{ fileTip }}</div>
+            </div>
+            
+          </div>
+          <!-- 错误提示 -->
+          <div v-if="uploadError" class="upload-error-tip">{{ uploadError }}</div>
+        </div>
+      </div>
+      
+      <!-- 按钮区域 -->
+      <div class="upload-modal-footer">
+        <button class="btn-cancel" @click="handleCancel">取消</button>
+        <button class="btn-confirm" @click="handleConfirm" :disabled="submitting">
+          {{ submitting ? '提交中...' : '确定' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

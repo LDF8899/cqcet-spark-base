@@ -1,0 +1,1199 @@
+<template>
+    <navbar title="项目详情" showBack="true"></navbar>
+    <div class="aa1">
+
+        <div class="ai-assistant-page">
+        <!-- 滚动到顶部/底部按钮 -->
+        <div class="scroll-buttons">
+            <button class="scroll-btn scroll-top" @click="scrollToTop" title="回到顶部">↑</button>
+            <button class="scroll-btn scroll-bottom" @click="scrollToBottom" title="到底部">↓</button>
+        </div>
+            <!-- 标题区域 -->
+            <div class="header-title">
+                <div class="title-text1">AI</div>
+                <div class="title-text2">问答</div>
+            </div>
+
+            <!-- AI问答内容区域 - 使用ElementUI卡片 -->
+            <el-card class="chat-container" shadow="never" :body-style="{ padding: '30px' }">
+                <!-- AI消息 -->
+                <div class="ai-message">
+                    <div class="avatar-circle">
+                        <span class="avatar-text">AI</span>
+                    </div>
+                    <div class="message-content">
+                        <div class="message-text"
+                            v-html="renderWithToolbars('您好，我是AI小助手。请问有什么需要帮助的？')">
+                        </div>
+                    </div>
+                </div>
+                <!-- 用户消息占位 -->
+                <div class="user-message">
+                    <div class="user-avatar">
+                        <span class="avatar-text">U</span>
+                    </div>
+                    <div class="message-content user-content">
+                        <div class="message-text">请给我介绍一下项目</div>
+                    </div>
+                </div>
+                <div class="ai-message">
+                    <div class="avatar-circle">
+                        <span class="avatar-text">AI</span>
+                    </div>
+                    <div class="message-content">
+                        <div class="message-text"
+                            v-html="renderWithToolbars('### 项目信息\n\n**仓库地址**\n```\ngit clone https://gitee.com/yujianbo/cqcet-spark-init.git\n```\n\n**应用名称**\n```\ncqcet-spark-init\n```\n\n**数据库信息**\n```\n用户名: root\n密码: 123456\n数据库名: example_db\n```\n\n**访问地址**\n```\nhttp://localhost:8080\n```\n\n**技术栈**\n- Vue.js 2.x\n- Element UI\n- Node.js\n- Express\n')">
+                        </div>
+                    </div>
+                </div>
+            </el-card>
+
+            <!-- 操作按钮区域 - 使用ElementUI按钮 -->
+            <div class="action-buttons">
+                <el-button :type="activeButton === 'guide' ? 'primary' : ''" class="action-btn"
+                    @click="handleButtonClick('guide', copyLink)">项目指南</el-button>
+                <el-button :type="activeButton === 'setup' ? 'primary' : ''" class="action-btn"
+                    @click="handleButtonClick('setup', setupEnvironment)">环境搭建</el-button>
+                <el-button :type="activeButton === 'install' ? 'primary' : ''" class="action-btn"
+                    @click="handleButtonClick('install', directInstall)">检测项目安装</el-button>
+            </div>
+
+            <!-- 评论输入区域 - 使用ElementUI组件 -->
+            <el-card class="comment-section" shadow="never" :body-style="{ padding: '0px' }">
+                <el-input type="textarea" class="comment-input" placeholder="写下你的评论..." v-model="commentText"
+                    :rows="4"></el-input>
+                <div class="sendStyle">
+                    <div class="flex"></div>
+                    <el-button type="primary" class="submit-btn" @click="sendComment">发送</el-button>
+                </div>
+            </el-card>
+
+            <!-- 附件资料下载 - 使用ElementUI组件 -->
+            <el-card class="attachment-section" shadow="never" :body-style="{ padding: '0px' }">
+                <div class="section-header">
+                    <span class="section-title">附件资料下载</span>
+                </div>
+                <el-row :gutter="20" class="attachment-list">
+                    <el-col :span="8" v-for="(attachment, index) in attachments" :key="index">
+                        <div class="attachment-item" @click="downloadAttachment(attachment.type)">
+                            <img class="attachment-icon" :src="attachment.icon" alt="图标">
+                            </img>
+                            <span class="attachment-name">{{ attachment.name }}</span>
+                            <el-button size="small" class="download-btn"
+                                :style="{ backgroundColor: '#4D43C8', borderColor: '#4D43C8', color: '#fff' }">立即下载</el-button>
+                        </div>
+                    </el-col>
+                </el-row>
+            </el-card>
+        </div>
+    </div>
+</template>
+
+
+<script type="text/javascript">
+    // 假设marked库已经在全局环境中可用，或者通过其他方式引入
+
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master",
+                "navbar": "/components/Navbar/Navbar"
+            },
+            "navigationBarTitleText": "AI助手",
+            "enablePullDownRefresh": true
+        }, {
+            data: {
+                md: window.markdownit(), // 新增markdown解析器
+                practiceItem: {}, // 添加practiceItem对象避免null引用错误
+                messages: [],
+                commentText: '',
+                activeButton: 'guide', // 默认激活"项目指南"按钮
+                attachments: [
+                    { name: '源代码包', icon: 'images/code.png', type: 'source' },
+                    { name: '操作手册', icon: 'images/apip.png', type: 'doc' },
+                ]
+            },
+            methods: {
+                // 初始化代码块
+                initCodeBlocks() {
+                    // 延迟初始化，确保DOM已渲染
+                    setTimeout(() => {
+                        const codeBlocks = document.querySelectorAll('.message-text pre');
+                        codeBlocks.forEach((block, index) => {
+                            this.wrapCodeBlock(block, index);
+                        });
+                    }, 100);
+                },
+
+                // 包装代码块，添加工具栏
+                wrapCodeBlock(codeBlock, index) {
+                    const blockId = `code-block-${index}`;
+
+                    // 创建代码块容器
+                    const container = document.createElement('div');
+                    container.className = 'code-block-container';
+                    container.setAttribute('data-id', blockId);
+
+                    // 创建工具栏
+                    const toolbar = document.createElement('div');
+                    toolbar.className = 'code-block-toolbar';
+
+                    // 左侧工具栏
+                    const toolbarLeft = document.createElement('div');
+                    toolbarLeft.className = 'toolbar-left';
+
+                    // 代码语言标识
+                    const langLabel = document.createElement('span');
+                    langLabel.className = 'lang-label';
+                    langLabel.textContent = 'code';
+                    toolbarLeft.appendChild(langLabel);
+
+                    // 右侧工具栏
+                    const toolbarRight = document.createElement('div');
+                    toolbarRight.className = 'toolbar-right';
+
+                    // 收起/展开按钮
+                    const toggleBtn = document.createElement('button');
+                    toggleBtn.className = 'toolbar-btn';
+                    toggleBtn.setAttribute('data-action', 'toggle');
+                    toggleBtn.textContent = '收起';
+                    toggleBtn.onclick = (e) => this.handleCodeBlockToggle(e, blockId);
+                    toolbarRight.appendChild(toggleBtn);
+
+                    // 复制按钮
+                    const copyBtn = document.createElement('button');
+                    copyBtn.className = 'toolbar-btn';
+                    copyBtn.setAttribute('data-action', 'copy');
+                    copyBtn.textContent = '复制';
+                    copyBtn.onclick = (e) => this.handleCodeCopy(e, blockId);
+                    toolbarRight.appendChild(copyBtn);
+
+                    // 引用按钮
+                    const quoteBtn = document.createElement('button');
+                    quoteBtn.className = 'toolbar-btn';
+                    quoteBtn.setAttribute('data-action', 'quote');
+                    quoteBtn.textContent = '引用';
+                    quoteBtn.onclick = (e) => this.handleCodeQuote(e, blockId);
+                    toolbarRight.appendChild(quoteBtn);
+
+                    // 暗黑模式按钮
+                    const darkBtn = document.createElement('button');
+                    darkBtn.className = 'toolbar-btn';
+                    darkBtn.setAttribute('data-action', 'dark');
+                    darkBtn.textContent = '暗黑';
+                    darkBtn.onclick = (e) => this.handleDarkMode(e, blockId);
+                    toolbarRight.appendChild(darkBtn);
+
+                    // 最大化按钮
+                    const maximizeBtn = document.createElement('button');
+                    maximizeBtn.className = 'toolbar-btn';
+                    maximizeBtn.setAttribute('data-action', 'maximize');
+                    maximizeBtn.textContent = '最大';
+                    maximizeBtn.onclick = (e) => this.handleMaximize(e, blockId);
+                    toolbarRight.appendChild(maximizeBtn);
+
+                    // 组装工具栏
+                    toolbar.appendChild(toolbarLeft);
+                    toolbar.appendChild(toolbarRight);
+
+                    // 创建代码内容容器
+                    const codeContent = document.createElement('div');
+                    codeContent.className = 'code-content';
+
+                    // 保存原始pre元素的内容
+                    codeContent.appendChild(codeBlock.cloneNode(true));
+
+                    // 组装容器
+                    container.appendChild(toolbar);
+                    container.appendChild(codeContent);
+
+                    // 替换原始pre元素
+                    codeBlock.parentNode.replaceChild(container, codeBlock);
+
+                    // 初始化状态
+                    this.$set(this.codeBlockStates, blockId, {
+                        isCollapsed: false,
+                        isDark: false,
+                        isMaximized: false
+                    });
+                },
+
+                // 处理代码块的收起/展开
+                handleCodeBlockToggle(event, blockId) {
+                    event.stopPropagation();
+                    const container = document.querySelector(`.code-block-container[data-id="${blockId}"]`);
+                    const codeContent = container.querySelector('.code-content');
+                    const toggleBtn = container.querySelector('.toolbar-btn[data-action="toggle"]');
+
+                    // 切换状态
+                    const isCollapsed = this.codeBlockStates[blockId].isCollapsed;
+                    this.codeBlockStates[blockId].isCollapsed = !isCollapsed;
+
+                    // 更新UI
+                    if (!isCollapsed) {
+                        codeContent.classList.add('collapsed');
+                        toggleBtn.textContent = '展开';
+                    } else {
+                        codeContent.classList.remove('collapsed');
+                        toggleBtn.textContent = '收起';
+                    }
+                },
+
+                // 处理代码复制功能
+                handleCodeCopy(event, blockId) {
+                    event.stopPropagation();
+                    const container = document.querySelector(`.code-block-container[data-id="${blockId}"]`);
+                    const codeElement = container.querySelector('code');
+                    const copyBtn = container.querySelector('.toolbar-btn[data-action="copy"]');
+
+                    if (codeElement) {
+                        // 降级复制方法
+                        const fallbackCopy = (element) => {
+                            const range = document.createRange();
+                            range.selectNode(element);
+                            window.getSelection().removeAllRanges();
+                            window.getSelection().addRange(range);
+
+                            try {
+                                document.execCommand('copy');
+                                alert('代码已复制到剪贴板');
+                            } catch (err) {
+                                console.error('复制失败:', err);
+                                alert('复制失败，请手动选择复制');
+                            } finally {
+                                window.getSelection().removeAllRanges();
+                            }
+                        };
+
+                        fallbackCopy(codeElement);
+
+                        // 提供视觉反馈
+                        const originalText = copyBtn.textContent;
+                        copyBtn.textContent = '已复制';
+                        copyBtn.classList.add('copied');
+
+                        setTimeout(() => {
+                            copyBtn.textContent = originalText;
+                            copyBtn.classList.remove('copied');
+                        }, 2000);
+                    }
+                },
+
+                // 处理代码引用功能
+                handleCodeQuote(event, blockId) {
+                    event.stopPropagation();
+                    const container = document.querySelector(`.code-block-container[data-id="${blockId}"]`);
+                    const codeElement = container.querySelector('code');
+                    const quoteBtn = container.querySelector('.toolbar-btn[data-action="quote"]');
+
+                    if (codeElement) {
+                        const codeText = codeElement.textContent;
+                        // 生成Markdown引用格式的代码
+                        const quotedCode = `> \`\`\`
+> ${codeText.split('\n').join('\n> ')}
+> \`\`\`
+`;
+
+                        // 将引用的代码添加到评论框
+                        const commentInput = document.querySelector('.comment-input');
+                        if (commentInput) {
+                            commentInput.value += quotedCode;
+                            // 聚焦到评论框
+                            commentInput.focus();
+                            // 滚动到评论框位置
+                            commentInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+
+                        // 提供视觉反馈
+                        const originalText = quoteBtn.textContent;
+                        quoteBtn.textContent = '已引用';
+                        quoteBtn.classList.add('quoted');
+
+                        setTimeout(() => {
+                            quoteBtn.textContent = originalText;
+                            quoteBtn.classList.remove('quoted');
+                        }, 2000);
+                    }
+                },
+
+                // 处理暗黑模式切换
+                handleDarkMode(event, blockId) {
+                    event.stopPropagation();
+                    const container = document.querySelector(`.code-block-container[data-id="${blockId}"]`);
+                    const darkBtn = container.querySelector('.toolbar-btn[data-action="dark"]');
+
+                    // 切换暗黑模式状态
+                    const isDark = this.codeBlockStates[blockId].isDark;
+                    this.codeBlockStates[blockId].isDark = !isDark;
+
+                    // 更新UI
+                    if (!isDark) {
+                        container.classList.add('dark-mode');
+                        darkBtn.textContent = '亮色';
+                        darkBtn.classList.add('active-dark');
+                    } else {
+                        container.classList.remove('dark-mode');
+                        darkBtn.textContent = '暗黑';
+                        darkBtn.classList.remove('active-dark');
+                    }
+                },
+
+                // 处理最大化/还原功能
+                handleMaximize(event, blockId) {
+                    event.stopPropagation();
+                    const container = document.querySelector(`.code-block-container[data-id="${blockId}"]`);
+                    const maximizeBtn = container.querySelector('.toolbar-btn[data-action="maximize"]');
+                    
+                    // 切换最大化状态
+                    const isMaximized = this.codeBlockStates[blockId].isMaximized;
+                    this.codeBlockStates[blockId].isMaximized = !isMaximized;
+                    
+                    if (!isMaximized) {
+                        // 保存当前样式以便还原
+                        this.codeBlockStates[blockId].originalStyle = {
+                            position: container.style.position,
+                            zIndex: container.style.zIndex,
+                            width: container.style.width,
+                            height: container.style.height,
+                            top: container.style.top,
+                            left: container.style.left
+                        };
+                        
+                        // 设置为最大化
+                        container.style.position = 'fixed';
+                        container.style.zIndex = '9999';
+                        container.style.width = '100vw';
+                        container.style.height = '100vh';
+                        container.style.top = '0';
+                        container.style.left = '0';
+                        container.classList.add('maximized');
+                        maximizeBtn.textContent = '还原';
+                        maximizeBtn.classList.add('active-maximize');
+                        
+                        // 禁止页面滚动
+                        document.body.style.overflow = 'hidden';
+                    } else {
+                        // 还原原始样式
+                        const originalStyle = this.codeBlockStates[blockId].originalStyle;
+                        container.style.position = originalStyle.position;
+                        container.style.zIndex = originalStyle.zIndex;
+                        container.style.width = originalStyle.width;
+                        container.style.height = originalStyle.height;
+                        container.style.top = originalStyle.top;
+                        container.style.left = originalStyle.left;
+                        container.classList.remove('maximized');
+                        maximizeBtn.textContent = '最大';
+                        maximizeBtn.classList.remove('active-maximize');
+                        
+                        // 恢复页面滚动
+                        document.body.style.overflow = '';
+                    }
+                },
+                
+                // 滚动到页面顶部
+                // scrollToTop() {
+                //     console.log('滚动到顶部');
+                    
+                //     window.scrollTo({
+                //         top: 0,
+                //         behavior: 'smooth'
+                //     });
+                // },
+                
+                // // 滚动到页面底部
+                // scrollToBottom() {
+                //     console.log('滚动到scrollToBottom');
+                //     window.scrollTo({
+                //         top: document.documentElement.scrollHeight || document.body.scrollHeight,
+                //         behavior: 'smooth'
+                //     });
+                // },
+
+                // 带工具栏的Markdown渲染方法
+                renderWithToolbars(markdownContent) {
+                    // 使用markdown-it渲染Markdown
+                    const htmlContent = this.md.render(markdownContent);
+
+                    // 创建临时容器来处理渲染后的HTML
+                    const tempContainer = document.createElement('div');
+                    tempContainer.innerHTML = htmlContent;
+
+                    // 为渲染后的代码块添加唯一标识，以便后续处理
+                    const codeBlocks = tempContainer.querySelectorAll('pre');
+                    codeBlocks.forEach((block, index) => {
+                        block.setAttribute('data-code-index', index);
+                    });
+
+                    return tempContainer.innerHTML;
+                },
+
+                // 处理按钮点击事件，切换active状态并执行对应功能
+                handleButtonClick(buttonId, actionFn) {
+                    this.activeButton = buttonId;
+                    actionFn.call(this); // 使用call确保this上下文正确
+                },
+
+                // 生命周期钩子：组件挂载后初始化代码块
+                mounted() {
+                    // 在组件挂载完成后初始化代码块工具栏
+                    this.$nextTick(() => {
+                        this.initCodeBlocks();
+                    });
+                },
+
+                // 复制链接功能
+                copyLink() {
+                    const link = 'git clone https://gitee.com/yujianbo/cqcet-spark-init.git';
+                    try {
+                        // 这里可以添加复制到剪贴板的逻辑
+                        alert('链接已复制到剪贴板');
+                    } catch (e) {
+                        // console.log('复制失败:', e);
+                    }
+                },
+
+                // 环境配置功能
+                setupEnvironment() {
+                    try {
+                        alert('正在准备环境配置指南');
+                    } catch (e) {
+                        // console.log('环境配置失败:', e);
+                    }
+                },
+
+                // 直接安装功能
+                directInstall() {
+                    try {
+                        alert('开始直接安装过程');
+                    } catch (e) {
+                        // console.log('直接安装失败:', e);
+                    }
+                },
+
+                // 发送评论
+                sendComment() {
+                    try {
+                        if (this.commentText && this.commentText.trim()) {
+                            // 添加新消息并清空输入框
+                            this.messages.push({
+                                type: 'user',
+                                content: this.commentText
+                            });
+                            this.commentText = '';
+
+                            // 模拟AI回复
+                            setTimeout(() => {
+                                this.messages.push({
+                                    type: 'ai',
+                                    content: '感谢您的评论，我会尽快回复您的问题。'
+                                });
+                            }, 1000);
+                        }
+                    } catch (e) {
+                        // console.log('发送评论失败:', e);
+                    }
+                },
+
+                // 下载附件
+                downloadAttachment(type) {
+                    try {
+                        const attachment = this.attachments && this.attachments.find(a => a.type === type);
+                        if (attachment) {
+                            alert(`开始下载${attachment.name}`);
+                        } else {
+                            alert('附件不存在');
+                        }
+                    } catch (e) {
+                        // console.log('下载附件失败:', e);
+                    }
+                },
+                
+                // 滚动到顶部
+                scrollToTop() {
+                    // 直接设置距离顶部的距离为0
+                    window.scrollTo(0, 0);
+                    // console.log('滚动到顶部');
+                },
+                
+                // 滚动到底部
+                scrollToBottom() {
+                    // 直接设置距离顶部的距离为页面最大高度
+                    const maxHeight = Math.max(
+                        document.documentElement.scrollHeight,
+                        document.body.scrollHeight,
+                        document.documentElement.clientHeight,
+                        document.body.clientHeight
+                    );
+                    window.scrollTo(0, maxHeight);
+                    // console.log('滚动到底部');
+                }
+            },
+            async mounted() {
+                try {
+                    // 页面加载时的初始化逻辑
+                    // console.log('AI助手页面加载完成');
+                } catch (e) {
+                    // console.log('页面初始化失败:', e);
+                }
+            }
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    /* 全局样式重置 */
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+    
+    /* 滚动按钮样式 */
+    .scroll-buttons {
+        position: fixed;
+        bottom: 40px;
+        right: 40px;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    
+    .scroll-btn {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        border: none;
+        background-color: #4D43C8;
+        color: white;
+        font-size: 24px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        transition: all 0.3s ease;
+    }
+    
+    .scroll-btn:hover {
+        background-color: #5a4eec;
+        transform: translateY(-3px);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+    }
+    
+    .scroll-btn:active {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    }
+
+    .ai-assistant-page {
+        margin: 20px 203px;
+        padding: 30px;
+        background: #fff;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    }
+
+    /* 标题区域 */
+    .header-title {
+        text-align: center;
+        margin-bottom: 40px;
+        background-color: #fff;
+        display: flex;
+    }
+
+    .title-text1 {
+        margin-left: 20px;
+        height: 72px;
+        opacity: 1;
+
+        font-size: 38px;
+        font-weight: normal;
+        line-height: 72px;
+        display: flex;
+        align-items: flex-end;
+        letter-spacing: 0px;
+
+        font-variation-settings: "opsz" auto;
+        /* AI */
+        color: #4D43C8;
+        /* 加个倾斜 */
+        transform: skewX(-10deg);
+
+    }
+
+    .title-text2 {
+        margin-left: 10px;
+        height: 72px;
+        opacity: 1;
+
+        font-size: 38px;
+        font-weight: normal;
+        line-height: 72px;
+        display: flex;
+        align-items: flex-end;
+        letter-spacing: 0px;
+
+        font-variation-settings: "opsz" auto;
+
+        /* 问答 */
+        color: #21212F;
+    }
+
+    /* 聊天容器 - 使用ElementUI样式 */
+    .chat-container {
+        margin-bottom: 40px;
+        padding: 10px;
+        background: linear-gradient(to top right, #fff, #e4fcf4);
+
+    }
+
+    /* 消息样式 */
+    .ai-message,
+    .user-message {
+        display: flex;
+        margin-bottom: 30px;
+        align-items: flex-start;
+        animation: fadeIn 0.3s ease-in-out;
+    }
+
+    .user-message {
+        flex-direction: row-reverse;
+    }
+
+    /* 头像样式 */
+    .avatar-circle {
+        width: 70px;
+        height: 70px;
+        border-radius: 50%;
+        background-color: #3b77f6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    .user-avatar {
+        width: 70px;
+        height: 70px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        background: linear-gradient(to top right, #4c49e2, #d83bec);
+    }
+
+    .avatar-text {
+        color: #fff;
+        font-size: 30px;
+        font-weight: bold;
+    }
+
+    /* 消息内容 - ElementUI样式优化 */
+    .message-content {
+        flex: 1;
+        background-color: #fff;
+        padding: 20px 24px;
+        max-width: 75%;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        line-height: 34px;
+        margin: 0 20px;
+    }
+
+    .user-content {
+        background-color: #fff;
+    }
+
+    .message-text {
+        word-break: break-all;
+
+        font-family: Roboto;
+        font-size: 16px;
+        font-weight: normal;
+        line-height: 24px;
+        letter-spacing: 0px;
+
+        font-variation-settings: "opsz" auto;
+        font-feature-settings: "kern" on;
+        color: #000000;
+    }
+
+    /* Markdown样式支持 */
+    .message-text h3 {
+        font-size: 36px;
+        font-weight: 600;
+        color: #2c3e50;
+        margin-bottom: 16px;
+        margin-top: 16px;
+    }
+
+    .message-text strong {
+        font-weight: 600;
+        color: #2c3e50;
+    }
+
+    .message-text pre {
+        background-color: #f5f5f5;
+        border-radius: 8px;
+        padding: 16px 20px;
+        margin: 16px 0;
+        overflow-x: auto;
+    }
+
+    .message-text code {
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 16px;
+        background-color: #f5f5f5;
+        padding: 4px 8px;
+        border-radius: 4px;
+    }
+
+    .message-text ul,
+    .message-text ol {
+        padding-left: 40px;
+        margin: 16px 0;
+    }
+
+    .message-text li {
+        margin-bottom: 8px;
+    }
+
+    /* 项目信息列表 */
+    .info-list {
+        margin-top: 20px;
+    }
+
+    .info-item {
+        font-size: 28px;
+        color: #555;
+        margin-bottom: 14px;
+        line-height: 1.5;
+        padding-left: 20px;
+        position: relative;
+    }
+
+    .info-item::before {
+        content: '•';
+        position: absolute;
+        left: 0;
+        color: #667eea;
+        font-size: 32px;
+    }
+
+    /* 代码块容器 */
+    .code-block-container {
+        position: relative;
+        margin: 16px 0;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        transition: all 0.3s ease;
+    }
+
+    /* 代码框工具栏 */
+    .code-block-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background-color: #e9ecef;
+        padding: 8px 16px;
+        border-bottom: 1px solid #dee2e6;
+        transition: background-color 0.3s ease;
+    }
+
+    .code-block-toolbar.dark {
+        background-color: #2d3748;
+        border-bottom: 1px solid #4a5568;
+    }
+
+    .toolbar-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .toolbar-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    /* 工具栏按钮 */
+    .toolbar-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 14px;
+        color: #495057;
+        transition: all 0.2s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .toolbar-btn:hover {
+        background-color: rgba(0, 0, 0, 0.08);
+        color: #000;
+    }
+
+    /* 已复制状态样式 */
+    .toolbar-btn.copied {
+        background-color: #67c23a;
+        color: white;
+        border-color: #67c23a;
+    }
+
+    .toolbar-btn.copied:hover {
+        background-color: #5daf34;
+        border-color: #5daf34;
+    }
+
+    /* 已引用状态样式 */
+    .toolbar-btn.quoted {
+        background-color: #409eff;
+        color: white;
+        border-color: #409eff;
+    }
+
+    .toolbar-btn.quoted:hover {
+        background-color: #66b1ff;
+        border-color: #66b1ff;
+    }
+
+    /* 暗黑模式按钮激活状态 */
+    .toolbar-btn.active-dark {
+        background-color: #6c757d;
+        color: #f8f9fa;
+        border-color: #6c757d;
+    }
+
+    .toolbar-btn.active-dark:hover {
+        background-color: #5a6268;
+        border-color: #545b62;
+    }
+
+    /* 暗黑模式样式 */
+    .code-block-container.dark-mode {
+        background-color: #282c34;
+        border-color: #4b5263;
+    }
+
+    .code-block-container.dark-mode .code-block-toolbar {
+        background-color: #21252b;
+        border-color: #4b5263;
+    }
+
+    .code-block-container.dark-mode .lang-label {
+        color: #abb2bf;
+    }
+
+    .code-block-container.dark-mode .toolbar-btn {
+        background-color: #3e4451;
+        color: #abb2bf;
+        border-color: #4b5263;
+    }
+
+    .code-block-container.dark-mode .toolbar-btn:hover {
+        background-color: #4b5263;
+        border-color: #5c6370;
+    }
+
+    .code-block-container.dark-mode .code-content pre {
+        background-color: #282c34;
+        color: #abb2bf;
+    }
+
+    .code-block-container.dark-mode .code-content code {
+        background-color: #282c34;
+        color: #abb2bf;
+    }
+
+    /* 最大化按钮激活状态 */
+    .toolbar-btn.active-maximize {
+        background-color: #e6a23c;
+        color: white;
+        border-color: #e6a23c;
+    }
+
+    .toolbar-btn.active-maximize:hover {
+        background-color: #ebb563;
+        border-color: #ebb563;
+    }
+
+    /* 最大化状态样式 */
+    .code-block-container.maximized {
+        transition: all 0.3s ease;
+    }
+
+    .code-block-container.maximized .code-block-toolbar {
+        border-radius: 0;
+    }
+
+    .code-block-container.maximized .code-content {
+        height: calc(100vh - 40px);
+        max-height: none;
+        overflow: auto;
+    }
+
+    .code-block-container.maximized .code-content pre {
+        height: 100%;
+        max-height: none;
+    }
+    
+    /* 滚动按钮样式 */
+    .scroll-buttons {
+        position: fixed;
+        bottom: 30px;
+        right: 30px;
+        z-index: 9998;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    
+    .scroll-btn {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background-color: #4D43C8;
+        color: white;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .scroll-btn:hover {
+        background-color: #5C54E8;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+    }
+    
+    .scroll-top {
+        margin-bottom: 10px;
+    }
+    
+    /* 代码内容区域 */
+    .code-content {
+        max-height: 400px;
+        overflow: auto;
+        transition: max-height 0.3s ease;
+    }
+
+    .code-content.collapsed {
+        max-height: 0;
+    }
+
+    .code-content pre {
+        margin: 0;
+        border-radius: 0;
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
+
+    /* 暗黑模式样式 */
+    .code-block-container.dark {
+        background-color: #1a202c;
+    }
+
+    .code-block-container.dark pre {
+        background-color: #1a202c;
+        color: #e2e8f0;
+    }
+
+    .code-block-container.dark code {
+        background-color: #1a202c;
+        color: #e2e8f0;
+    }
+
+    /* 最大化样式 */
+    .code-block-container.maximized {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1000;
+        border-radius: 0;
+    }
+
+    .code-block-container.maximized .code-content {
+        max-height: calc(100vh - 50px);
+        height: calc(100vh - 50px);
+    }
+
+    /* 代码块示例 */
+    .code-block {
+        width: 100%;
+        height: 240px;
+        margin-top: 20px;
+        background-color: #f8f9fa;
+        position: relative;
+        padding: 20px;
+        overflow: hidden;
+    }
+
+    .code-block::after {
+        content: '代码块示例';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: #999;
+        font-size: 26px;
+    }
+
+    /* 操作按钮区域 */
+    .action-buttons {
+        display: flex;
+        /* justify-content: space-between; */
+        margin-bottom: 40px;
+        /* gap: 20px; */
+    }
+
+
+    /* 评论区域 - ElementUI样式优化 */
+    .comment-section {
+        margin-bottom: 40px;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .comment-input {
+        margin-bottom: 20px;
+        border-radius: 8px;
+    }
+
+    /* 附件区域 - ElementUI样式优化 */
+    .attachment-section {
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    .section-title {
+
+        height: 28px;
+        opacity: 1;
+
+        font-family: Roboto;
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 28px;
+        letter-spacing: 0px;
+
+        font-feature-settings: "kern" on;
+        color: #111827;
+    }
+
+    .attachment-list {
+        margin-top: 16px;
+    }
+
+    .attachment-item {
+        display: flex;
+        align-items: center;
+        padding: 20px 24px;
+        background-color: #f5f8ff;
+        cursor: pointer;
+        border-radius: 8px;
+        transition: all 0.2s ease;
+        margin-bottom: 16px;
+    }
+
+    .attachment-item:hover {
+        background-color: #e6f0ff;
+        transform: translateY(-2px);
+    }
+
+    .attachment-icon {
+        width: 40px;
+        height: 40px;
+        margin-right: 16px;
+        font-size: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .attachment-name {
+        flex: 1;
+
+        height: 24px;
+        opacity: 1;
+
+        font-family: Roboto;
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 24px;
+        letter-spacing: 0px;
+
+        font-feature-settings: "kern" on;
+        color: #111827;
+    }
+
+    /* ElementUI按钮样式优化 */
+    .el-button {
+        border-radius: 6px;
+        transition: all 0.2s ease;
+    }
+
+    .el-button--primary {
+        background-color: #0066cc;
+        border-color: #0066cc;
+    }
+
+    .el-button--primary:hover {
+        background-color: #0052a3;
+        border-color: #0052a3;
+    }
+
+    .download-btn {
+        font-size: 24px;
+        padding: 8px 16px;
+        color: #fff;
+    }
+
+    /* 动画效果 */
+    @keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    /* 响应式设计 */
+    @media (max-width: 768px) {
+        .ai-assistant-page {
+            padding: 20px;
+        }
+
+        .message-content {
+            max-width: 85%;
+        }
+
+        .action-buttons {
+            flex-direction: column;
+        }
+    }
+
+    .sendStyle {
+        display: flex;
+    }
+
+    .flex {
+        flex: 1;
+    }
+</style>

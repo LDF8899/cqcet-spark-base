@@ -1,0 +1,936 @@
+<div class="components_AiDialog_AiDialog">
+  <!-- <div class="ai-float-btn" @click="openAI" @mousedown="onButtonMouseDown" @mouseup="onButtonMouseUp">
+    <span>AI</span>
+  </div> -->
+  <div class="ai-float-window" v-if="aiVisible" :class="['ai-mode-' + aiMode]"
+    :style="aiMode === 'float' ? {left: aiPos.left + 'px', top: aiPos.top + 'px'} : {}">
+    <div class="ai-float-gradient-bar"></div>
+    <div class="ai-float-header" @mousedown="onAIMouseDown">
+      <span class="ai-float-title">AI 智能助手</span>
+      <div class="ai-float-header-btns">
+        <!-- 吸附/悬浮切换按钮 -->
+        <i v-if="aiMode !== 'drawer'" class="el-icon-arrow-right" title="吸附到右侧边栏" @click.stop="toggleDrawer"></i>
+        <i v-if="aiMode === 'drawer'" class="el-icon-arrow-left" title="恢复悬浮模式" @click.stop="toggleDrawer"></i>
+
+        <!-- 全屏/退出全屏切换按钮 -->
+        <i v-if="aiMode !== 'fullscreen'" class="el-icon-full-screen" title="进入全屏模式" @click.stop="toggleFullscreen"></i>
+        <i v-if="aiMode === 'fullscreen'" class="el-icon-copy-document" title="退出全屏模式"
+          @click.stop="toggleFullscreen"></i>
+
+        <!-- 关闭按钮 -->
+        <button class="ai-float-close" @click="closeAI" title="关闭AI助手">×</button>
+      </div>
+    </div>
+    <div v-if="aiMode === 'fullscreen'" class="ai-float-fullscreen-layout">
+      <div class="ai-float-sidebar">
+        <div class="ai-sidebar-title">AI 智能助手</div>
+        <div class="ai-sidebar-bottom">
+          <button class="ai-sidebar-newchat" @click="newChat">
+            <i class="el-icon-plus" style="margin-right: 8px;"></i>
+            新建会话
+          </button>
+        </div>
+      </div>
+      <div class="ai-float-main">
+        <div class="ai-float-content ai-welcome-content">
+          <!-- 默认聊天/欢迎 -->
+          <div v-if="chatHistory.length === 0" class="ai-welcome-center">
+            <div class="ai-welcome-icon">🤖</div>
+            <div class="ai-welcome-hi">你好，我是</div>
+            <div class="ai-welcome-name"><span class="ai-gradient">AI 智能助手</span></div>
+            <div class="ai-welcome-questions">
+              <div class="ai-question-row ai-fadein" v-for="(q, index) in aiQuestions" :key="q"
+                :style="{animationDelay: (index * 0.1) + 's'}" @click="aiQuestionClick(q)">
+                <span>{{q}}</span>
+                <span class="ai-arrow">→</span>
+              </div>
+            </div>
+          </div>
+          <div v-else class="ai-chat-content">
+            <!-- 回到底部按钮 -->
+            <div v-if="showScrollToBottomButton" class="ai-scroll-to-bottom-btn" @click="manualScrollToBottom">
+              <i class="el-icon-arrow-down"></i>
+              <span>回到底部</span>
+            </div>
+
+            <div v-for="(msg, idx) in chatHistory" :key="idx" :class="['ai-msg', msg.sender]">
+              <div class="ai-msg-inner-wrapper" style="position:relative;">
+                <div v-if="!msg.type" class="ai-msg-inner" v-html="md.render(msg.content)"></div>
+
+                <!-- 重试按钮 -->
+                <div v-else-if="msg.type === 'retry'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+                  <div class="ai-retry-section">
+                    <div class="ai-retry-content">
+                      <i class="el-icon-warning" style="color:#dc2626;margin-right:8px;"></i>
+                      <span>{{ msg.content }}</span>
+                    </div>
+                    <button class="ai-retry-btn" @click="retryRequest(msg.originalQuery)">
+                      <i class="el-icon-refresh"></i>
+                      重试
+                    </button>
+                  </div>
+                </div>
+                <!-- 智慧引导消息样式 -->
+                <div v-else-if="msg.type==='wisdom'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+                  <div class="ai-wisdom-container">
+                    <div class="ai-wisdom-title" style="margin-top:-4px;">{{ msg.courseTitle }} · 未完成章节：{{
+                      msg.unfinishedCount }}</div>
+                    <!-- <div class="ai-wisdom-header">能力对比图谱</div>
+                    <div class="ai-wisdom-radar" :id="'wisdomRadar_' + msg.id"></div>
+                    <div class="ai-wisdom-legend">
+                      <span class="legend-item legend-student"></span>
+                      <span>学生能力</span>
+                      <span class="legend-gap"></span>
+                      <span class="legend-item legend-course"></span>
+                      <span>课程要求</span>
+                    </div> -->
+                    <div class="ai-wisdom-body">
+                      <!-- 顶部提示语 -->
+                      <div v-if="msg.showContinueLearning"
+                        style="text-align:center;padding:16px 0;margin-bottom:16px;background:#f0f9ff;border:1px solid #0ea5e9;border-radius:12px;">
+                        <div style="font-size:16px;font-weight:600;color:#0c4a6e;margin-bottom:8px;">今日是想学习什么内容呢？</div>
+                        <div style="font-size:14px;color:#0369a1;">我可以帮忙规划今日的学习课程：</div>
+                      </div>
+
+                      <div class="ai-wisdom-title">未完成章节</div>
+                      <div class="ai-wisdom-grid">
+                        <div class="ai-wisdom-card" v-for="item in (msg.unfinishedChapters||[])" :key="item.chapterId"
+                          @click="openChapterDetail(item)">
+                          <div class="card-title">{{ item.chapterTitle || '章节' }}</div>
+                          <div class="card-sub">进度：{{ (Number(item.chapterProgress) || 0).toFixed(0) }}%</div>
+                        </div>
+                        <div v-if="!msg.unfinishedChapters || msg.unfinishedChapters.length === 0"
+                          class="ai-wisdom-empty">恭喜，已完成全部章节！</div>
+                      </div>
+
+                      <!-- 底部提示语 -->
+                      <div v-if="msg.showContinueLearning"
+                        style="text-align:center;margin-top:16px;color:#718096;font-size:14px;font-style:italic;">
+                        请选择想要学习的内容吧～
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- 子章节列表消息 -->
+                <!-- 子章节列表消息 -->
+                <div v-else-if="msg.type==='subChapters'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+                  <div class="ai-wisdom-container ai-subchapters-container">
+                    <div class="ai-wisdom-title" style="margin-top:-4px;">{{ msg.chapterTitle }} · 子章节列表</div>
+                    <div class="ai-wisdom-body">
+                      <div class="ai-wisdom-title">请选择要学习的子章节</div>
+                      <div class="ai-subchapters-grid">
+                        <div class="ai-wisdom-card" v-for="item in (msg.subChapters||[])" :key="item.id"
+                          @click="openSubChapter(item)">
+                          <div class="card-title">{{ item.title || '子章节' }}</div>
+                          <div class="card-sub">类型：{{ item.type === '2' ? '二级章节' : (item.type === '3' ? '三级章节' : '其他')
+                            }}</div>
+                        </div>
+                        <div v-if="!msg.subChapters || msg.subChapters.length === 0" class="ai-wisdom-empty">该章节没有子章节
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- 章节材料清单消息 -->
+                <div v-else-if="msg.type==='materials'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    <div
+                      style="font-weight:700;color:#2d3748;font-size:16px;display:flex;align-items:center;justify-content:space-between;">
+                      <span>{{ msg.chapterTitle }} · 学习资料</span>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        <button v-if="msg.actions && msg.actions.canMarkLearned" class="ai-control-btn"
+                          @click="handleMaterialsLearned(msg.chapterId, msg.chapterTitle)" title="标记资料已学完">
+                          <i class="el-icon-finished"></i>
+                          <span style="font-size:12px;">模拟完成资料</span>
+                        </button>
+                        <!-- <button v-if="msg.actions && msg.actions.canSimulateHomework" class="ai-control-btn"
+                          @click="simulateHomeworkComplete(msg.chapterId, msg.chapterTitle)" title="模拟作业完成">
+                          <i class="el-icon-magic-stick"></i>
+                          <span style="font-size:12px;">模拟作业完成</span>
+                        </button> -->
+                      </div>
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                      <div style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                        <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">视频</div>
+                        <div v-for="v in (msg.videos||[])" :key="v.id"
+                          :style="{'background': v.completed ? '#e6ffed' : '#f9fafb'}"
+                          style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                          <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                            <span>{{ v.title || '视频' }}</span>
+                            <i v-if="v.completed" class="el-icon-success" style="color:#38a169;"></i>
+                          </div>
+                          <button class="ai-control-btn" @click="openMaterialPreview(v,'video')" title="打开视频">
+                            <i class="el-icon-video-camera"></i>
+                          </button>
+                        </div>
+                        <div v-if="!msg.videos || msg.videos.length===0" style="color:#a0aec0;font-size:12px;">暂无视频
+                        </div>
+                      </div>
+                      <div style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                        <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">课程资料</div>
+                        <div v-for="m in (msg.materials||[])" :key="m.materialId"
+                          :style="{'background': m.completed ? '#e6ffed' : '#f9fafb'}"
+                          style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                          <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                            <span>{{ m.materialName || '资料' }}</span>
+                            <i v-if="m.completed" class="el-icon-success" style="color:#38a169;"></i>
+                          </div>
+                          <button class="ai-control-btn" @click="openMaterialPreview(m,'material')" title="打开资料">
+                            <i class="el-icon-document"></i>
+                          </button>
+                        </div>
+                        <div v-if="!msg.materials || msg.materials.length===0" style="color:#a0aec0;font-size:12px;">
+                          暂无资料</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- 课程作业提示 -->
+                <div v-else-if="msg.type==='homeworkPrompt'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+                  <div style="display:flex;flex-direction:column;gap:8px;">
+                    <div style="font-weight:700;color:#2d3748;font-size:16px;">{{ msg.chapterTitle }} · 课程作业</div>
+
+                    <!-- 错误提示和重试按钮 -->
+                    <div v-if="practiceQueryError"
+                      style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px;margin-bottom:8px;">
+                      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                        <i class="el-icon-warning" style="color:#dc2626;font-size:16px;"></i>
+                        <span style="color:#dc2626;font-weight:600;">查询失败</span>
+                      </div>
+                      <div style="color:#7f1d1d;font-size:14px;margin-bottom:12px;">{{ practiceQueryErrorMessage }}
+                      </div>
+                      <button class="ai-control-btn" @click="retryPracticeQuery"
+                        style="background:#dc2626;color:#fff;border-color:#dc2626;">
+                        <i class="el-icon-refresh" style="margin-right:6px;"></i>
+                        <span style="font-size:12px;">重试查询</span>
+                      </button>
+                    </div>
+
+                    <div v-for="hw in (msg.homeworks||[]).filter(h => !h.completed)" :key="hw.id"
+                      style="display:flex;align-items:center;justify-content:space-between;background:#f9fafb;border:1px solid rgba(0,0,0,0.06);border-radius:10px;padding:10px 12px;">
+                      <div style="display:flex;align-items:center;gap:8px;color:#2d3748;">
+                        <i class="el-icon-warning" style="color:#f59e0b;"></i>
+                        <span>{{ hw.name || '课程作业' }}</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        <button class="ai-control-btn"
+                          @click="startHomeworkFromPrompt(hw.id, msg.chapterId, msg.chapterTitle)">
+                          <i class="el-icon-caret-right"></i>
+                          <span style="font-size:12px;">开始练习</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!-- 自主练习提示 -->
+                <div v-else-if="msg.type==='selfPracticePrompt'" class="ai-msg-inner"
+                  style="width:100%;max-width:100%;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <div style="color:#2d3748;">
+                      已完成该章节自主练习 {{msg.completedCount}}/{{msg.requiredCount}} 次，建议继续完成至 {{msg.requiredCount}} 次。
+                    </div>
+                    <button class="ai-control-btn" @click="generateSelfPracticeAndOpen(msg.chapterId)">
+                      <i class="el-icon-plus"></i>
+                      <span style="font-size:12px;">生成自主练习</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 自主练习列表 -->
+                <div v-else-if="msg.type==='selfPracticeList'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    <div
+                      style="font-weight:700;color:#2d3748;font-size:16px;display:flex;align-items:center;justify-content:space-between;">
+                      <span>选择未完成的自主练习</span>
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        <button class="ai-control-btn" @click="simulateChapterComplete(msg.chapterId, msg.chapterTitle)"
+                          title="模拟章节完成" style="background:#667eea;color:#fff;border-color:#667eea;">
+                          <i class="el-icon-check"></i>
+                          <span style="font-size:12px;">模拟章节完成</span>
+                        </button>
+                        <button class="ai-control-btn"
+                          @click="simulateSelfPracticeComplete(msg.chapterId, msg.chapterTitle)" title="模拟完成所有练习"
+                          style="background:#38a169;color:#fff;border-color:#38a169;">
+                          <i class="el-icon-success"></i>
+                          <span style="font-size:12px;">模拟完成</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div v-for="practice in (msg.practices||[])" :key="practice.id"
+                      style="display:flex;align-items:center;justify-content:space-between;background:#f9fafb;border:1px solid rgba(0,0,0,0.06);border-radius:10px;padding:10px 12px;">
+                      <div style="color:#2d3748;display:flex;align-items:center;gap:8px;">
+                        <i class="el-icon-document" style="color:#667eea;"></i>
+                        <span>{{ practice.name }}</span>
+                        <!-- <span style="font-size:12px;color:#718096;">{{ practice.createTime }}</span> -->
+                      </div>
+                      <button class="ai-control-btn"
+                        @click="openSelfPractice(practice.id, msg.chapterId, msg.chapterTitle)">
+                        <i class="el-icon-caret-right"></i>
+                        <span style="font-size:12px;">开始练习</span>
+                      </button>
+                    </div>
+                    <div style="display:flex;justify-content:center;margin-top:8px;">
+                      <button class="ai-control-btn" @click="generateNewSelfPractice(msg.chapterId)"
+                        style="background:#667eea;color:#fff;border-color:#667eea;">
+                        <i class="el-icon-plus"></i>
+                        <span style="font-size:12px;">生成新练习</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 继续学习提示 -->
+                <div v-else-if="msg.type==='continueLearningPrompt'" class="ai-msg-inner"
+                  style="width:100%;max-width:100%;">
+                  <div class="ai-continue-learning-container">
+                    <!-- 顶部图标和标题 -->
+                    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+                      <div
+                        style="width:48px;height:48px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;">
+                        🎯
+                      </div>
+                      <div style="flex:1;">
+                        <div style="font-weight:700;color:#2d3748;font-size:18px;margin-bottom:4px;">章节学习完成</div>
+                        <div style="color:#718096;font-size:14px;">检测到还有 {{ msg.unfinishedChapters.length }} 个章节未完成
+                        </div>
+                      </div>
+                    </div>
+
+
+
+                    <!-- 操作按钮 -->
+                    <div style="display:flex;flex-direction:column;gap:12px;">
+                      <button class="ai-control-btn" @click="handleContinueLearning(msg.unfinishedChapters)"
+                        style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;border:none;padding:14px 24px;font-size:15px;font-weight:600;border-radius:10px;box-shadow:0 4px 12px rgba(102,126,234,0.3);transition:all 0.3s ease;">
+                        <i class="el-icon-caret-right" style="margin-right:8px;"></i>
+                        继续学习
+                      </button>
+                      <button class="ai-control-btn" @click="handleLaterLearning(msg.unfinishedChapters)"
+                        style="background:#fff;color:#64748b;border:2px solid #e2e8f0;padding:12px 24px;font-size:14px;font-weight:500;border-radius:10px;transition:all 0.3s ease;">
+                        <i class="el-icon-time" style="margin-right:8px;"></i>
+                        稍后再说
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 剩余内容提示 -->
+                <div v-else-if="msg.type==='remainingContent'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    <div
+                      style="font-weight:700;color:#2d3748;font-size:16px;display:flex;align-items:center;justify-content:space-between;">
+                      <span>{{ msg.chapterTitle }} · 还有 {{ msg.totalRemaining }} 项内容待完成</span>
+                      <button class="ai-control-btn"
+                        @click="simulateAllContentComplete(msg.chapterId, msg.chapterTitle)" title="模拟完成所有内容"
+                        style="background:#38a169;color:#fff;border-color:#38a169;">
+                        <i class="el-icon-success"></i>
+                        <span style="font-size:12px;">模拟全部完成</span>
+                      </button>
+                    </div>
+
+                    <!-- 剩余视频和资料 -->
+                    <div v-if="msg.remainingMaterials && msg.remainingMaterials.length > 0"
+                      style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                      <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">待学习内容</div>
+                      <div v-for="item in msg.remainingMaterials" :key="item.type + '_' + (item.id || item.materialId)"
+                        style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                        <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                          <i :class="item.type === 'video' ? 'el-icon-video-camera' : 'el-icon-document'"
+                            style="color:#667eea;"></i>
+                          <span>{{ item.title || item.materialName }}</span>
+                        </div>
+                        <button class="ai-control-btn" @click="continueLearningMaterial(item)">
+                          <i class="el-icon-caret-right"></i>
+                          <span style="font-size:12px;">继续学习</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- 剩余课程作业 -->
+                    <div v-if="msg.remainingHomework && msg.remainingHomework.length > 0"
+                      style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                      <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">待完成作业</div>
+
+                      <!-- 错误提示和重试按钮 -->
+                      <div v-if="practiceQueryError"
+                        style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px;margin-bottom:12px;">
+                        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                          <i class="el-icon-warning" style="color:#dc2626;font-size:16px;"></i>
+                          <span style="color:#dc2626;font-weight:600;">查询失败</span>
+                        </div>
+                        <div style="color:#7f1d1d;font-size:14px;margin-bottom:12px;">{{ practiceQueryErrorMessage }}
+                        </div>
+                        <button class="ai-control-btn" @click="retryPracticeQuery"
+                          style="background:#dc2626;color:#fff;border-color:#dc2626;">
+                          <i class="el-icon-refresh" style="margin-right:6px;"></i>
+                          <span style="font-size:12px;">重试查询</span>
+                        </button>
+                      </div>
+
+                      <div v-for="homework in msg.remainingHomework" :key="'hw_' + homework.id"
+                        style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                        <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                          <i class="el-icon-edit-outline" style="color:#f59e0b;"></i>
+                          <span>{{ homework.name }}</span>
+                        </div>
+                        <button class="ai-control-btn"
+                          @click="continueHomework(homework, msg.chapterId, msg.chapterTitle)">
+                          <i class="el-icon-caret-right"></i>
+                          <span style="font-size:12px;">开始作业</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- 剩余自主练习 -->
+                    <div v-if="msg.remainingSelfPractice && msg.remainingSelfPractice.length > 0"
+                      style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                      <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">待完成练习</div>
+                      <div v-for="practice in msg.remainingSelfPractice" :key="'sp_' + practice.id"
+                        style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                        <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                          <i class="el-icon-document" style="color:#667eea;"></i>
+                          <span>{{ practice.name }}</span>
+                          <!-- <span style="font-size:12px;color:#718096;">{{ practice.createTime }}</span> -->
+                        </div>
+                        <button class="ai-control-btn"
+                          @click="continueSelfPractice(practice, msg.chapterId, msg.chapterTitle)">
+                          <i class="el-icon-caret-right"></i>
+                          <span style="font-size:12px;">开始练习</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 生成的自主练习展示 -->
+                <div v-else-if="msg.type==='generatedSelfPractice'" class="ai-msg-inner"
+                  style="width:100%;max-width:100%;">
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    <div
+                      style="font-weight:700;color:#2d3748;font-size:16px;display:flex;align-items:center;justify-content:space-between;">
+                      <span>新生成的自主练习</span>
+                      <button class="ai-control-btn" @click="openSelfPractice(msg.practiceId)"
+                        style="background:#667eea;color:#fff;border-color:#667eea;">
+                        <i class="el-icon-caret-right"></i>
+                        <span style="font-size:12px;">开始练习</span>
+                      </button>
+                    </div>
+                    <div style="background:#f0f9ff;border:1px solid #0ea5e9;border-radius:10px;padding:12px;">
+                      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                        <i class="el-icon-document" style="color:#0ea5e9;"></i>
+                        <span style="font-weight:600;color:#0c4a6e;">{{ msg.practiceName || '自主练习' }}</span>
+                      </div>
+                      <div style="font-size:12px;color:#0369a1;">
+                        练习ID: {{ msg.practiceId }} | 生成时间: {{ msg.generateTime }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <div v-if="isTyping" class="ai-msg bot">
+              <div class="ai-msg-inner">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span>AI正在思考</span>
+                  <div class="typing-dots">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-for="(msg, lidx) in chatHistory" :key="'loading-'+lidx" v-if="msg.type==='loading'"
+              class="ai-msg bot">
+              <div class="ai-msg-inner">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <i class="el-icon-loading"></i>
+                  <span>{{ msg.content || '正在加载' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ai-welcome-input-row">
+            <div ref="aiTextarea" class="ai-input-editor" contenteditable="true" @input="handleInput"
+              @keydown="handleKeydown" @paste="handlePaste" @focus="handleFocus" @blur="handleBlur"
+              data-placeholder="发消息、输入@ 选择技能或 / 选择文件"></div>
+            <div class="ai-input-controls">
+              <div class="ai-controls-left">
+                <button class="ai-control-btn" @click="attachFile" title="附件">
+                  <i class="el-icon-paperclip"></i>
+                </button>
+                <div class="ai-skill-dropdown" :class="{ 'active': skillMenuVisible }">
+                  <button class="ai-control-btn" @click="toggleSkillMenu" title="技能">
+                    <i class="el-icon-menu"></i>
+                    <span style="margin-left: 4px;">技能</span>
+                  </button>
+                  <div v-if="skillMenuVisible" class="ai-skill-menu">
+                    <div class="ai-skill-item" @click="selectSkill('wisdom')">
+                      <i class="el-icon-s-opportunity"></i>
+                      <span>智慧引导</span>
+                    </div>
+                    <div class="ai-skill-item" @click="selectSkill('learning')">
+                      <i class="el-icon-reading"></i>
+                      <span>学习模式</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="ai-controls-right">
+                <button class="ai-control-btn" @click="cutText" title="剪切">
+                  <i class="el-icon-scissors"></i>
+                </button>
+                <button class="ai-control-btn" @click="voiceInput" title="语音输入">
+                  <i class="el-icon-microphone"></i>
+                </button>
+                <div class="ai-control-separator"></div>
+                <button class="ai-send-btn" :disabled="!aiInput.trim()" @click="sendMessage" title="发送消息">
+                  <i class="el-icon-top"></i>
+                </button>
+              </div>
+
+            </div>
+          </div>
+          <div class="ai-welcome-tip">💡 内容由 AI 生成，仅供参考，您据此所作判断及操作均由您自行承担责任。</div>
+        </div>
+      </div>
+    </div>
+    <div v-else class="ai-float-content ai-welcome-content">
+      <!-- 聊天/欢迎 -->
+      <div v-if="chatHistory.length === 0" class="ai-welcome-center">
+        <div class="ai-welcome-icon">🤖</div>
+        <div class="ai-welcome-hi">你好，我是</div>
+        <div class="ai-welcome-name"><span class="ai-gradient">AI 智能助手</span></div>
+        <div class="ai-question-row ai-fadein" v-for="(q, index) in aiQuestions" :key="q"
+          :style="{animationDelay: (index * 0.1) + 's'}" @click="aiQuestionClick(q)">
+          <span>{{q}}</span>
+          <span class="ai-arrow">→</span>
+        </div>
+      </div>
+      <div v-if="chatHistory.length > 0" class="ai-chat-content">
+        <div v-for="(msg, idx) in chatHistory" :key="idx" :class="['ai-msg', msg.sender]">
+          <div class="ai-msg-inner-wrapper" style="position:relative;">
+            <div v-if="!msg.type" class="ai-msg-inner" v-html="md.render(msg.content)"></div>
+            <div v-else-if="msg.type==='wisdom'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+              <div class="ai-wisdom-container">
+                <div class="ai-wisdom-title" style="margin-top:-4px;">{{ msg.courseTitle }} · 未完成章节：{{
+                  msg.unfinishedCount }}</div>
+                <!-- <div class="ai-wisdom-header">能力对比图谱</div>
+                <div class="ai-wisdom-radar" :id="'wisdomRadar_' + msg.id"></div>
+                <div class="ai-wisdom-legend">
+                  <span class="legend-item legend-student"></span>
+                  <span>学生能力</span>
+                  <span class="legend-gap"></span>
+                  <span class="legend-item legend-course"></span>
+                  <span>课程要求</span>
+                </div> -->
+                <div class="ai-wisdom-body">
+                  <!-- 顶部提示语 -->
+                  <div v-if="msg.showContinueLearning"
+                    style="text-align:center;padding:16px 0;margin-bottom:16px;background:#f0f9ff;border:1px solid #0ea5e9;border-radius:12px;">
+                    <div style="font-size:16px;font-weight:600;color:#0c4a6e;margin-bottom:8px;">今日是想学习什么内容呢？</div>
+                    <div style="font-size:14px;color:#0369a1;">我可以帮忙规划今日的学习课程：</div>
+                  </div>
+
+                  <div class="ai-wisdom-title">未完成章节</div>
+                  <div class="ai-wisdom-grid">
+                    <div class="ai-wisdom-card" v-for="item in (msg.unfinishedChapters||[])" :key="item.chapterId"
+                      @click="openChapterDetail(item)">
+                      <div class="card-title">{{ item.chapterTitle || '章节' }}</div>
+                      <div class="card-sub">进度：{{ (Number(item.chapterProgress) || 0).toFixed(0) }}%</div>
+                    </div>
+                    <div v-if="!msg.unfinishedChapters || msg.unfinishedChapters.length === 0" class="ai-wisdom-empty">
+                      恭喜，已完成全部章节！</div>
+                  </div>
+
+                  <!-- 底部提示语 -->
+                  <div v-if="msg.showContinueLearning"
+                    style="text-align:center;margin-top:16px;color:#718096;font-size:14px;font-style:italic;">
+                    请选择想要学习的内容吧～
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- 子章节列表消息 -->
+            <div v-else-if="msg.type==='subChapters'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+              <div class="ai-wisdom-container ai-subchapters-container">
+                <div class="ai-wisdom-title" style="margin-top:-4px;">{{ msg.chapterTitle }} · 子章节列表</div>
+                <div class="ai-wisdom-body">
+                  <div class="ai-wisdom-title">请选择要学习的子章节</div>
+                  <div class="ai-subchapters-grid">
+                    <div class="ai-wisdom-card" v-for="item in (msg.subChapters||[])" :key="item.id"
+                      @click="openSubChapter(item)">
+                      <div class="card-title">{{ item.title || '子章节' }}</div>
+                      <div class="card-sub">类型：{{ item.type === '2' ? '二级章节' : (item.type === '3' ? '三级章节' : '其他') }}
+                      </div>
+                    </div>
+                    <div v-if="!msg.subChapters || msg.subChapters.length === 0" class="ai-wisdom-empty">该章节没有子章节
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-else-if="msg.type==='materials'" class="ai-msg-inner" style="width:90%;max-width:90%;">
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div
+                  style="font-weight:700;color:#2d3748;font-size:16px;display:flex;align-items:center;justify-content:space-between;">
+                  <span>{{ msg.chapterTitle }} · 学习资料</span>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <button v-if="msg.actions && msg.actions.canMarkLearned" class="ai-control-btn"
+                      @click="handleMaterialsLearned(msg.chapterId, msg.chapterTitle)" title="标记资料已学完">
+                      <i class="el-icon-finished"></i>
+                      <span style="font-size:12px;">模拟完成资料</span>
+                    </button>
+                    <!-- <button v-if="msg.actions && msg.actions.canSimulateHomework" class="ai-control-btn"
+                      @click="simulateHomeworkComplete(msg.chapterId, msg.chapterTitle)" title="模拟作业完成">
+                      <i class="el-icon-magic-stick"></i>
+                      <span style="font-size:12px;">模拟作业完成</span>
+                    </button> -->
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                  <div style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                    <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">视频</div>
+                    <div v-for="v in (msg.videos||[])" :key="v.id"
+                      :style="{'background': v.completed ? '#e6ffed' : '#f9fafb'}"
+                      style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                      <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                        <span>{{ v.title || '视频' }}</span>
+                        <i v-if="v.completed" class="el-icon-success" style="color:#38a169;"></i>
+                      </div>
+                      <button class="ai-control-btn" @click="openMaterialPreview(v,'video')" title="打开视频">
+                        <i class="el-icon-video-camera"></i>
+                      </button>
+                    </div>
+                    <div v-if="!msg.videos || msg.videos.length===0" style="color:#a0aec0;font-size:12px;">暂无视频</div>
+                  </div>
+                  <div style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                    <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">课程资料</div>
+                    <div v-for="m in (msg.materials||[])" :key="m.materialId"
+                      :style="{'background': m.completed ? '#e6ffed' : '#f9fafb'}"
+                      style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                      <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                        <span>{{ m.materialName || '资料' }}</span>
+                        <i v-if="m.completed" class="el-icon-success" style="color:#38a169;"></i>
+                      </div>
+                      <button class="ai-control-btn" @click="openMaterialPreview(m,'material')" title="打开资料">
+                        <i class="el-icon-document"></i>
+                      </button>
+                    </div>
+                    <div v-if="!msg.materials || msg.materials.length===0" style="color:#a0aec0;font-size:12px;">暂无资料
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-else-if="msg.type==='homeworkPrompt'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div style="font-weight:700;color:#2d3748;font-size:16px;">{{ msg.chapterTitle }} · 课程作业</div>
+                <div v-for="hw in (msg.homeworks||[]).filter(h => !h.completed)" :key="hw.id"
+                  style="display:flex;align-items:center;justify-content:space-between;background:#f9fafb;border:1px solid rgba(0,0,0,0.06);border-radius:10px;padding:10px 12px;">
+                  <div style="display:flex;align-items:center;gap:8px;color:#2d3748;">
+                    <i class="el-icon-warning" style="color:#f59e0b;"></i>
+                    <span>{{ hw.name || '课程作业' }}</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <button class="ai-control-btn" @click="startHomeworkFromPrompt(hw.id)">
+                      <i class="el-icon-caret-right"></i>
+                      <span style="font-size:12px;">开始练习</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div v-else-if="msg.type==='selfPracticePrompt'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="color:#2d3748;">
+                  已完成该章节自主练习 {{msg.completedCount}}/{{msg.requiredCount}} 次，需要继续完成至 {{msg.requiredCount}} 次。
+                </div>
+                <button class="ai-control-btn" @click="generateSelfPracticeAndOpen(msg.chapterId)">
+                  <i class="el-icon-plus"></i>
+                  <span style="font-size:12px;">生成自主练习</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 自主练习列表 -->
+            <div v-else-if="msg.type==='selfPracticeList'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div
+                  style="font-weight:700;color:#2d3748;font-size:16px;display:flex;align-items:center;justify-content:space-between;">
+                  <span>选择未完成的自主练习</span>
+                  <button class="ai-control-btn" @click="simulateSelfPracticeComplete(msg.chapterId, msg.chapterTitle)"
+                    title="模拟完成所有练习" style="background:#38a169;color:#fff;border-color:#38a169;">
+                    <i class="el-icon-success"></i>
+                    <span style="font-size:12px;">模拟完成</span>
+                  </button>
+                </div>
+                <div v-for="practice in (msg.practices||[])" :key="practice.id"
+                  style="display:flex;align-items:center;justify-content:space-between;background:#f9fafb;border:1px solid rgba(0,0,0,0.06);border-radius:10px;padding:10px 12px;">
+                  <div style="color:#2d3748;display:flex;align-items:center;gap:8px;">
+                    <i class="el-icon-document" style="color:#667eea;"></i>
+                    <span>{{ practice.name }}</span>
+                    <!-- <span style="font-size:12px;color:#718096;">{{ practice.createTime }}</span> -->
+                  </div>
+                  <button class="ai-control-btn" @click="openSelfPractice(practice.id)">
+                    <i class="el-icon-caret-right"></i>
+                    <span style="font-size:12px;">开始练习</span>
+                  </button>
+                </div>
+                <div style="display:flex;justify-content:center;margin-top:8px;">
+                  <button class="ai-control-btn" @click="generateNewSelfPractice(msg.chapterId)"
+                    style="background:#667eea;color:#fff;border-color:#667eea;">
+                    <i class="el-icon-plus"></i>
+                    <span style="font-size:12px;">生成新练习</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <!-- 继续学习提示 -->
+            <div v-else-if="msg.type==='continueLearningPrompt'" class="ai-msg-inner"
+              style="width:100%;max-width:100%;">
+              <div class="ai-continue-learning-container">
+                <!-- 顶部图标和标题 -->
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+                  <div
+                    style="width:48px;height:48px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;">
+                    🎯
+                  </div>
+                  <div style="flex:1;">
+                    <div style="font-weight:700;color:#2d3748;font-size:18px;margin-bottom:4px;">章节学习完成</div>
+                    <div style="color:#718096;font-size:14px;">检测到还有 {{ msg.unfinishedChapters.length }} 个章节未完成
+                    </div>
+                  </div>
+                </div>
+
+
+
+                <!-- 操作按钮 -->
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  <button class="ai-control-btn" @click="handleContinueLearning(msg.unfinishedChapters)"
+                    style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;border:none;padding:14px 24px;font-size:15px;font-weight:600;border-radius:10px;box-shadow:0 4px 12px rgba(102,126,234,0.3);transition:all 0.3s ease;">
+                    <i class="el-icon-caret-right" style="margin-right:8px;"></i>
+                    继续学习
+                  </button>
+                  <button class="ai-control-btn" @click="handleLaterLearning(msg.unfinishedChapters)"
+                    style="background:#fff;color:#64748b;border:2px solid #e2e8f0;padding:12px 24px;font-size:14px;font-weight:500;border-radius:10px;transition:all 0.3s ease;">
+                    <i class="el-icon-time" style="margin-right:8px;"></i>
+                    稍后再说
+                  </button>
+                </div>
+              </div>
+            </div>
+            <!-- 剩余内容提示 -->
+            <div v-else-if="msg.type==='remainingContent'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div
+                  style="font-weight:700;color:#2d3748;font-size:16px;display:flex;align-items:center;justify-content:space-between;">
+                  <span>{{ msg.chapterTitle }} · 还有 {{ msg.totalRemaining }} 项内容待完成</span>
+                  <button class="ai-control-btn" @click="simulateAllContentComplete(msg.chapterId, msg.chapterTitle)"
+                    title="模拟完成所有内容" style="background:#38a169;color:#fff;border-color:#38a169;">
+                    <i class="el-icon-success"></i>
+                    <span style="font-size:12px;">模拟全部完成</span>
+                  </button>
+                </div>
+
+                <!-- 剩余视频和资料 -->
+                <div v-if="msg.remainingMaterials && msg.remainingMaterials.length > 0"
+                  style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                  <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">待学习内容</div>
+                  <div v-for="item in msg.remainingMaterials" :key="item.type + '_' + (item.id || item.materialId)"
+                    style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                    <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                      <i :class="item.type === 'video' ? 'el-icon-video-camera' : 'el-icon-document'"
+                        style="color:#667eea;"></i>
+                      <span>{{ item.title || item.materialName }}</span>
+                    </div>
+                    <button class="ai-control-btn" @click="continueLearningMaterial(item)">
+                      <i class="el-icon-caret-right"></i>
+                      <span style="font-size:12px;">继续学习</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 剩余课程作业 -->
+                <div v-if="msg.remainingHomework && msg.remainingHomework.length > 0"
+                  style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                  <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">待完成作业</div>
+
+                  <!-- 错误提示和重试按钮 -->
+                  <div v-if="practiceQueryError"
+                    style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px;margin-bottom:12px;">
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                      <i class="el-icon-warning" style="color:#dc2626;font-size:16px;"></i>
+                      <span style="color:#dc2626;font-weight:600;">查询失败</span>
+                    </div>
+                    <div style="color:#7f1d1d;font-size:14px;margin-bottom:12px;">{{ practiceQueryErrorMessage }}</div>
+                    <button class="ai-control-btn" @click="retryPracticeQuery"
+                      style="background:#dc2626;color:#fff;border-color:#dc2626;">
+                      <i class="el-icon-refresh" style="margin-right:6px;"></i>
+                      <span style="font-size:12px;">重试查询</span>
+                    </button>
+                  </div>
+
+                  <div v-for="homework in msg.remainingHomework" :key="'hw_' + homework.id"
+                    style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                    <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                      <i class="el-icon-edit-outline" style="color:#f59e0b;"></i>
+                      <span>{{ homework.name }}</span>
+                    </div>
+                    <button class="ai-control-btn" @click="continueHomework(homework, msg.chapterId, msg.chapterTitle)">
+                      <i class="el-icon-caret-right"></i>
+                      <span style="font-size:12px;">开始作业</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 剩余自主练习 -->
+                <div v-if="msg.remainingSelfPractice && msg.remainingSelfPractice.length > 0"
+                  style="background:#fff;border:1px solid rgba(0,0,0,0.06);border-radius:12px;padding:12px;">
+                  <div style="font-weight:600;color:#4a5568;margin-bottom:8px;">待完成练习</div>
+                  <div v-for="practice in msg.remainingSelfPractice" :key="'sp_' + practice.id"
+                    style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid rgba(0,0,0,0.06);border-radius:10px;background:#f9fafb;margin-bottom:8px;">
+                    <div style="color:#2d3748;display:flex;align-items:center;gap:6px;">
+                      <i class="el-icon-document" style="color:#667eea;"></i>
+                      <span>{{ practice.name }}</span>
+                      <!-- <span style="font-size:12px;color:#718096;">{{ practice.createTime }}</span> -->
+                    </div>
+                    <button class="ai-control-btn"
+                      @click="continueSelfPractice(practice, msg.chapterId, msg.chapterTitle)">
+                      <i class="el-icon-caret-right"></i>
+                      <span style="font-size:12px;">开始练习</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 继续学习提示 -->
+            <div v-else-if="msg.type==='continueLearning'" class="ai-msg-inner" style="width:100%;max-width:100%;">
+              <div style="padding:12px;">
+                <div style="margin-bottom:12px;">🎯 当前章节已完成！检测到还有 {{ msg.unfinishedCount }} 个章节未完成，是否继续学习？</div>
+                <button class="ai-control-btn" @click="continueLearningOtherChapters()"
+                  style="background:#667eea;color:#fff;border-color:#667eea;padding:6px 12px;font-size:13px;border-radius:6px;">
+                  <i class="el-icon-caret-right"></i>
+                  继续学习其他章节
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+        <div v-if="isTyping" class="ai-msg bot">
+          <div class="ai-msg-inner">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span>AI正在思考</span>
+              <div class="typing-dots">
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 全局错误提示区域 -->
+      <div v-if="practiceQueryError"
+        style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px;margin:12px;margin-bottom:8px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <i class="el-icon-warning" style="color:#dc2626;font-size:16px;"></i>
+          <span style="color:#dc2626;font-weight:600;">练习查询失败</span>
+        </div>
+        <div style="color:#7f1d1d;font-size:14px;margin-bottom:12px;">{{ practiceQueryErrorMessage }}</div>
+        <button class="ai-control-btn" @click="retryPracticeQuery"
+          style="background:#dc2626;color:#fff;border-color:#dc2626;">
+          <i class="el-icon-refresh" style="margin-right:6px;"></i>
+          <span style="font-size:12px;">重试查询</span>
+        </button>
+      </div>
+
+      <div class="ai-welcome-input-row">
+        <div ref="aiTextarea" class="ai-input-editor" contenteditable="true" @input="handleInput"
+          @keydown="handleKeydown" @paste="handlePaste" @focus="handleFocus" @blur="handleBlur"
+          data-placeholder="发消息、输入@ 选择技能或 / 选择文件"></div>
+        <div class="ai-input-controls">
+          <div class="ai-controls-left">
+            <button class="ai-control-btn" @click="attachFile" title="附件">
+              <i class="el-icon-paperclip"></i>
+            </button>
+            <div class="ai-skill-dropdown" :class="{ 'active': skillMenuVisible }">
+              <button class="ai-control-btn" @click="toggleSkillMenu" title="技能">
+                <i class="el-icon-menu"></i>
+                <span style="margin-left: 4px;">技能</span>
+              </button>
+              <div v-if="skillMenuVisible" class="ai-skill-menu">
+                <div class="ai-skill-item" @click="selectSkill('wisdom')">
+                  <i class="el-icon-s-opportunity"></i>
+                  <span>智慧引导</span>
+                </div>
+                <div class="ai-skill-item" @click="selectSkill('learning')">
+                  <i class="el-icon-reading"></i>
+                  <span>学习模式</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="ai-controls-right">
+            <button class="ai-control-btn" @click="cutText" title="剪切">
+              <i class="el-icon-scissors"></i>
+            </button>
+            <button class="ai-control-btn" @click="voiceInput" title="语音输入">
+              <i class="el-icon-microphone"></i>
+            </button>
+            <div class="ai-control-separator"></div>
+            <button class="ai-send-btn" :disabled="!aiInput.trim()" @click="sendMessage" title="发送消息">
+              <i class="el-icon-top"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="ai-welcome-tip">💡 内容由 AI 生成，仅供参考，您据此所作判断及操作均由您自行承担责任。</div>
+    </div>
+  </div>
+  <!-- 顶层预览弹窗（iframe） -->
+  <div v-if="viewerVisible"
+    style="position:fixed;inset:0;z-index:20000;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;">
+    <div
+      :style="viewerFullscreen ? 'width:100vw; height:100vh; background:#fff; border-radius:0; box-shadow:none; display:flex; flex-direction:column; overflow:hidden;' : 'width:90vw;max-width:1000px;height:80vh;background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,0.2);display:flex;flex-direction:column;overflow:hidden;'">
+      <div
+        style="height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid rgba(0,0,0,0.06);background:#ffffff;">
+        <div style="font-weight:600;color:#2d3748;">{{ viewerTitle }}</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button v-if="currentMaterialInfo" class="ai-control-btn" @click="simulateMaterialComplete" title="模拟完成学习"
+            style="background:#38a169;color:#fff;border-color:#38a169;">
+            <i class="el-icon-success"></i>
+            <span style="font-size:12px;">模拟完成</span>
+          </button>
+          <!-- <button v-if="viewerTitle.includes('作业') || viewerTitle.includes('练习')" class="ai-control-btn"
+            @click="simulatePracticeComplete" title="模拟完成作业/练习"
+            style="background:#38a169;color:#fff;border-color:#38a169;">
+            <i class="el-icon-success"></i>
+            <span style="font-size:12px;">模拟完成</span>
+          </button> -->
+          <button class="ai-control-btn" @click="toggleViewerFullscreen" title="全屏切换">
+            <i v-if="!viewerFullscreen" class="el-icon-full-screen"></i>
+            <i v-else class="el-icon-copy-document"></i>
+          </button>
+          <a :href="viewerUrl" target="_blank" class="ai-control-btn"
+            style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;">
+            <i class="el-icon-link"></i>
+            <span style="font-size:12px;">新窗口</span>
+          </a>
+          <button class="ai-control-btn" @click="closeViewer" title="关闭"
+            style="width:auto;padding:0 10px;display:inline-flex;align-items:center;gap:4px;">
+            <i class="el-icon-close"></i>
+            <span style="font-size:12px;">关闭</span>
+          </button>
+        </div>
+      </div>
+      <iframe :src="viewerUrl" style="flex:1;border:0;width:100%;height:100%;display:block;"></iframe>
+    </div>
+  </div>
+</div>

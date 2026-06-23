@@ -1,0 +1,554 @@
+<template>
+  <div class="login-container" style="background-image: url('images/login.png');">
+    <div class="loginbox1">
+      <div class="login-content">
+        <div class="loginbox2">
+          <div class="title">重置密码</div>
+
+          <!-- 使用 el-form 包裹表单元素 -->
+          <el-form :model="models" :rules="emailRules" label-position="top">
+            <el-form-item label="" prop="email.value">
+              <div class="mixinput">
+                <i class="el-icon-user-solid"></i>
+                <input class="LoginInputBox" type="text" v-model="models.email.value" placeholder="请输入邮箱"
+                  @input="resetVerification" />
+              </div>
+            </el-form-item>
+          </el-form>
+
+          <!-- 其他部分保持不变 -->
+          <div class="mixinput">
+            <i class="el-icon-user-solid"></i>
+            <input class="LoginInputBox" type="text" v-model="models.verifiCode.value" placeholder="请输入验证码"
+              :readonly="!codeEditable" />
+            <div class="getc" :class="{ disabled: isCounting }" @click="!isCounting && getVerifyCode()">
+              {{ isCounting ? `${countdown}s 后重新获取` : '获取验证码' }}
+            </div>
+          </div>
+
+          <div class="mixinput">
+            <i class="el-icon-lock"></i>
+            <input class="LoginInputBox passwordInput" :type="showPassword ? 'text' : 'password'"
+              v-model="models.passWord.value" placeholder="请输入密码" />
+            <i class="el-icon-view togglePassword" @click="togglePasswordVisibility"></i>
+          </div>
+          <div class="mixinput">
+            <i class="el-icon-lock"></i>
+            <input class="LoginInputBox passwordInput" :type="showPassword ? 'text' : 'password'"
+              v-model="models.passWord1.value" placeholder="请再次输入密码" />
+            <i class="el-icon-view togglePassword" @click="togglePasswordVisibility"></i>
+          </div>
+
+          <button class="loginBtn" type="primary" size="default" :disabled="submiting" @click="submit">
+            {{ submiting ? '重置中...' : '重置密码' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "formitems": "/components/Form/Items/Items"
+      },
+      "navigationBarTitleText": "重置密码"
+    }, {
+      noLogin: true,
+      data: {
+        type: 'student',
+        codeEditable: false, // 控制验证码输入框是否可编辑
+        countdown: 0, // 倒计时时间
+        isCounting: false, // 是否正在倒计时
+        logo: G.Storage.get('logo'),
+        models: {
+          email: {
+            type: 'input',
+            label: '邮箱',
+            value: '',
+            rule: { NotNull: true }
+          },
+          verifiCode: {
+            type: 'input',
+            label: '验证码',
+            value: '',
+            rule: { NotNull: true }
+          },
+          passWord: {
+            label: '密码',
+            type: 'input',
+            value: '', // 绑定密码输入框的值
+            attr: { type: 'password' },
+            rule: { NotNull: true }
+          },
+          passWord1: {
+            label: '确认密码',
+            type: 'input',
+            value: '', // 绑定密码输入框的值
+            attr: { type: 'password' },
+            rule: { NotNull: true }
+          }
+        },
+        submiting: false,
+        showPassword: false, // 控制密码是否显示
+        emailRules: [
+          { required: true, message: '请输入邮箱地址', trigger: 'blur' },
+          { type: 'email', message: '请输入正确的邮箱格式', trigger: ['blur', 'change'] }
+        ]
+      },
+      mounted() {
+
+      },
+      methods: {
+        resetVerification() {
+          this.models.verifiCode.value = '';
+          this.codeEditable = false;
+        },
+        validateEmail(email, errorCallback) {
+          // 邮箱正则表达式，验证常见的邮箱格式
+          const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+          // 验证邮箱是否为空
+          if (!email || email.trim() === '') {
+            errorCallback && errorCallback('邮箱地址不能为空');
+            return false;
+          }
+
+          // 验证邮箱格式
+          if (!emailRegex.test(email)) {
+            errorCallback && errorCallback('请输入有效的邮箱地址，例如：example@domain.com');
+            return false;
+          }
+
+          // 检查域名部分是否有效
+          const domain = email.split('@')[1];
+          if (domain.includes('..') || domain.startsWith('.') || domain.endsWith('.')) {
+            errorCallback && errorCallback('邮箱域名部分无效');
+            return false;
+          }
+
+          return true;
+        },
+        getVerifyCode() {
+          if (!this.models.email.value) {
+            this.$message.error('请输入邮箱地址');
+            return;
+          }
+
+          if (!this.validateEmail(this.models.email.value, (errorMsg) => {
+            this.$message.error(errorMsg);
+          })) {
+            return;
+          }
+
+          console.log('获取验证码');
+          G.post('{PYTHONURL}/getEmailCode', {
+            type: this.type,
+            email: this.models.email.value
+          }).then(res => {
+            if (!res.errorMsg) {
+              this.$message.success('验证码发送成功');
+
+              // 允许输入验证码
+              this.codeEditable = true;
+
+              // 启动倒计时
+              this.isCounting = true;
+              this.countdown = 60;
+
+              const timer = setInterval(() => {
+                this.countdown--;
+                if (this.countdown <= 0) {
+                  clearInterval(timer);
+                  this.isCounting = false;
+                  // 可选：倒计时结束后是否仍允许输入？
+                  // this.codeEditable = false; // 如果希望倒计时结束后不允许输入，取消注释
+                }
+              }, 1000);
+            }
+          }).catch(err => {
+            this.$message.error(err);
+          });
+        },
+        togglePasswordVisibility() {
+          this.showPassword = this.showPassword == true ? false : true;
+        },
+        submit() {
+          if (!this.models.email.value) {
+            this.$message.warning('请输入邮箱');
+            return;
+          }
+          if (!this.models.verifiCode.value) {
+            this.$message.warning('请输入验证码');
+            return;
+          }
+          if (!this.models.passWord.value) {
+            this.$message.warning('请输入密码');
+            return;
+          }
+          if (!this.models.passWord1.value) {
+            this.$message.warning('请输入确认密码');
+            return;
+          }
+          G.post('{PYTHONURL}/resetPassword', {
+            type: this.type,
+            email: this.models.email.value,
+            verifiCode: this.models.verifiCode.value,
+            passWord: this.models.passWord.value,
+            passWord1: this.models.passWord1.value
+          }).then(res => {
+            if (!res.errorMsg) {
+              this.$message.success('密码重置成功');
+              G.$go('/pages/login/student');
+            }else{
+              this.$message.error(res.errorMsg);
+            }
+
+          })
+        },
+      }
+    });
+  })(Y)
+
+</script>
+<style scoped>
+  .getc.disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
+  }
+
+  .getc:hover {
+    background-color: #0056b3;
+  }
+
+  .help-links {
+    font-size: 14px;
+    color: #666;
+  }
+
+  .help-link {
+    color: #007bff;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .help-link:hover {
+    text-decoration: underline;
+  }
+
+  .contact-link {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .contact-link .qr-code {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 240px;
+    height: 240px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    display: none;
+    z-index: 100;
+    background: white;
+    padding: 5px;
+  }
+
+  .contact-link:hover .qr-code {
+    display: block;
+  }
+
+  .login-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+
+  .loginbox1 {
+    background-color: rgba(0, 0, 0, 0);
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .login-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 30px;
+  }
+
+  .system-title {
+    margin-bottom: 50px;
+    text-align: center;
+    font-size: 50px;
+    font-weight: bold;
+    color: #1a73e8;
+    text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.2);
+  }
+
+  @media (max-width: 768px) {
+    .system-title {
+      font-size: 28px;
+    }
+
+    .loginbox2 {
+      width: 90%;
+      padding: 30px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .system-title {
+      font-size: 24px;
+    }
+
+    .loginbox2 {
+      padding: 20px;
+    }
+  }
+
+  .loginbox2 {
+    box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.15);
+    background-color: rgba(255, 255, 255, 0.95);
+    width: 460px;
+    padding: 40px;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    transition: all 0.3s ease;
+    border: 1px solid rgba(0, 0, 0, 0.05);
+  }
+
+  .loginbox2:hover {
+    box-shadow: 0px 12px 35px rgba(0, 0, 0, 0.2);
+    transform: translateY(-2px);
+  }
+
+  .loginbox2 .title {
+    font-size: 24px;
+    font-weight: bold;
+    text-align: center;
+    margin-bottom: 20px;
+    color: #333;
+  }
+
+  .mixinput {
+    position: relative;
+    width: 100%;
+  }
+
+  .mixinput i {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #999;
+    z-index: 1;
+  }
+
+  .mixinput .el-icon-user-solid,
+  .mixinput .el-icon-lock {
+    left: 16px;
+  }
+
+  .mixinput .el-icon-view {
+    right: 16px;
+    cursor: pointer;
+  }
+
+  .login-container .mixinput .LoginInputBox {
+    width: 100%;
+    height: 32px;
+    padding: 12px 12px 12px 40px !important;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.3s ease;
+  }
+
+  .login-container .mixinput .LoginInputBox:focus {
+    border-color: #007bff;
+  }
+
+  .login-container .mixinput .LoginInputBox::placeholder {
+    color: #999;
+  }
+
+  .mixinput .icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #999;
+    font-size: 16px;
+  }
+
+  .passwordOptions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    color: #666;
+  }
+
+  .passwordOptions label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .passwordOptions a {
+    color: #007bff;
+    text-decoration: none;
+  }
+
+  .passwordOptions a:hover {
+    text-decoration: underline;
+  }
+
+  .getc {
+    cursor: pointer;
+    width: 45%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-left: 20px;
+    background: #007bff;
+    color: #fff;
+    height: 56px;
+    border: none;
+    border-radius: 8px;
+  }
+
+  .getVerifyCode {
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 24px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+    margin-left: 20px;
+  }
+
+  .loginBtn {
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 24px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+    width: 100%;
+  }
+
+  .loginBtn:hover {
+    background-color: #0056b3;
+  }
+
+  .loginBtn:disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
+  }
+
+  .registerPrompt {
+    text-align: center;
+    font-size: 14px;
+    color: #666;
+    margin-top: 16px;
+  }
+
+  .registerPrompt a {
+    color: #007bff;
+    text-decoration: none;
+  }
+
+  .registerPrompt a:hover {
+    text-decoration: underline;
+  }
+
+  .windows-download {
+    margin-top: 20px;
+  }
+
+  .windows-btn {
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px 8px 40px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+    position: relative;
+  }
+
+  .windows-btn:hover {
+    background-color: #0056b3;
+  }
+
+  .windows-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+  }
+
+  .Web .login-container .mixinput .LoginInputBox {
+    margin: 0px !important;
+  }
+
+  .togglePassword {
+    left: auto;
+    right: 10px;
+    cursor: pointer;
+  }
+
+  /* 外部操作区域样式 */
+  .external-actions {
+    margin-top: 30px;
+    text-align: center;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .windows-download {
+    margin: 0;
+  }
+
+  .help-links {
+    font-size: 14px;
+    color: #666;
+  }
+
+  .contact-link {
+    cursor: pointer;
+    position: relative;
+  }
+
+  .contact-link:hover {
+    color: #007bff;
+  }
+</style>

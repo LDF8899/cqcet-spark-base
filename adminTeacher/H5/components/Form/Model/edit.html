@@ -1,0 +1,8 @@
+<div class="components_Form_Model_edit">
+<modal :title="title" :visible="show" :ref="'modal' + oid" :oid="oid" @success="submit" @fail="close">
+  <div class="form">
+    <formitems @change="change" :models="models" :values="values" :read-only="readOnly" :ref="'form' + oid"></formitems>
+  </div>
+  <div class="btnEmpty"></div>
+</modal>
+</div>

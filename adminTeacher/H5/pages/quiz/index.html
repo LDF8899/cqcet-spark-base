@@ -1,0 +1,2264 @@
+<template>
+    <master :title="title">
+        <div class="quiz-index-container">
+            <div class="content-header">
+                <h1>🎯 课堂抢答管理</h1>
+                <p>随机抽选、手动指定学生，实时记录和管理</p>
+            </div>
+
+            <!-- 功能按钮区域 -->
+            <div class="action-buttons">
+                <button class="btn btn-primary btn-lg" @click="showRandomSelect()">
+                    🎲 随机抽选学生
+                </button>
+                <button class="btn btn-info btn-lg" @click="showManualSelect()">
+                    🎯 手动指定学生
+                </button>
+                <button class="btn btn-success btn-lg" @click="showScoreManage()">
+                    💯 分数管理
+                </button>
+            </div>
+
+            <!-- 抽选记录卡片 -->
+            <div class="record-card">
+                <div class="card-header">
+                    <h3>📋 抽选记录</h3>
+                    <div class="header-actions">
+                        <button class="btn btn-sm btn-default" @click="clearRecords">🗑️ 清空记录</button>
+                    </div>
+                </div>
+
+                <!-- 搜索筛选区域（默认显示） -->
+                <div class="search-filter-section">
+                    <div class="filter-row">
+                        <div class="filter-item date-filter">
+                            <label>📅 日期范围：</label>
+                            <div class="date-range-inputs">
+                                <input type="date" v-model="searchDateStart" class="date-input" @change="applyFilters">
+                                <span class="date-separator">至</span>
+                                <input type="date" v-model="searchDateEnd" class="date-input" @change="applyFilters">
+                            </div>
+                        </div>
+                        <div class="filter-item keyword-filter">
+                            <label>🔍 关键词搜索：</label>
+                            <input
+                                    type="text"
+                                    v-model="searchKeywordRecord"
+                                    class="search-record-input"
+                                    placeholder="输入姓名或学号搜索..."
+                                    @input="applyFilters"
+                            >
+                        </div>
+                        <div class="filter-actions-inline">
+                            <button class="btn btn-sm btn-default" @click="resetFilters">🔄 重置</button>
+                        </div>
+                    </div>
+                </div>
+
+
+                <div v-if="paginatedRecords.length > 0" class="record-list">
+                    <div v-for="(record, index) in paginatedRecords" :key="index"
+                         class="record-item"
+                         :class="record.type">
+                        <div class="record-info">
+                            <div class="record-icon">
+                                {{ record.type === 'random' ? '🎲' : '🎯' }}
+                            </div>
+                            <div class="record-details">
+                                <div class="student-name">{{ record.studentName }}</div>
+                                <div class="student-id">学号：{{ record.studentId }}</div>
+                                <div class="record-time">{{ record.time }}</div>
+                                <div v-if="record.reason" class="record-reason">原因：{{ record.reason }}</div>
+                            </div>
+                        </div>
+                        <div class="record-score">
+                            <div class="score-display" :class="record.score >= 0 ? 'positive' : 'negative'">
+                                {{ record.score >= 0 ? '+' : '' }}{{ record.score }}分
+                            </div>
+                            <button class="btn-adjust-small" @click="adjustRecordScore(selectionRecords.indexOf(record))">调整分数</button>
+                        </div>
+                    </div>
+                </div>
+                <div v-else-if="selectionRecords.length > 0" class="empty-tip">
+                    <div class="empty-icon">📭</div>
+                    <p>暂无匹配的抽选记录</p>
+                </div>
+                <div v-else class="empty-tip">
+                    <div class="empty-icon">📭</div>
+                    <p>暂无抽选记录</p>
+                </div>
+
+                <!-- 分页组件 -->
+                <div v-if="totalPages > 1" class="pagination-wrapper">
+                    <div class="pagination-info">
+                        共 {{ filteredRecords.length }} 条记录，第 {{ currentPage }}/{{ totalPages }} 页
+                    </div>
+                    <div class="pagination-controls">
+                        <button class="pagination-btn"
+                                :disabled="currentPage === 1"
+                                @click="goToPage(1)">
+                            ⏮️ 首页
+                        </button>
+                        <button class="pagination-btn"
+                                :disabled="currentPage === 1"
+                                @click="goToPage(currentPage - 1)">
+                            ◀️ 上一页
+                        </button>
+
+                        <button v-for="page in visiblePages"
+                                :key="page"
+                                class="pagination-btn page-number"
+                                :class="{ active: currentPage === page }"
+                                @click="goToPage(page)">
+                            {{ page }}
+                        </button>
+
+                        <button class="pagination-btn"
+                                :disabled="currentPage === totalPages"
+                                @click="goToPage(currentPage + 1)">
+                            下一页 ▶️
+                        </button>
+                        <button class="pagination-btn"
+                                :disabled="currentPage === totalPages"
+                                @click="goToPage(totalPages)">
+                            末页 ⏭️
+                        </button>
+                    </div>
+                    <div class="page-size-selector">
+                        <label>每页显示：</label>
+                        <select v-model.number="pageSize" @change="changePageSize" class="page-size-select">
+                            <option :value="3">3 条</option>
+                            <option :value="5">5 条</option>
+                            <option :value="10">10 条</option>
+                            <option :value="20">20 条</option>
+                            <option :value="50">50 条</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+                <div v-else class="empty-tip">
+                    <div class="empty-icon">📭</div>
+                    <p>暂无抽选记录</p>
+                </div>
+
+
+            <!-- 随机抽选弹窗 -->
+            <div v-if="showRandomModal" class="modal-overlay" @click.self="closeRandomModal">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>🎲 随机抽选学生</h3>
+                        <button class="modal-close" @click="closeRandomModal">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div v-if="!selectedRandomStudent" class="random-area">
+                            <button class="btn btn-lg btn-primary" @click="randomSelect()" :disabled="isSelecting">
+                                {{ isSelecting ? '抽取中...' : '🎲 开始随机抽取' }}
+                            </button>
+                            <div class="random-tip">
+                                从课程 {{ courseName }} 的 {{ totalStudents }} 名学生中随机抽取
+                            </div>
+                        </div>
+                        <div v-else class="selected-display">
+                            <div class="student-avatar">👤</div>
+                            <div class="student-info-large">
+                                <div class="student-name-large">{{ selectedRandomStudent.studentName }}</div>
+                                <div class="student-id-large">学号：{{ selectedRandomStudent.studentId }}</div>
+                            </div>
+                            <div class="score-adjust-area">
+                                <label>分数调整：</label>
+                                <div class="score-buttons">
+                                    <button class="btn-score" @click="randomScore -= 5">-5</button>
+                                    <button class="btn-score" @click="randomScore -= 1">-1</button>
+                                    <input type="number" v-model.number="randomScore" class="score-input">
+                                    <button class="btn-score" @click="randomScore += 1">+1</button>
+                                    <button class="btn-score" @click="randomScore += 5">+5</button>
+                                </div>
+                            </div>
+                            <div class="reason-input-wrapper">
+                                <select v-model="randomReason" class="reason-select">
+                                    <option value="">-- 选择预设原因 --</option>
+                                    <option value="回答问题积极">🌟 回答问题积极</option>
+                                    <option value="课堂表现优秀">⭐ 课堂表现优秀</option>
+                                    <option value="主动回答问题">🙋 主动回答问题</option>
+                                    <option value="回答正确">✅ 回答正确</option>
+                                    <option value="参与讨论积极">💬 参与讨论积极</option>
+                                    <option value="课堂纪律欠佳">⚠️ 课堂纪律欠佳</option>
+                                    <option value="迟到早退">⏰ 迟到早退</option>
+                                    <option value="未按要求完成任务">❌ 未按要求完成任务</option>
+                                    <option value="custom">✏️ 自定义原因...</option>
+                                </select>
+                                <input v-if="randomReason === 'custom'"
+                                       type="text"
+                                       v-model="customRandomReason"
+                                       placeholder="请输入自定义原因"
+                                       class="reason-input-custom">
+                                <input v-else
+                                       type="text"
+                                       :value="randomReason === 'custom' ? customRandomReason : randomReason"
+                                       @input="onRandomReasonInput"
+                                       placeholder="例如：回答问题积极"
+                                       class="reason-input-text">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-default" @click="closeRandomModal">关闭</button>
+                        <button v-if="selectedRandomStudent" class="btn btn-default" @click="resetRandom">重新抽取</button>
+                        <button v-if="selectedRandomStudent" class="btn btn-primary" @click="confirmRandomSelect">确认记录</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 手动指定弹窗 -->
+            <div v-if="showManualModal" class="modal-overlay" @click.self="closeManualModal">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>🎯 手动指定学生</h3>
+                        <button class="modal-close" @click="closeManualModal">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="search-box">
+                            <input type="text" v-model="searchKeyword" placeholder="搜索学生姓名或学号..." class="search-input" @input="onSearchChange">
+                        </div>
+                        <div class="student-list-scroll">
+                            <div v-for="student in filteredStudents" :key="student.student_id"
+                                 class="student-item"
+                                 :class="{ selected: selectedManualStudent && selectedManualStudent.studentId === student.student_id }"
+                                 @click="selectManualStudent(student)">
+                                <span class="student-name">{{ student.student_name }}</span>
+                                <span class="student-id">{{ student.student_id }}</span>
+                            </div>
+                            <div v-if="filteredStudents.length === 0 && allStudents.length > 0" class="empty-tip">
+                                没有找到匹配的学生
+                            </div>
+                            <div v-if="allStudents.length === 0" class="empty-tip">
+                                正在加载学生列表...
+                            </div>
+                        </div>
+                        <div v-if="selectedManualStudent" class="selected-student-area">
+                            <div class="selected-student-header">
+                                <div class="student-avatar-large">👤</div>
+                                <div class="student-info-header">
+                                    <div class="student-name-large">{{ selectedManualStudent.studentName }}</div>
+                                    <div class="student-id-badge">学号：{{ selectedManualStudent.studentId }}</div>
+                                </div>
+                            </div>
+
+                            <div class="score-adjust-section">
+                                <div class="section-title">
+                                    <span class="title-icon">💯</span>
+                                    <span>分数调整</span>
+                                </div>
+                                <div class="score-buttons-modern">
+                                    <button class="btn-score-modern negative" @click="manualScore -= 5">
+                                        <span class="score-sign">-</span>5
+                                    </button>
+                                    <button class="btn-score-modern negative" @click="manualScore -= 1">
+                                        <span class="score-sign">-</span>1
+                                    </button>
+                                    <button class="btn-score-modern reset" @click="manualScore = 0">
+                                        重置
+                                    </button>
+                                    <button class="btn-score-modern positive" @click="manualScore += 1">
+                                        <span class="score-sign">+</span>1
+                                    </button>
+                                    <button class="btn-score-modern positive" @click="manualScore += 5">
+                                        <span class="score-sign">+</span>5
+                                    </button>
+                                </div>
+                                <div class="score-display-modern">
+                                    <span class="score-label">当前调整：</span>
+                                    <span class="score-value-modern" :class="manualScore >= 0 ? 'positive' : 'negative'">
+                                        {{ manualScore >= 0 ? '+' : '' }}{{ manualScore }} 分
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="reason-section">
+                                <div class="section-title">
+                                    <span class="title-icon">📝</span>
+                                    <span>原因说明（可选）</span>
+                                </div>
+                                <div class="reason-input-wrapper">
+                                    <select v-model="manualReason" class="reason-select-modern">
+                                        <option value="">-- 选择预设原因 --</option>
+                                        <option value="回答问题积极">🌟 回答问题积极</option>
+                                        <option value="课堂表现优秀">⭐ 课堂表现优秀</option>
+                                        <option value="主动回答问题">🙋 主动回答问题</option>
+                                        <option value="回答正确">✅ 回答正确</option>
+                                        <option value="参与讨论积极">💬 参与讨论积极</option>
+                                        <option value="课堂纪律欠佳">⚠️ 课堂纪律欠佳</option>
+                                        <option value="迟到早退">⏰ 迟到早退</option>
+                                        <option value="未按要求完成任务">❌ 未按要求完成任务</option>
+                                        <option value="custom">✏️ 自定义原因...</option>
+                                    </select>
+                                    <input v-if="manualReason === 'custom'"
+                                           type="text"
+                                           v-model="customManualReason"
+                                           placeholder="请输入自定义原因"
+                                           class="reason-input-custom-modern">
+                                    <input v-else
+                                           type="text"
+                                           :value="manualReason === 'custom' ? customManualReason : manualReason"
+                                           @input="onManualReasonInput"
+                                           placeholder="例如：回答问题积极"
+                                           class="reason-input-text-modern">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-default" @click="closeManualModal">关闭</button>
+                        <button v-if="selectedManualStudent" class="btn btn-primary" @click="confirmManualSelect">确认指定</button>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="showAdjustModal" class="modal-overlay" @click.self="closeAdjustModal">
+                <div class="modal-content modal-sm">
+                    <div class="modal-header">
+                        <h3>✏️ 调整分数</h3>
+                        <button class="modal-close" @click="closeAdjustModal">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="adjust-student-info">
+                            <div class="student-name-large">{{ adjustRecord.studentName }}</div>
+                            <div class="student-id-large">学号：{{ adjustRecord.studentId }}</div>
+                        </div>
+
+                        <div class="current-score-display">
+                            <span class="current-label">当前分数：</span>
+                            <span class="current-score-value" :class="adjustRecord.score >= 0 ? 'positive' : 'negative'">
+                                {{ adjustRecord.score >= 0 ? '+' : '' }}{{ adjustRecord.score }} 分
+                            </span>
+                        </div>
+
+                        <div class="adjust-input-area">
+                            <label class="adjust-label">输入新分数：</label>
+                            <input
+                                    type="number"
+                                    v-model.number="newAdjustScore"
+                                    class="adjust-score-input"
+                                    placeholder="正数为加分，负数为减分"
+                                    @keyup.enter="confirmAdjustScore"
+                            >
+                        </div>
+
+                        <div class="adjust-buttons">
+                            <button class="btn-adjust-quick" @click="newAdjustScore = 0">0</button>
+                            <button class="btn-adjust-quick" @click="newAdjustScore = 5">+5</button>
+                            <button class="btn-adjust-quick" @click="newAdjustScore = 10">+10</button>
+                            <button class="btn-adjust-quick" @click="newAdjustScore = -5">-5</button>
+                            <button class="btn-adjust-quick" @click="newAdjustScore = -10">-10</button>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-default" @click="closeAdjustModal">取消</button>
+                        <button class="btn btn-primary" @click="confirmAdjustScore">确认调整</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 分数管理弹窗 -->
+            <div v-if="showScoreModal" class="modal-overlay" @click.self="closeScoreModal">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>💯 分数管理</h3>
+                        <button class="modal-close" @click="closeScoreModal">×</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="score-summary">
+                            <div class="summary-item">
+                                <div class="summary-label">总加分</div>
+                                <div class="summary-value positive">+{{ totalPositiveScore }}</div>
+                            </div>
+                            <div class="summary-item">
+                                <div class="summary-label">总减分</div>
+                                <div class="summary-value negative">-{{ totalNegativeScore }}</div>
+                            </div>
+                            <div class="summary-item">
+                                <div class="summary-label">净得分</div>
+                                <div class="summary-value highlight">{{ netScore >= 0 ? '+' : '' }}{{ netScore }}</div>
+                            </div>
+                        </div>
+
+                        <div class="student-score-list">
+                            <h4>📊 学生得分排行</h4>
+                            <div v-if="studentScores.length > 0">
+                                <div v-for="(student, index) in studentScores" :key="student.studentId"
+                                     class="student-score-item">
+                                    <div class="student-basic">
+                                        <div class="name">{{ index + 1 }}. {{ student.studentName }}</div>
+                                        <div class="id">学号：{{ student.studentId }}</div>
+                                    </div>
+                                    <div class="score-info">
+                                        <div class="total" :class="student.totalScore >= 0 ? 'positive' : 'negative'">
+                                            {{ student.totalScore >= 0 ? '+' : '' }}{{ student.totalScore }} 分
+                                        </div>
+                                        <div class="count">共 {{ student.count }} 次</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-else class="empty-tip">
+                                <div class="empty-icon">📭</div>
+                                <p>暂无分数记录</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-default" @click="closeScoreModal">关闭</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </master>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "课堂抢答管理"
+        }, {
+            data: {
+                title: '课堂抢答管理',
+                courseName: '',
+                courseId: '',
+                totalStudents: 0,
+                allStudents: [],
+                selectionRecords: [],
+                showRandomModal: false,
+                showManualModal: false,
+                showScoreModal: false,
+                isSelecting: false,
+                selectedRandomStudent: null,
+                randomScore: 0,
+                randomReason: '',
+                customRandomReason: '',
+                selectedManualStudent: null,
+                manualScore: 0,
+                manualReason: '',
+                customManualReason: '',
+                searchKeyword: '',
+                filteredStudentsCache: [],
+                showAdjustModal: false,
+                adjustRecord: {},
+                newAdjustScore: 0,
+                showSearchFilter: false,
+                searchDateStart: '',
+                searchDateEnd: '',
+                searchKeywordRecord: '',
+                currentPage: 1,
+                pageSize: 3,
+                filteredRecords: [],
+                API_BASE: window.location.origin || 'http://localhost:3001'
+            },
+            computed: {
+                filteredStudents() {
+                    if (!this.searchKeyword || this.searchKeyword.trim() === '') {
+                        return this.allStudents;
+                    }
+                    const keyword = this.searchKeyword.toLowerCase().trim();
+                    return this.allStudents.filter(student => {
+                        const name = (student.student_name || '').toLowerCase();
+                        const id = (student.student_id || '').toLowerCase();
+                        return name.includes(keyword) || id.includes(keyword);
+                    });
+                },
+                totalPages() {
+                    return Math.ceil(this.filteredRecords.length / this.pageSize);
+                },
+                paginatedRecords() {
+                    const start = (this.currentPage - 1) * this.pageSize;
+                    const end = start + this.pageSize;
+                    return this.filteredRecords.slice(start, end);
+                },
+                visiblePages() {
+                    const pages = [];
+                    const total = this.totalPages;
+                    const current = this.currentPage;
+
+                    if (total <= 7) {
+                        for (let i = 1; i <= total; i++) {
+                            pages.push(i);
+                        }
+                    } else {
+                        if (current <= 4) {
+                            for (let i = 1; i <= 5; i++) {
+                                pages.push(i);
+                            }
+                            pages.push('...');
+                            pages.push(total);
+                        } else if (current >= total - 3) {
+                            pages.push(1);
+                            pages.push('...');
+                            for (let i = total - 4; i <= total; i++) {
+                                pages.push(i);
+                            }
+                        } else {
+                            pages.push(1);
+                            pages.push('...');
+                            for (let i = current - 1; i <= current + 1; i++) {
+                                pages.push(i);
+                            }
+                            pages.push('...');
+                            pages.push(total);
+                        }
+                    }
+                    return pages;
+                },
+                totalPositiveScore() {
+                    return this.selectionRecords
+                        .filter(r => r.score > 0)
+                        .reduce((sum, r) => sum + r.score, 0);
+                },
+                totalNegativeScore() {
+                    return Math.abs(this.selectionRecords
+                        .filter(r => r.score < 0)
+                        .reduce((sum, r) => sum + r.score, 0));
+                },
+                netScore() {
+                    return this.selectionRecords.reduce((sum, r) => sum + r.score, 0);
+                },
+                studentScores() {
+                    const scoreMap = {};
+                    this.selectionRecords.forEach(record => {
+                        if (!scoreMap[record.studentId]) {
+                            scoreMap[record.studentId] = {
+                                studentId: record.studentId,
+                                studentName: record.studentName,
+                                count: 0,
+                                totalScore: 0
+                            };
+                        }
+                        scoreMap[record.studentId].count++;
+                        scoreMap[record.studentId].totalScore += record.score;
+                    });
+                    return Object.values(scoreMap).sort((a, b) => b.totalScore - a.totalScore);
+                }
+            },
+
+            mounted() {
+                this.$nextTick(() => {
+                    this.init();
+                });
+            },
+            watch: {
+                selectionRecords: {
+                    handler() {
+                        this.applyFilters();
+                    },
+                    deep: true
+                }
+            },
+
+            methods: {
+                async init() {
+                    try {
+                        const course = JSON.parse(sessionStorage.getItem('course'));
+                        console.log('📋 课程信息:', course);
+
+                        if (course) {
+                            this.courseId = course.id || '';
+                            this.courseName = course.csname || course.name || course.course_name || '未知课程';
+                        }
+
+                        console.log('✅ 课程ID:', this.courseId);
+                        console.log('✅ 课程名称:', this.courseName);
+
+                        // 优先从数据库加载历史记录
+                        await this.loadRecordsFromDatabase();
+
+                        // 如果没有数据库记录，再尝试从 sessionStorage 加载
+                        if (this.selectionRecords.length === 0) {
+                            const savedRecords = sessionStorage.getItem('selectionRecords');
+                            if (savedRecords) {
+                                this.selectionRecords = JSON.parse(savedRecords);
+                            }
+                        }
+
+                        this.applyFilters();
+
+                        await this.loadStudents();
+                    } catch (error) {
+                        console.error('初始化失败:', error);
+                        alert('❌ 页面初始化失败：' + error.message);
+                    }
+                },
+                async loadRecordsFromDatabase() {
+                    try {
+                        if (!this.courseId) {
+                            console.warn('⚠️ 课程ID为空，无法加载数据库记录');
+                            return;
+                        }
+
+                        console.log('🔄 开始从数据库加载抢答记录...');
+
+                        const result = await G.get(`${this.API_BASE}/api/quiz/selection-records`, {
+                            courseId: this.courseId
+                        });
+
+                        console.log('📦 数据库返回记录:', result);
+
+                        if (result.success && result.data && result.data.length > 0) {
+                            this.selectionRecords = result.data.map(record => ({
+                                databaseId: record.id,
+                                type: record.type,
+                                studentId: record.student_id,
+                                studentName: record.student_name,
+                                score: record.score,
+                                reason: record.reason || '',
+                                time: new Date(record.create_time).toLocaleString('zh-CN')
+                            }));
+                            console.log(`✅ 成功加载 ${this.selectionRecords.length} 条数据库记录`);
+                        } else {
+                            console.log('ℹ️ 数据库中没有抢答记录');
+                        }
+                    } catch (error) {
+                        console.error('❌ 加载数据库记录失败:', error);
+                    }
+                },
+
+                async loadStudents() {
+                    try {
+                        if (!this.courseId) {
+                            console.error('❌ 课程ID为空');
+                            alert('❌ 无法获取课程信息，请先选择课程');
+                            return;
+                        }
+
+                        console.log('🔄 开始加载学生列表，课程ID:', this.courseId);
+
+                        const result = await G.get(`${this.API_BASE}/api/quiz/course-students`, {
+                            sp_course_id: this.courseId
+                        });
+
+                        console.log('📦 后端返回数据:', result);
+
+                        if (result.success && result.data) {
+                            this.allStudents = result.data.map(s => ({
+                                student_id: s.student_id || s.sp_student_id || '',
+                                student_name: s.student_name || s.name || '未知学生'
+                            }));
+                            this.totalStudents = this.allStudents.length;
+                            console.log(`✅ 成功加载 ${this.totalStudents} 名学生`);
+                            console.log('学生列表:', this.allStudents);
+                        } else {
+                            console.error('❌ 加载失败:', result.message);
+                            alert('❌ 加载学生列表失败：' + (result.message || '未知错误'));
+                        }
+                    } catch (error) {
+                        console.error('❌ 加载学生列表异常:', error);
+                        alert('❌ 加载学生列表失败：' + error.message);
+                    }
+                },
+                showRandomSelect() {
+                    this.showRandomModal = true;
+                    this.selectedRandomStudent = null;
+                    this.randomScore = 0;
+                    this.randomReason = '';
+                    this.customRandomReason = '';
+                },
+                closeRandomModal() {
+                    this.showRandomModal = false;
+                    this.selectedRandomStudent = null;
+                    this.randomScore = 0;
+                    this.randomReason = '';
+                    this.customRandomReason = '';
+                },
+                async randomSelect() {
+                    if (this.isSelecting) return;
+
+                    this.isSelecting = true;
+                    try {
+                        const result = await G.post(`${this.API_BASE}/api/quiz/random-select`, {
+                            courseId: this.courseId
+                        });
+
+                        if (result.success && result.data) {
+                            this.selectedRandomStudent = {
+                                studentId: result.data.student.student_id,
+                                studentName: result.data.student.student_name
+                            };
+                            console.log(`🎲 随机抽中：${this.selectedRandomStudent.studentName}`);
+                        } else {
+                            alert('❌ 抽取失败：' + result.message);
+                        }
+                    } catch (error) {
+                        console.error('随机抽取失败:', error);
+                        alert('❌ 抽取失败：' + error.message);
+                    } finally {
+                        this.isSelecting = false;
+                    }
+                },
+                resetRandom() {
+                    this.selectedRandomStudent = null;
+                    this.randomScore = 0;
+                    this.randomReason = '';
+                    this.customRandomReason = '';
+                },
+                confirmRandomSelect() {
+                    if (!this.selectedRandomStudent) return;
+
+                    const finalReason = this.randomReason === 'custom' ? this.customRandomReason : this.randomReason;
+
+                    const record = {
+                        type: 'random',
+                        studentId: this.selectedRandomStudent.studentId,
+                        studentName: this.selectedRandomStudent.studentName,
+                        score: this.randomScore,
+                        reason: finalReason,
+                        time: new Date().toLocaleString('zh-CN')
+                    };
+
+                    this.selectionRecords.unshift(record);
+                    this.saveRecords();
+
+                    // 保存到数据库
+                    this.saveSelectionToDatabase(record);
+
+                    this.closeRandomModal();
+
+                    alert(`✅ 记录成功！\n\n学生：${record.studentName}\n分数调整：${record.score >= 0 ? '+' : ''}${record.score}分`);
+                },
+                showManualSelect() {
+                    this.showManualModal = true;
+                    this.selectedManualStudent = null;
+                    this.manualScore = 0;
+                    this.manualReason = '';
+                    this.customManualReason = '';
+                    this.searchKeyword = '';
+                    console.log('📋 当前学生列表:', this.allStudents);
+                },
+                closeManualModal() {
+                    this.showManualModal = false;
+                    this.selectedManualStudent = null;
+                    this.manualScore = 0;
+                    this.manualReason = '';
+                    this.customManualReason = '';
+                    this.searchKeyword = '';
+                },
+                onSearchChange() {
+                    console.log('🔍 搜索关键词:', this.searchKeyword);
+                    console.log('📦 过滤后的学生:', this.filteredStudents.length, '个');
+                },
+                onRandomReasonInput(event) {
+                    this.customRandomReason = event.target.value;
+                    this.randomReason = 'custom';
+                },
+                onManualReasonInput(event) {
+                    this.customManualReason = event.target.value;
+                    this.manualReason = 'custom';
+                },
+                selectManualStudent(student) {
+                    this.selectedManualStudent = {
+                        studentId: student.student_id,
+                        studentName: student.student_name
+                    };
+                    console.log(`🎯 选中：${this.selectedManualStudent.studentName}`);
+                },
+                confirmManualSelect() {
+                    if (!this.selectedManualStudent) {
+                        alert('❌ 请选择学生');
+                        return;
+                    }
+
+                    const finalReason = this.manualReason === 'custom' ? this.customManualReason : this.manualReason;
+
+                    const record = {
+                        type: 'manual',
+                        studentId: this.selectedManualStudent.studentId,
+                        studentName: this.selectedManualStudent.studentName,
+                        score: this.manualScore,
+                        reason: finalReason,
+                        time: new Date().toLocaleString('zh-CN')
+                    };
+
+                    this.selectionRecords.unshift(record);
+                    this.saveRecords();
+
+                    // 保存到数据库
+                    this.saveSelectionToDatabase(record);
+
+                    this.closeManualModal();
+
+                    alert(`✅ 记录成功！\n\n学生：${record.studentName}\n分数调整：${record.score >= 0 ? '+' : ''}${record.score}分`);
+                },
+                showScoreManage() {
+                    this.showScoreModal = true;
+                },
+                closeScoreModal() {
+                    this.showScoreModal = false;
+                },
+                adjustRecordScore(index) {
+                    const record = this.selectionRecords[index];
+                    this.adjustRecord = {
+                        index: index,
+                        studentName: record.studentName,
+                        studentId: record.studentId,
+                        score: record.score
+                    };
+                    this.newAdjustScore = record.score;
+                    this.showAdjustModal = true;
+                },
+                closeAdjustModal() {
+                    this.showAdjustModal = false;
+                    this.adjustRecord = {};
+                    this.newAdjustScore = 0;
+                },
+                confirmAdjustScore() {
+                    if (isNaN(this.newAdjustScore)) {
+                        alert('❌ 请输入有效的数字');
+                        return;
+                    }
+
+                    const record = this.selectionRecords[this.adjustRecord.index];
+                    const oldScore = record.score;
+                    const newScore = parseInt(this.newAdjustScore);
+
+                    record.score = newScore;
+                    this.saveRecords();
+
+                    this.updateSelectionInDatabase(record, oldScore);
+
+                    this.closeAdjustModal();
+
+                    alert(`✅ 分数已调整\n原分数：${oldScore}分\n新分数：${newScore}分`);
+                },
+                saveRecords() {
+                    sessionStorage.setItem('selectionRecords', JSON.stringify(this.selectionRecords));
+                },
+                clearRecords() {
+                    if (confirm('确定要清空所有抽选记录吗？此操作不可恢复。')) {
+                        this.selectionRecords = [];
+                        this.saveRecords();
+                        alert('✅ 记录已清空');
+                    }
+                },
+
+                async saveSelectionToDatabase(record) {
+                    try {
+                        console.log('💾 保存抽选记录到数据库:', record);
+
+                        const result = await G.post(`${this.API_BASE}/api/quiz/selection-score`, {
+                            courseId: this.courseId,
+                            studentId: record.studentId,
+                            studentName: record.studentName,
+                            type: record.type,
+                            score: record.score,
+                            reason: record.reason || ''
+                        });
+
+                        if (result.success) {
+                            console.log('✅ 数据库保存成功');
+                            record.databaseId = result.data.id;
+                        } else {
+                            console.error('❌ 数据库保存失败:', result.message);
+                        }
+                    } catch (error) {
+                        console.error('❌ 保存到数据库异常:', error);
+                    }
+                },
+                async updateSelectionInDatabase(record, oldScore) {
+                    try {
+                        if (record.databaseId) {
+                            console.log('🔄 更新数据库记录:', record);
+
+                            const result = await G.post(`${this.API_BASE}/api/quiz/update-selection-score`, {
+                                recordId: record.databaseId,
+                                newScore: record.score,
+                                reason: record.reason || ''
+                            });
+
+                            if (result.success) {
+                                console.log('✅ 数据库更新成功');
+                            } else {
+                                console.error('❌ 数据库更新失败:', result.message);
+                            }
+                        } else {
+                            console.log('⚠️ 没有数据库ID，重新保存');
+                            await this.saveSelectionToDatabase(record);
+                        }
+                    } catch (error) {
+                        console.error('❌ 更新数据库异常:', error);
+                    }
+                },
+                applyFilters() {
+                    let records = [...this.selectionRecords];
+
+                    // 按日期范围筛选
+                    if (this.searchDateStart) {
+                        const startDate = new Date(this.searchDateStart);
+                        startDate.setHours(0, 0, 0, 0);
+                        records = records.filter(record => {
+                            const recordDate = new Date(record.time);
+                            return recordDate >= startDate;
+                        });
+                    }
+
+                    if (this.searchDateEnd) {
+                        const endDate = new Date(this.searchDateEnd);
+                        endDate.setHours(23, 59, 59, 999);
+                        records = records.filter(record => {
+                            const recordDate = new Date(record.time);
+                            return recordDate <= endDate;
+                        });
+                    }
+
+                    // 按关键词筛选
+                    if (this.searchKeywordRecord && this.searchKeywordRecord.trim()) {
+                        const keyword = this.searchKeywordRecord.toLowerCase().trim();
+                        records = records.filter(record => {
+                            const name = (record.studentName || '').toLowerCase();
+                            const id = (record.studentId || '').toLowerCase();
+                            return name.includes(keyword) || id.includes(keyword);
+                        });
+                    }
+
+                    this.filteredRecords = records;
+                    this.currentPage = 1;
+                },
+                resetFilters() {
+                    this.searchDateStart = '';
+                    this.searchDateEnd = '';
+                    this.searchKeywordRecord = '';
+                    this.applyFilters();
+                },
+                goToPage(page) {
+                    if (page >= 1 && page <= this.totalPages && typeof page === 'number') {
+                        this.currentPage = page;
+                    }
+                },
+                changePageSize() {
+                    this.currentPage = 1;
+                }
+            }
+        });
+    })(Y)
+</script>
+
+
+<style>
+    /* ====================================
+    课堂抢答管理 - 完整样式表
+    ==================================== */
+
+    /* 全局基础美化 */
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    /* ====================================
+       主容器
+       ==================================== */
+    .quiz-index-container {
+        padding: 24px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        min-height: calc(100vh - 60px);
+    }
+
+    .content-header {
+        background: #ffffff;
+        padding: 28px 32px;
+        border-radius: 18px;
+        margin-bottom: 24px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+        border: 1px solid rgba(255,255,255,0.8);
+    }
+
+    .content-header h1 {
+        font-size: 27px;
+        color: #1e293b;
+        font-weight: 700;
+        margin-bottom: 10px;
+        letter-spacing: 0.6px;
+    }
+
+    .content-header p {
+        color: #64748b;
+        font-size: 15px;
+    }
+
+    /* ====================================
+       功能按钮区域
+       ==================================== */
+    .action-buttons {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-bottom: 24px;
+    }
+
+    /* 通用按钮样式 */
+    .btn {
+        border-radius: 14px;
+        font-weight: 600;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        border: none;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+        letter-spacing: 0.3px;
+    }
+
+    .btn::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: -100%;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+        transition: left 0.5s;
+    }
+
+    .btn:hover::before {
+        left: 100%;
+    }
+
+    .btn-lg {
+        padding: 18px 24px;
+        font-size: 16px;
+        box-shadow: 0 4px 14px rgba(0,0,0,0.07);
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+        color: #fff;
+        box-shadow: 0 4px 14px rgba(59, 130, 246, 0.3);
+    }
+
+    .btn-primary:hover {
+        background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+        box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+    }
+
+    .btn-info {
+        background: linear-gradient(135deg, #06b6d4 0%, #22d3ee 100%);
+        color: #fff;
+        box-shadow: 0 4px 14px rgba(6, 182, 212, 0.3);
+    }
+
+    .btn-info:hover {
+        background: linear-gradient(135deg, #0891b2 0%, #06b6d4 100%);
+        box-shadow: 0 6px 20px rgba(6, 182, 212, 0.4);
+    }
+
+    .btn-success {
+        background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+        color: #fff;
+        box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-success:hover {
+        background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+    }
+
+    .btn-default {
+        background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+        color: #334155;
+        border: 1px solid #cbd5e1;
+    }
+
+    .btn-default:hover {
+        background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+
+    .btn:hover {
+        transform: translateY(-3px);
+    }
+
+    .btn:active {
+        transform: translateY(-1px);
+    }
+
+    .btn-sm {
+        padding: 8px 16px;
+        font-size: 13px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border: 1px solid #e2e8f0;
+    }
+
+    .btn-sm:hover {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #93c5fd;
+        color: #2563eb;
+    }
+
+    /* ====================================
+       抽选记录卡片
+       ==================================== */
+    .record-card {
+        background: #ffffff;
+        border-radius: 18px;
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+        overflow: hidden;
+        border: 1px solid rgba(255,255,255,0.8);
+    }
+
+    .card-header {
+        padding: 24px 28px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .card-header h3 {
+        font-size: 20px;
+        color: #1e293b;
+        font-weight: 600;
+    }
+
+    .record-list {
+        max-height: 620px;
+        overflow-y: auto;
+    }
+
+    .record-item {
+        padding: 24px 28px;
+        border-bottom: 1px solid #f8fafc;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        transition: all 0.26s ease;
+    }
+
+    .record-item:hover {
+        background: #f8fafc;
+        transform: translateX(4px);
+    }
+
+    .record-item.random {
+        border-left: 5px solid #10b981;
+    }
+
+    .record-item.manual {
+        border-left: 5px solid #3b82f6;
+    }
+
+    .record-info {
+        display: flex;
+        gap: 18px;
+        flex: 1;
+        align-items: center;
+    }
+
+    .record-icon {
+        font-size: 36px;
+        opacity: 0.9;
+    }
+
+    .student-name {
+        font-size: 17px;
+        font-weight: 600;
+        color: #1e293b;
+        margin-bottom: 6px;
+    }
+
+    .student-id,
+    .record-time {
+        font-size: 13px;
+        color: #94a3b8;
+        margin-bottom: 4px;
+    }
+
+    .record-reason {
+        font-size: 13px;
+        color: #64748b;
+        font-style: italic;
+        margin-top: 4px;
+    }
+
+    .record-score {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 10px;
+    }
+
+    .score-display {
+        font-size: 26px;
+        font-weight: 700;
+    }
+
+    .score-display.positive {
+        color: #10b981;
+    }
+
+    .score-display.negative {
+        color: #ef4444;
+    }
+
+    .btn-adjust-small {
+        padding: 8px 16px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border: 1px solid #e2e8f0;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        color: #475569;
+    }
+
+    .btn-adjust-small:hover {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #93c5fd;
+        color: #2563eb;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
+    }
+
+    .btn-adjust-small:active {
+        transform: translateY(0);
+    }
+
+    .empty-tip {
+        text-align: center;
+        padding: 70px 20px;
+        color: #94a3b8;
+    }
+
+    .empty-icon {
+        font-size: 70px;
+        margin-bottom: 16px;
+        opacity: 0.5;
+    }
+
+    /* ====================================
+       弹窗基础样式
+       ==================================== */
+    .modal-overlay {
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        backdrop-filter: blur(2px);
+    }
+
+    .modal-content {
+        background: #fff;
+        border-radius: 22px;
+        max-width: 640px;
+        width: 92%;
+        max-height: 84vh;
+        overflow: hidden;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+    }
+
+    .modal-header {
+        padding: 24px 28px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .modal-header h3 {
+        font-size: 21px;
+        color: #1e293b;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        font-size: 28px;
+        color: #94a3b8;
+        cursor: pointer;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .modal-close:hover {
+        background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+        color: #dc2626;
+        transform: rotate(90deg);
+    }
+
+    .modal-body {
+        padding: 28px;
+        overflow-y: auto;
+        max-height: calc(84vh - 150px);
+    }
+
+    .modal-footer {
+        padding: 20px 28px;
+        border-top: 1px solid #f1f5f9;
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+    }
+
+    /* ====================================
+       随机抽选区域
+       ==================================== */
+    .random-area {
+        text-align: center;
+        padding: 50px 20px;
+    }
+
+    .random-tip {
+        margin-top: 20px;
+        color: #94a3b8;
+        font-size: 14px;
+    }
+
+    .selected-display {
+        text-align: center;
+        padding: 20px;
+    }
+
+    .student-avatar {
+        font-size: 90px;
+        margin-bottom: 24px;
+        opacity: 0.85;
+    }
+
+    .student-name-large {
+        font-size: 32px;
+        font-weight: 700;
+        color: #1e293b;
+        margin-bottom: 10px;
+    }
+
+    .student-id-large {
+        font-size: 17px;
+        color: #64748b;
+    }
+
+    /* 随机抽选 - 分数调整 */
+    .score-adjust-area {
+        margin-bottom: 24px;
+    }
+
+    .score-adjust-area label {
+        display: block;
+        margin-bottom: 12px;
+        font-weight: 600;
+        color: #334155;
+        font-size: 15px;
+    }
+
+    .score-buttons {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .btn-score {
+        width: 56px;
+        height: 48px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border: 2px solid #e2e8f0;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 16px;
+        transition: all 0.3s ease;
+        color: #475569;
+    }
+
+    .btn-score:hover {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #93c5fd;
+        color: #2563eb;
+        transform: translateY(-3px);
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+    }
+
+    .btn-score:active {
+        transform: translateY(-1px);
+    }
+
+    .score-input {
+        width: 90px;
+        height: 48px;
+        border-radius: 12px;
+        text-align: center;
+        font-size: 17px;
+        font-weight: 600;
+        border: 2px solid #e2e8f0;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        transition: all 0.3s ease;
+    }
+
+    .score-input:focus {
+        outline: none;
+        border-color: #3b82f6;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    /* ====================================
+       原因选择器
+       ==================================== */
+    .reason-input {
+        margin-top: 20px;
+    }
+
+    .reason-input label {
+        display: block;
+        margin-bottom: 10px;
+        font-weight: 600;
+        color: #334155;
+    }
+
+    .reason-input-wrapper {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin-top: 6px;
+    }
+
+    .reason-select {
+        flex: 1;
+        padding: 14px;
+        border: 2px solid #e2e8f0;
+        border-radius: 14px;
+        font-size: 15px;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        transition: all 0.3s ease;
+    }
+
+    .reason-select:focus {
+        outline: none;
+        border-color: #3b82f6;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .reason-input-text,
+    .reason-input-custom {
+        flex: 2;
+        padding: 14px;
+        border-radius: 14px;
+        font-size: 15px;
+        transition: all 0.3s ease;
+        border: 2px solid #e2e8f0;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+    }
+
+    .reason-input-text:focus {
+        outline: none;
+        border-color: #3b82f6;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .reason-input-custom {
+        border-color: #86efac;
+        background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);
+    }
+
+    .reason-input-custom:focus {
+        outline: none;
+        border-color: #22c55e;
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+    }
+
+    /* ====================================
+       搜索框
+       ==================================== */
+    .search-box {
+        margin-bottom: 20px;
+    }
+
+    .search-input {
+        width: 100%;
+        padding: 16px;
+        border-radius: 16px;
+        font-size: 15px;
+        border: 2px solid #e2e8f0;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        transition: all 0.3s ease;
+    }
+
+    .search-input:focus {
+        outline: none;
+        border-color: #3b82f6;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    /* ====================================
+       学生列表
+       ==================================== */
+    .student-list-scroll {
+        max-height: 320px;
+        overflow-y: auto;
+        margin-bottom: 24px;
+    }
+
+    .student-item {
+        padding: 16px 20px;
+        margin-bottom: 10px;
+        border-radius: 14px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        border: 2px solid #f1f5f9;
+    }
+
+    .student-item:hover {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #93c5fd;
+        transform: translateX(4px);
+    }
+
+    .student-item.selected {
+        background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+        border-color: #3b82f6;
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+    }
+
+    /* ====================================
+       手动指定 - 选中学生区域
+       ==================================== */
+    .selected-student-area {
+        padding: 24px;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        border-radius: 16px;
+        border: 2px solid #f1f5f9;
+    }
+
+    .selected-student-header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 24px;
+        padding-bottom: 20px;
+        border-bottom: 2px solid #e2e8f0;
+    }
+
+    .student-avatar-large {
+        font-size: 56px;
+        width: 72px;
+        height: 72px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+        border-radius: 50%;
+        border: 3px solid #fff;
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+    }
+
+    .student-info-header {
+        flex: 1;
+    }
+
+    .student-info-header .student-name-large {
+        font-size: 28px;
+        font-weight: 700;
+        color: #1e293b;
+        margin-bottom: 8px;
+        line-height: 1.2;
+    }
+
+    .student-id-badge {
+        display: inline-block;
+        padding: 6px 14px;
+        background: #fff;
+        border-radius: 20px;
+        font-size: 13px;
+        color: #64748b;
+        border: 1px solid #e2e8f0;
+        font-weight: 500;
+    }
+
+    /* ====================================
+       手动指定 - 分数调整区域
+       ==================================== */
+    .score-adjust-section {
+        margin-bottom: 24px;
+    }
+
+    .section-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 16px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #334155;
+    }
+
+    .title-icon {
+        font-size: 18px;
+    }
+
+    .score-buttons-modern {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        align-items: center;
+        margin-bottom: 16px;
+    }
+
+    .btn-score-modern {
+        min-width: 64px;
+        height: 44px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        border: 2px solid #e2e8f0;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 15px;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        color: #475569;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .btn-score-modern::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        border-radius: 50%;
+        background: rgba(255,255,255,0.3);
+        transform: translate(-50%, -50%);
+        transition: width 0.6s, height 0.6s;
+    }
+
+    .btn-score-modern:active::after {
+        width: 200px;
+        height: 200px;
+    }
+
+    .btn-score-modern:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 16px rgba(0,0,0,0.12);
+    }
+
+    .btn-score-modern.positive {
+        border-color: #86efac;
+        color: #16a34a;
+        background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%);
+    }
+
+    .btn-score-modern.positive:hover {
+        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+        border-color: #22c55e;
+        box-shadow: 0 6px 16px rgba(34, 197, 94, 0.2);
+    }
+
+    .btn-score-modern.negative {
+        border-color: #fca5a5;
+        color: #dc2626;
+        background: linear-gradient(135deg, #ffffff 0%, #fef2f2 100%);
+    }
+
+    .btn-score-modern.negative:hover {
+        background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+        border-color: #ef4444;
+        box-shadow: 0 6px 16px rgba(239, 68, 68, 0.2);
+    }
+
+    .btn-score-modern.reset {
+        border-color: #cbd5e1;
+        color: #64748b;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    }
+
+    .btn-score-modern.reset:hover {
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-color: #94a3b8;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.1);
+    }
+
+    .btn-score-modern:active {
+        transform: translateY(-1px);
+    }
+
+    .score-sign {
+        font-size: 16px;
+        font-weight: 700;
+    }
+
+    .score-display-modern {
+        text-align: center;
+        padding: 12px;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        border-radius: 12px;
+        border: 2px solid #e2e8f0;
+    }
+
+    .score-label {
+        font-size: 14px;
+        color: #64748b;
+        margin-right: 8px;
+    }
+
+    .score-value-modern {
+        font-size: 24px;
+        font-weight: 700;
+    }
+
+    .score-value-modern.positive {
+        color: #16a34a;
+    }
+
+    .score-value-modern.negative {
+        color: #dc2626;
+    }
+
+    /* ====================================
+       手动指定 - 原因区域
+       ==================================== */
+    .reason-section {
+        margin-top: 20px;
+    }
+
+    .reason-section .reason-input-wrapper {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin-top: 12px;
+    }
+
+    .reason-select-modern {
+        flex: 1;
+        padding: 14px;
+        border: 2px solid #e2e8f0;
+        border-radius: 12px;
+        font-size: 14px;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+
+    .reason-select-modern:focus {
+        outline: none;
+        border-color: #3b82f6;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .reason-input-text-modern,
+    .reason-input-custom-modern {
+        flex: 2;
+        padding: 14px;
+        border-radius: 12px;
+        font-size: 14px;
+        transition: all 0.3s ease;
+        border: 2px solid #e2e8f0;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    }
+
+    .reason-input-text-modern:focus {
+        outline: none;
+        border-color: #3b82f6;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .reason-input-custom-modern {
+        border-color: #86efac;
+        background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);
+    }
+
+    .reason-input-custom-modern:focus {
+        outline: none;
+        border-color: #22c55e;
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+    }
+
+    /* ====================================
+       分数管理弹窗
+       ==================================== */
+    .score-summary {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-bottom: 32px;
+    }
+
+    .summary-item {
+        text-align: center;
+        padding: 24px 20px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-radius: 18px;
+        border: 1px solid #f1f5f9;
+    }
+
+    .summary-label {
+        font-size: 14px;
+        color: #64748b;
+        margin-bottom: 12px;
+        font-weight: 500;
+    }
+
+    .summary-value {
+        font-size: 30px;
+        font-weight: 700;
+    }
+
+    .summary-value.positive {
+        color: #10b981;
+    }
+
+    .summary-value.negative {
+        color: #ef4444;
+    }
+
+    .summary-value.highlight {
+        background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .student-score-list h4 {
+        margin: 0 0 18px 0;
+        color: #1e293b;
+        font-size: 17px;
+        font-weight: 600;
+    }
+
+    .student-score-item {
+        padding: 18px 22px;
+        margin-bottom: 12px;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+        border-radius: 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border: 2px solid #f1f5f9;
+        transition: all 0.3s ease;
+    }
+
+    .student-score-item:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+
+    .student-basic .name {
+        font-weight: 600;
+        color: #1e293b;
+        font-size: 15px;
+    }
+
+    .student-basic .id {
+        font-size: 13px;
+        color: #94a3b8;
+    }
+
+    .score-info .total {
+        font-size: 19px;
+        font-weight: 700;
+    }
+
+    .score-info .total.positive {
+        color: #10b981;
+    }
+
+    .score-info .total.negative {
+        color: #ef4444;
+    }
+
+    /* ====================================
+       分数调整弹窗
+       ==================================== */
+    .modal-sm {
+        max-width: 480px;
+    }
+
+    .adjust-student-info {
+        text-align: center;
+        margin-bottom: 24px;
+        padding-bottom: 20px;
+        border-bottom: 2px solid #f1f5f9;
+    }
+
+    .current-score-display {
+        text-align: center;
+        padding: 16px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-radius: 12px;
+        margin-bottom: 24px;
+    }
+
+    .current-label {
+        font-size: 14px;
+        color: #64748b;
+        margin-right: 8px;
+    }
+
+    .current-score-value {
+        font-size: 28px;
+        font-weight: 700;
+    }
+
+    .current-score-value.positive {
+        color: #16a34a;
+    }
+
+    .current-score-value.negative {
+        color: #dc2626;
+    }
+
+    .adjust-input-area {
+        margin-bottom: 20px;
+    }
+
+    .adjust-label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 10px;
+    }
+
+    .adjust-score-input {
+        width: 100%;
+        padding: 14px 18px;
+        border: 2px solid #e2e8f0;
+        border-radius: 12px;
+        font-size: 20px;
+        font-weight: 600;
+        text-align: center;
+        transition: all 0.3s ease;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    }
+
+    .adjust-score-input:focus {
+        outline: none;
+        border-color: #3b82f6;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .adjust-buttons {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+        margin-top: 16px;
+    }
+
+    .btn-adjust-quick {
+        padding: 12px 8px;
+        border: 2px solid #e2e8f0;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 14px;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        color: #475569;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .btn-adjust-quick::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        border-radius: 50%;
+        background: rgba(255,255,255,0.4);
+        transform: translate(-50%, -50%);
+        transition: width 0.5s, height 0.5s;
+    }
+
+    .btn-adjust-quick:active::after {
+        width: 150px;
+        height: 150px;
+    }
+
+    .btn-adjust-quick:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 16px rgba(0,0,0,0.1);
+    }
+
+    .btn-adjust-quick:nth-child(1) {
+        border-color: #cbd5e1;
+        color: #64748b;
+    }
+
+    .btn-adjust-quick:nth-child(1):hover {
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-color: #94a3b8;
+        box-shadow: 0 6px 16px rgba(0,0,0,0.1);
+    }
+
+    .btn-adjust-quick:nth-child(2),
+    .btn-adjust-quick:nth-child(3) {
+        border-color: #86efac;
+        color: #16a34a;
+        background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%);
+    }
+
+    .btn-adjust-quick:nth-child(2):hover,
+    .btn-adjust-quick:nth-child(3):hover {
+        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+        border-color: #22c55e;
+        box-shadow: 0 6px 16px rgba(34, 197, 94, 0.25);
+    }
+
+    .btn-adjust-quick:nth-child(4),
+    .btn-adjust-quick:nth-child(5) {
+        border-color: #fca5a5;
+        color: #dc2626;
+        background: linear-gradient(135deg, #ffffff 0%, #fef2f2 100%);
+    }
+
+    .btn-adjust-quick:nth-child(4):hover,
+    .btn-adjust-quick:nth-child(5):hover {
+        background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+        border-color: #ef4444;
+        box-shadow: 0 6px 16px rgba(239, 68, 68, 0.25);
+    }
+
+    .btn-adjust-quick:active {
+        transform: translateY(-1px);
+    }
+
+    /* ====================================
+       滚动条美化
+       ==================================== */
+    ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: #f1f5f9;
+        border-radius: 10px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%);
+        border-radius: 10px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(135deg, #94a3b8 0%, #64748b 100%);
+    }
+
+    .card-header {
+        padding: 24px 28px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .header-actions {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .header-actions {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+    }
+
+    /* ====================================
+       搜索筛选区域样式
+       ==================================== */
+    .search-filter-section {
+        padding: 20px 28px;
+        background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .filter-row {
+        display: flex;
+        gap: 20px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+    }
+
+    .filter-item {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .filter-item label {
+        font-size: 14px;
+        font-weight: 600;
+        color: #475569;
+    }
+
+    .date-filter {
+        flex: 1;
+        min-width: 280px;
+    }
+
+    .date-range-inputs {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .date-input {
+        padding: 10px 14px;
+        border: 2px solid #e2e8f0;
+        border-radius: 10px;
+        font-size: 14px;
+        background: #ffffff;
+        transition: all 0.3s ease;
+        flex: 1;
+    }
+
+    .date-input:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .date-separator {
+        color: #94a3b8;
+        font-weight: 600;
+        font-size: 14px;
+    }
+
+    .keyword-filter {
+        flex: 2;
+        min-width: 300px;
+    }
+
+    .search-record-input {
+        padding: 10px 14px;
+        border: 2px solid #e2e8f0;
+        border-radius: 10px;
+        font-size: 14px;
+        background: #ffffff;
+        transition: all 0.3s ease;
+        width: 100%;
+    }
+
+    .search-record-input:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    .filter-actions-inline {
+        display: flex;
+        gap: 8px;
+        padding-bottom: 2px;
+    }
+
+    /* ====================================
+       分页组件样式
+       ==================================== */
+    .pagination-wrapper {
+        padding: 20px 28px;
+        border-top: 1px solid #f1f5f9;
+        background: #ffffff;
+    }
+
+    .pagination-info {
+        text-align: center;
+        font-size: 14px;
+        color: #64748b;
+        margin-bottom: 16px;
+    }
+
+    .pagination-controls {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .pagination-btn {
+        padding: 8px 16px;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #475569;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .pagination-btn:hover:not(:disabled) {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+        border-color: #93c5fd;
+        color: #2563eb;
+        transform: translateY(-2px);
+    }
+
+    .pagination-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .pagination-btn.active {
+        background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+        border-color: #3b82f6;
+        color: #ffffff;
+    }
+
+    .pagination-btn.page-number {
+        min-width: 40px;
+    }
+
+    .page-size-selector {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        color: #64748b;
+    }
+
+    .page-size-select {
+        padding: 6px 12px;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 14px;
+        background: #ffffff;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .page-size-select:focus {
+        outline: none;
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+
+</style>

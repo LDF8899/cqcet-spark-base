@@ -1,0 +1,75 @@
+<div class="components_PrivateMessageDialog_PrivateMessageDialog" :class="{ 'page-mode': pageMode }">
+  <div v-if="visible" :class="pageMode ? 'pm-page-wrap' : 'pm-mask'" @click.self="pageMode ? null : handleClose">
+    <div class="pm-panel" :class="{ 'pm-panel-page': pageMode }">
+      <div class="pm-header">
+        <div class="pm-title">私信问答</div>
+        <button v-if="!pageMode" class="pm-close" @click="handleClose">×</button>
+      </div>
+      <div class="pm-body">
+        <div class="pm-left">
+          <div class="pm-left-header">
+            <span>会话列表</span>
+          </div>
+          <div class="pm-list">
+            <div class="pm-item"
+                 v-for="item in conversations"
+                 :key="item.id"
+                 :class="{ active: currentConversation && currentConversation.id === item.id }"
+                 @click="selectConversation(item)">
+              <div class="pm-avatar">
+                <i class="el-icon-user-solid"></i>
+                <span class="pm-unread" v-if="getUnreadCount(item) > 0">{{ getUnreadCount(item) }}</span>
+                <span class="pm-online" :class="{ on: item.isOnline }"></span>
+              </div>
+              <div class="pm-info">
+                <div class="pm-row">
+                  <span class="pm-name">{{ getTargetName(item) }}</span>
+                  <span class="pm-time">{{ formatTime(item.last_message_time) }}</span>
+                </div>
+                <div class="pm-last">
+                  <span class="pm-course-tag" v-if="item.origin_course_name">[{{ item.origin_course_name }}]</span>
+                  {{ item.last_message_content || '暂无消息' }}
+                </div>
+              </div>
+            </div>
+            <div v-if="conversations.length === 0" class="pm-empty">暂无会话</div>
+          </div>
+        </div>
+        <div class="pm-right">
+          <template v-if="currentConversation">
+            <div class="pm-chat-header">
+              <span>{{ getTargetName(currentConversation) }}</span>
+              <span class="pm-online-tag" v-if="currentConversation.isOnline">在线</span>
+            </div>
+            <div class="pm-msgs" ref="messageList" @scroll.passive="handleMessageScroll">
+              <div class="pm-history-tip" v-if="historyLoading">加载更多消息中...</div>
+              <div class="pm-history-tip" v-else-if="!historyHasMore && messages.length > 0">没有更多消息了</div>
+              <div class="pm-msg"
+                   v-for="(msg, index) in messages"
+                   :key="msg.id"
+                   :class="{ self: isSelfMessage(msg) }">
+                <div class="pm-divider" v-if="showTimeDivider(msg, messages[index - 1])">{{ formatTime(msg.create_time, true) }}</div>
+                <div class="pm-bubble-row">
+                  <div class="pm-avatar" v-if="!isSelfMessage(msg)"><i class="el-icon-user-solid"></i></div>
+                  <div class="pm-bubble" v-if="!msg.is_recalled">{{ msg.content }}</div>
+                  <div class="pm-recalled" v-else>{{ isSelfMessage(msg) ? '你' : '对方' }}撤回了一条消息</div>
+                  <div class="pm-avatar self" v-if="isSelfMessage(msg)"><i class="el-icon-user-solid"></i></div>
+                </div>
+              </div>
+            </div>
+            <div class="pm-input">
+              <el-input type="textarea" v-model="inputContent" :rows="3" placeholder="请输入内容，按 Enter 发送..." @keyup.enter.native="sendMessage" resize="none"></el-input>
+              <div class="pm-actions">
+                <el-button type="primary" size="small" @click="sendMessage">发送</el-button>
+              </div>
+            </div>
+          </template>
+          <div v-else class="pm-chat-empty">
+            <i class="el-icon-chat-dot-round"></i>
+            <p>选择一个会话开始聊天</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

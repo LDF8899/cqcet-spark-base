@@ -1,0 +1,93 @@
+<div class="components_Chat_Index">
+    <div class="chat-container">
+        <!-- 对话框 -->
+        <div class="chatpanel">
+            <div :class="overText?'scrolll chat_content':'hidd chat_content'">
+                <!-- 顶部提示 -->
+                <div class="header1">
+                    <div class="header11">
+                        <img class="header11img" src="images/ailogo2.png" mode="heightfix" alt="">
+                    </div>
+                    <div class="header12">
+                        <div class="header121">{{agents[agent_index].welcome}}</div>
+                        <!-- <div class="header121">xx同学，您好！我是您的课程 AI 学习助手您好！我是您的课程 AI 学习助手您好！我是您的课程 AI 学习助手</div> -->
+                        <div class="header122">我可以帮您做些什么呢？</div>
+                    </div>
+                </div>
+                <div v-for="(msg, index) in currentChat" :key="index" :class="[msg.sender]">
+                    <div class="message">
+                        <div class="a1">
+                            <!-- 如果 msg 包含 uploadFile1，则显示文件信息 -->
+                            <div class="filelist" v-if="msg.uploadFile1">
+                                <div class="file_display">
+                                    <span class="fileNameword">{{ msg.uploadFile1.name }}</span>
+                                </div>
+                                <div class="flex"></div>
+                            </div>
+                            <div class="message-content" v-html="safeRender(msg.content)"></div>
+                        </div>
+                    </div>
+                    <div v-if="agents[agent_index][msg.sender]" class="actions">
+                        <div v-if="msg.sender == 'user'" class="emptyAction"></div>
+                        <el-button size="mini" v-for="btn in agents[agent_index][msg.sender]"
+                            @click="goBtnNew(btn,msg)">{{ btn.name }}</el-button>
+                    </div>
+                </div>
+                <!-- 会话框最下面的提示信息 -->
+                <div class="tips-container" v-if="agents[agent_index] && agents[agent_index].tips">
+                    <div v-for="(tip, index) in agents[agent_index].tips" :key="index" class="tip-item"
+                        @click="handleTipClick(tip)">
+                        {{ tip }}
+                    </div>
+                </div>
+            </div>
+            <!-- <div class="agents" v-if="agents.length">
+                <el-button v-for="agent,index in agents" size="small" :type="index == agent_index ? 'primary':''"
+                    @click="toNewChat(index)">{{ agent.name }}</el-button>
+            </div> -->
+            <!-- 文件显示区域 -->
+            <div class="height15"></div>
+            <div class="chat_input1">
+                <div class="filelist" v-if="uploadFile1">
+                    <div class="file_display">
+                        <span class="fileNameword">{{ uploadFile1.name }}</span>
+                        <img src="images/delete.png" alt="删除" class="img3" @click="deleteFile" title="删除">
+                    </div>
+                    <div class="flex"></div>
+                </div>
+                <textarea ref="chatInput" class="chat_input11" v-model="inputMessage" :placeholder="placeholderText"
+                    @keyup.enter="handleInputEnter" rows="4" class="tipText"></textarea>
+                <div class="line1"></div>
+                <div class="chat_but">
+                    <div class="flex" @click="focusTextarea"></div>
+                    <img class="img1" mode="widthfix" src="images/uploadimg.png" alt="" @click="uploadimg"
+                        style="cursor: pointer;" title="添加文件">
+                    <div class="shu">|</div>
+
+                    <div class="imgchatbut">
+                        <img class="img2" mode="widthfix" src="images/send1.png" alt="" @click="sendMessage"
+                            style="cursor: pointer;" title="发送">
+                    </div>
+                    <input type="file" ref="uploadInput" style="display: none;" @change="handleFileUpload"
+                        accept=".pdf,.docx,.txt,.md,,.mdx,.markdown,.csv,.xlsx,.xls,.html,.htm,.json" />
+                </div>
+            </div>
+        </div>
+        <div class="left1">
+            <div class="left11">
+                <div class="left111">AI工具</div>
+                <div class="left112">智能体</div>
+                <div class="left113">指令中心</div>
+            </div>
+            <div v-for="agent,index in agents" @click="toNewChat(index)" class="left12" :style="agent.style">
+                <div class="left121">
+                    <img class="left121img" mode="widthfix" :src="agent.img" alt="">
+                </div>
+                <div class="left122">{{ agent.name }}</div>
+                <div class="left123">
+                    <img class="left123img" mode="widthfix" src="images/rightS.png" alt="">
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

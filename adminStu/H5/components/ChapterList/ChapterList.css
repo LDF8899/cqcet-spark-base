@@ -1,0 +1,328 @@
+.components_ChapterList_ChapterList {
+  width: 100%;
+}
+
+.components_ChapterList_ChapterList .course-info {
+  min-width: 1120px;
+  margin: 26px;
+  height: auto;
+}
+
+/* 章节列表样式 */
+.components_ChapterList_ChapterList .chapter-list-section {
+  background: #fff;
+  margin-top: 20px;
+  border-radius: 12px;
+  box-shadow: 0px 10px 30px -5px rgba(0, 0, 0, 0.1);
+}
+
+.components_ChapterList_ChapterList .cls-header {
+  padding: 28px 32px;
+  /* margin: 28px 32px; */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.components_ChapterList_ChapterList .cls-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #111827;
+}
+
+.components_ChapterList_ChapterList .cls-toggle-all {
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+  color: #2563eb;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+/* 使用图片的折线箭头 - 收起全部按钮左边 */
+.components_ChapterList_ChapterList .collapse-arrow {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  margin-right: 8px;
+  background-image: url('images/version2/SelfStudy/arrow2.png');
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  transition: transform 0.3s ease;
+}
+
+.components_ChapterList_ChapterList .collapse-arrow.expanded {
+  transform: rotate(180deg);
+}
+
+.components_ChapterList_ChapterList .chapter-block {
+  margin-bottom: 16px;
+}
+
+.components_ChapterList_ChapterList .chapter-header {
+  height: 64px;
+  background: #EFF6FF;
+  margin: 0 16px 0 16px;
+  border-radius: 8px;
+  padding: 0 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.components_ChapterList_ChapterList .chapter-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.components_ChapterList_ChapterList .chapter-icon {
+  width: 32px;
+  height: 32px;
+  background: #2563eb;
+  color: #fff;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.components_ChapterList_ChapterList .chapter-icon img {
+  height: 14px;
+  width: 100%;
+  object-fit: contain;
+}
+
+.components_ChapterList_ChapterList .chapter-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #111827;
+  margin: 0;
+}
+
+.components_ChapterList_ChapterList .chapter-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.components_ChapterList_ChapterList .progress-percent {
+  font-weight: 600;
+  min-width: 40px;
+  text-align: right;
+}
+
+.components_ChapterList_ChapterList .progress-complete {
+  color: #10b981;
+}
+
+.components_ChapterList_ChapterList .progress-medium {
+  color: #f59e0b;
+}
+
+.components_ChapterList_ChapterList .progress-low {
+  color: #ef4444;
+}
+
+/* 使用图片的折线箭头 - chapter-header-right */
+.components_ChapterList_ChapterList .arrow-icon.css-arrow {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  background-image: url('images/version2/SelfStudy/arrow2.png');
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  transition: transform 0.3s ease;
+  transform: rotate(90deg);
+}
+
+.components_ChapterList_ChapterList .arrow-icon.css-arrow.expanded {
+  transform: rotate(0deg);
+}
+
+.components_ChapterList_ChapterList .small-progress-track {
+  width: 96px;
+  height: 6px;
+  background: #e5e7eb;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.components_ChapterList_ChapterList .small-progress-bar {
+  height: 100%;
+  background: #10b981;
+  border-radius: 9999px;
+}
+
+.components_ChapterList_ChapterList .chapter-blocks-wrapper {
+  overflow: hidden;
+}
+
+.components_ChapterList_ChapterList .chapter-lessons {
+  margin: 16px 32px 16px 64px;
+  background: #fff;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+  overflow: hidden;
+}
+
+/* 章节列表展开/收起动画 */
+.components_ChapterList_ChapterList .chapter-list-enter-active {
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.components_ChapterList_ChapterList .chapter-list-leave-active {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.components_ChapterList_ChapterList .chapter-list-enter-from {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+.components_ChapterList_ChapterList .chapter-list-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+/* 子章节展开/收起动画 */
+.components_ChapterList_ChapterList .chapter-lessons-enter-active {
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.components_ChapterList_ChapterList .chapter-lessons-leave-active {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+.components_ChapterList_ChapterList .chapter-lessons-enter-from {
+  opacity: 0;
+  transform: translateY(-10px);
+  max-height: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.components_ChapterList_ChapterList .chapter-lessons-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+  max-height: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.components_ChapterList_ChapterList .lesson-item {
+  height: 94px;
+  margin-bottom: 12px;
+  border: 1px solid #f3f4f6;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.components_ChapterList_ChapterList .lesson-item:last-child {
+  /* border-bottom: none; */
+}
+
+.components_ChapterList_ChapterList .lesson-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.components_ChapterList_ChapterList .lesson-status-icon {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+}
+
+.components_ChapterList_ChapterList .lesson-status-icon img {
+  width: 10px;
+  height: 10px;
+  object-fit: contain;
+}
+
+/* 状态：已完成 绿色圆底，含勾 */
+.components_ChapterList_ChapterList .status-icon-done {
+  background: #10b981;
+  color: #fff;
+}
+
+/* 状态：未完成 橙色空心圆（#F39C12） */
+.components_ChapterList_ChapterList .status-icon-todo {
+  background: transparent;
+  border: 2px solid #F39C12;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+}
+
+.components_ChapterList_ChapterList .lesson-text {
+  font-size: 16px;
+  font-weight: 500;
+  color: #111827;
+}
+
+.components_ChapterList_ChapterList .lesson-text p {
+  margin: 0;
+  font-size: 12px;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.components_ChapterList_ChapterList .lesson-item-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 16px;
+}
+
+.components_ChapterList_ChapterList .status-badge {
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #fff;
+  width: 84px;
+  height: 32px;
+  cursor: pointer;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.components_ChapterList_ChapterList .status-badge:hover {
+  opacity: 0.8;
+  transform: scale(1.05);
+}
+
+.components_ChapterList_ChapterList .status-badge img {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+}
+
+.components_ChapterList_ChapterList .status-done {
+  background: #10b981;
+}
+
+.components_ChapterList_ChapterList .status-pending {
+  background: #f59e0b;
+}
+

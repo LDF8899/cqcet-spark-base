@@ -1,0 +1,215 @@
+<template>
+  <master :title="title">
+    <div class="table-box">
+      <div class="header-bar">
+        <h3>教学指标明细表格</h3>
+        <div class="semester-select">
+          <label>学期：</label>
+          <select v-model="currentSemester" @change="onSemesterChange">
+            <!-- <option value="">全部学期</option> -->
+            <option v-for="sem in semesters" :key="sem" :value="sem">{{ sem }}</option>
+          </select>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>学校</th>
+            <th>学期</th>
+            <th>课程</th>
+            <th>教师</th>
+            <th>学生人数</th>
+            <th>掌握度 (%)</th>
+            <th>完成度 (%)</th>
+            <th>学习作业次数</th>
+            <th>知识图谱</th>
+            <th>项目&实验次数</th>
+            <th>备注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <template v-for="(school, schoolIndex) in schoolList" :key="schoolIndex">
+            <tr v-for="(item, itemIndex) in schoolData[school]" :key="itemIndex">
+              <td v-if="itemIndex === 0" :rowspan="schoolData[school].length" style="vertical-align:middle; font-weight:bold">{{ school }}</td>
+              <td>{{ item['学期'] || currentSemester }}</td>
+              <td class="course-name">{{ item['课程'] }}</td>
+              <td>{{ item['教师'] }}</td>
+              <td>{{ item['学生人数'] }}</td>
+              <td>{{ parseFloat(item['掌握度']).toFixed(1) }}</td>
+              <td>{{ parseFloat(item['完成度']).toFixed(1) }}</td>
+              <td>{{ item['学习作业次数'] }}</td>
+              <td>{{ item['知识图谱'] || '-' }}</td>
+              <td>{{ item['项目&实验次数'] || 0 }}</td>
+              <td>{{ item['备注'] || '-' }}</td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {
+    "master": "/components/Master/Master"
+  },
+  "enablePullDownRefresh": true
+},{
+  data: {
+    title: '教学指标明细',
+    data: [],
+    schoolData: {},
+    schoolList: [],
+    semesters: ['2023-2024-02', '2023-2024-01', '2024-2025-02', '2024-2025-01', '2025-2026-02', '2025-2026-01', '2026-2027-02'],
+    currentSemester: '2026-2027-02'
+  },
+  methods: {
+    processData() {
+      var self = this;
+      var data = this.data || [];
+      
+      var validData = data.filter(function(item) {
+        return !(
+          item.student_num === 0 &&
+          parseFloat(item.mastery_degree) === 0 &&
+          parseFloat(item.completion_degree) === 0 &&
+          item.practice_num === 0 &&
+          (!item['项目&实验次数'] || item['项目&实验次数'] === 0)
+        );
+      });
+
+      var schoolMap = {};
+      validData.forEach(function(item) {
+        var schoolName = item['学校'] || item.school_name;
+        if (!schoolMap[schoolName]) {
+          schoolMap[schoolName] = [];
+        }
+        schoolMap[schoolName].push(item);
+      });
+
+      self.schoolData = schoolMap;
+      self.schoolList = Object.keys(schoolMap);
+    },
+    // async loadSemesters() {
+    //   G.get('/v1/teachingIndicatorsSemesters').then((data) => {
+    //     if (!data.errorMsg && Array.isArray(data)) {
+    //       this.semesters = data;
+    //       if (data.length > 0) {
+    //         this.currentSemester = data[0];
+    //         this.loadData();
+    //       }
+    //     }
+    //   }).catch((error) => {
+    //     console.error('加载学期列表失败:', error);
+    //   });
+    // },
+    async loadData() {
+      var url = '/v1/teachingIndicators';
+      if (this.currentSemester) {
+        url += '?introduce=' + encodeURIComponent(this.currentSemester);
+      }
+      G.get(url).then((data) => {
+        if (!data.errorMsg) {
+          this.data = data;
+          this.processData();
+        } else {
+          G.toask('获取数据失败: ' + data.errorMsg);
+        }
+      }).catch((error) => {
+        console.error('加载数据失败:', error);
+        G.toask('加载数据失败');
+      });
+    },
+    onSemesterChange() {
+      this.loadData();
+    }
+  },
+  async mounted(query) {
+    _this = this;
+    
+    await this.loadData();
+  }
+});
+})(Y)
+</script>
+<style scoped>
+.table-box {
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  margin: 0 auto;
+}
+.header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.header-bar h3 {
+  margin: 0;
+}
+.semester-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.semester-select label {
+  font-size: 14px;
+  color: #333;
+  white-space: nowrap;
+}
+.semester-select select {
+  padding: 6px 12px;
+  border: 1px solid #dcdfe6;
+  border-radius: 4px;
+  font-size: 14px;
+  color: #606266;
+  background: #fff;
+  cursor: pointer;
+  outline: none;
+}
+.semester-select select:focus {
+  border-color: #409eff;
+}
+.table-box table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 15px;
+}
+.table-box th, .table-box td {
+  padding: 12px 10px;
+  text-align: center;
+  border: 1px solid #eee;
+  font-size: 14px;
+}
+.table-box th {
+  background: #409eff;
+  color: white;
+  font-weight: bold;
+  position: sticky;
+  top: 0;
+}
+.table-box tr:nth-child(even) {
+  background: #f8f9fa;
+}
+.table-box tr:hover {
+  background: #e6f7ff;
+}
+.table-box .course-teacher {
+  font-weight: bold;
+  color: #409eff;
+  text-align: left;
+  padding-left: 15px;
+}
+.table-box .course-name {
+  width: 180px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  padding-left: 15px;
+}
+</style>

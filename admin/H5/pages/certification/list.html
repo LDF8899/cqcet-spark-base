@@ -1,0 +1,152 @@
+<template>
+  <master :title="title">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    
+
+    
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master",
+        "listpage": "/components/List/Page/Page",
+        "modal": "/components/Modal/Modal"
+      },
+      "navigationBarTitleText": "等级管理",
+      "enablePullDownRefresh": true
+    }, G.modelList({
+      modelName: 'sp_level',
+      title: '等级管理',
+      listPage(list, query) {
+        list.getUrl = '/api/model/sp_level';
+        list.searchKey = 'name';
+        
+        // 分配课程按钮
+        list.actions.assignCourse = {
+          name: '分配课程',
+          action(event) {
+            console.log("传递的等级数据", event);
+            G.$go('/pages/certification/assign?levelId=' + String(event.detail.id) + '&levelName=' + (event.detail.name || ''), 'redirectTo');
+          },
+          style: 'background-color: #FFC107; color: #FFFFFF; border: none; padding: 5px 10px; border-radius: 4px;'
+        };
+        
+        //删除操作
+        list.actions.delet = {
+          name: '删除',
+          action(event) {
+            var ids = [];
+            if (event.type == 'delete') {
+              if (event.detail.id && event.detail.id.$in) {
+                ids = event.detail.id.$in;
+              }
+            }
+            
+            if (ids.length === 0) {
+              G.alertx('请选择需要删除的项');
+              return;
+            }
+            
+            G.confirmx('确定要删除这' + ids.length + '个等级吗？', function() {
+              // 对每个等级ID分别删除关联数据
+              var processedCount = 0;
+              var totalLevels = ids.length;
+              var deleteErrors = [];
+              
+              for (var i = 0; i < ids.length; i++) {
+                (function(levelId, index) {
+                  // 查询该等级的所有关联数据
+                  G.ajax('/api/model/sp_level_course?sp_level_id=' + levelId, function(response) {
+                    console.log('等级[' + levelId + ']的关联数据:', response);
+                    
+                    if (response && !response.errorMsg && response.length > 0) {
+                      var deleteCount = 0;
+                      var totalDelete = response.length;
+                      
+                      // 删除该等级的所有关联数据
+                      for (var j = 0; j < response.length; j++) {
+                        (function(id, subIndex) {
+                          G.ajax('/api/model/sp_level_course?id=' + id, function(delRes) {
+                            console.log('删除关联[' + subIndex + ']:', delRes);
+                            if (delRes && delRes.errorMsg) {
+                              deleteErrors.push('关联数据[' + id + ']删除失败: ' + delRes.errorMsg);
+                            }
+                            deleteCount++;
+                            
+                            if (deleteCount === totalDelete) {
+                              // 该等级的关联数据删除完成
+                              checkAllProcessed();
+                            }
+                          }, {
+                            meth: 'DELETE',
+                            errNotify: false
+                          });
+                        })(response[j].id, j);
+                      }
+                    } else {
+                      // 该等级没有关联数据，直接标记为处理完成
+                      checkAllProcessed();
+                    }
+                  }, {
+                    errNotify: false
+                  });
+                })(ids[i], i);
+              }
+              
+              function checkAllProcessed() {
+                processedCount++;
+                if (processedCount === totalLevels) {
+                  // 所有等级的关联数据都删除完成，删除等级本身
+                  deleteLevels(ids, deleteErrors);
+                }
+              }
+            });
+          }
+        };
+        
+        function deleteLevels(ids, deleteErrors) {
+          var data = { id: { $in: ids } };
+          G.ajax('/api/model/sp_level', function(ret) {
+            if (ret.errorMsg) {
+              var errorMsg = '删除失败: ' + ret.errorMsg;
+              if (deleteErrors.length > 0) {
+                errorMsg += '\n' + deleteErrors.join('\n');
+              }
+              G.alertx(errorMsg);
+            } else {
+              var successMsg = '删除成功';
+              if (deleteErrors.length > 0) {
+                successMsg += '，但部分关联数据删除失败';
+              }
+              G.showToast({
+                title: successMsg,
+                icon: 'success',
+                duration: 2000
+              });
+              _this.refresh();
+            }
+          }, {
+            meth: 'DELETE',
+            data: data,
+            errNotify: false
+          });
+        }
+      },
+
+    },{
+      data: {
+        contentStyle: '',
+        show: false
+      },
+      mounted: function (query) {
+        _this = this
+      }
+    }));
+  })(Y)
+</script>
+<style scoped>
+
+</style>

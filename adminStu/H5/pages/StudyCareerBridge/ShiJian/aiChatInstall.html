@@ -1,0 +1,166 @@
+<template>
+    <Chat type="student" :user="user" :chat_id="chat_id" :agent_info="agent_info"></Chat>
+</template>
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {///引入组件
+                "master": "/components/Master/Master",///母版组件
+                "Chat": "/components/AIChatInstall/Index"
+            },
+            "navigationBarTitleText": "智慧伴学",
+            "enablePullDownRefresh": true
+        }, {
+            data: {
+                token: '',
+                chat_id: '',
+                agent_info: '',
+                user: '',
+                dify_url: G.Storage.get('dify_url'),
+                param1: '',
+                historyList: [], // 历史对话列表
+                currentChat: [{
+                    sender: 'bot',
+                    content: '你好！我是你的AI学习助手。你可以问我任何问题。',
+                }], // 当前对话内容
+                inputMessage: '', // 输入框内容
+                conversation_id: '', // 会话id
+                courseList: [], // 新增课程列表
+                isTyping: false, // 新增状态，表示是否正在输入
+            },
+            methods: {
+                getCourseList() {
+                    G.get('/api/model/course_students'
+                        , {
+                            sql: {
+                                join: {
+                                    sp_course_id: {
+                                        type: 'LEFT',
+                                        name: 'sp_course',
+                                        key: 'id',
+                                        query: {
+                                            status: 1,
+                                            state: 1
+                                        },
+                                        projection: {
+                                            name: 'csname'
+                                        }
+                                    }
+                                }
+                            },
+                            sp_student_id: JSON.parse(sessionStorage.getItem('user')).stu.student_id
+                        }
+                    ).then(res => {
+                        if (!res.errormsg && res.length > 0) {
+                            this.courseList = res;
+
+                            // 检查sessionStorage中是否已有课程信息
+                            let courseStr = sessionStorage.getItem('course');
+                            let course = null;
+                            
+                            if (courseStr) {
+                                try {
+                                    course = JSON.parse(courseStr);
+                                } catch (e) {
+                                    console.error('解析course失败:', e);
+                                    course = null;
+                                }
+                            }
+
+                            // 如果没有课程信息或课程不在列表中，使用第一个课程
+                            if (!course || !res.find(c => c.id === course.id)) {
+                                course = res[0];
+                                sessionStorage.setItem('course', JSON.stringify(course));
+                            }
+
+                            // 获取用户信息
+                            let userStr = sessionStorage.getItem('user');
+                            let user = null;
+                            if (userStr) {
+                                try {
+                                    user = JSON.parse(userStr);
+                                } catch (e) {
+                                    console.error('解析user失败:', e);
+                                }
+                            }
+
+                            if (course && user) {
+                                this.chat_id = course.id || course.sp_course_id;
+                                this.user = user.userId || user.id;
+                                this.agent_info = {
+                                    'user': userStr,
+                                    'course': JSON.stringify(course)
+                                };
+                                this.$set(this, 'title', course.csname || course.name || '智慧伴学');
+                            }
+                        } else {
+                            console.error('获取课程列表失败或为空:', res.errormsg);
+                        }
+                    }).catch(err => {
+                        console.error('获取课程列表异常:', err);
+                    })
+                },
+                safeParse(str) {
+                    // console.log('str==', str);
+
+                    if (str === "undefined") return null;
+                    try {
+                        return JSON.parse(str);
+                    } catch {
+                        return str;
+                    }
+                },
+
+            },
+            async mounted() {
+                // 尝试从sessionStorage获取课程信息
+                let courseStr = sessionStorage.getItem('course');
+                let userStr = sessionStorage.getItem('user');
+                
+                if (courseStr && userStr) {
+                    try {
+                        let course = this.safeParse(courseStr);
+                        let user = this.safeParse(userStr);
+                        
+                        if (course && user) {
+                            course = typeof course === 'string' ? JSON.parse(course) : course;
+                            user = typeof user === 'string' ? JSON.parse(user) : user;
+                            
+                            this.$set(this, 'title', course.csname || course.name || '智慧伴学');
+                            this.selectedCourse = course;
+                            this.chat_id = course.id || course.sp_course_id;
+                            this.user = user.userId || user.id;
+                            this.agent_info = {
+                                'user': userStr,
+                                'course': courseStr
+                            };
+                        } else {
+                            // 如果解析失败，重新获取课程列表
+                            this.getCourseList();
+                        }
+                    } catch (e) {
+                        console.error('初始化课程信息失败:', e);
+                        this.getCourseList();
+                    }
+                } else {
+                    // 如果没有课程或用户信息，获取课程列表
+                    this.getCourseList();
+                }
+            }
+        });
+    })(Y)
+</script>
+<style scoped>
+    .courseName {
+        position: fixed;
+        top: 25px;
+        left: 20px;
+        font-size: 30px;
+        font-weight: 700;
+        color: #000;
+    }
+
+    .courseName2 {
+        margin-top: 20px;
+    }
+</style>

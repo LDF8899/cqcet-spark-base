@@ -1,0 +1,315 @@
+.delete-topic-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.delete-topic-modal {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  max-width: 600px;
+  width: 90%;
+  max-height: 80vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.delete-topic-modal-header {
+  padding: 20px 24px;
+  border-bottom: 1px solid #e8e8e8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.delete-topic-modal-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #333;
+}
+
+.delete-topic-modal-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #999;
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: all 0.2s;
+}
+
+.delete-topic-modal-close:hover {
+  background: #f5f5f5;
+  color: #666;
+}
+
+.delete-topic-modal-body {
+  padding: 24px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.associations-info {
+  margin-bottom: 24px;
+}
+
+.info-summary {
+  background: #f8f9fa;
+  padding: 16px;
+  border-radius: 6px;
+  margin-bottom: 16px;
+}
+
+.summary-text {
+  margin: 0;
+  color: #333;
+  font-weight: 500;
+}
+
+.practices-list h4 {
+  margin: 0 0 12px 0;
+  color: #666;
+  font-size: 14px;
+}
+
+.practice-item {
+  padding: 12px 16px;
+  border: 1px solid #e8e8e8;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  background: #fafafa;
+}
+
+.practice-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.practice-name {
+  font-weight: 500;
+  color: #333;
+}
+
+.practice-count {
+  font-size: 12px;
+  color: #666;
+}
+
+.no-associations {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+
+.no-associations p {
+  margin: 0;
+  color: #0369a1;
+  font-weight: 500;
+}
+
+.delete-options h4 {
+  margin: 0 0 16px 0;
+  color: #333;
+  font-size: 16px;
+}
+
+.option-item {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid #e8e8e8;
+  border-radius: 6px;
+  background: #fafafa;
+}
+
+.option-checkbox {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.option-checkbox input[type="checkbox"] {
+  margin-right: 8px;
+  width: 16px;
+  height: 16px;
+}
+
+.option-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #666;
+  margin-left: 24px;
+}
+
+.self-study-warning {
+  display: flex;
+  align-items: flex-start;
+  padding: 16px;
+  background: #fee;
+  border: 1px solid #fcc;
+  border-radius: 6px;
+  margin-top: 24px;
+}
+
+.self-study-warning .warning-icon {
+  font-size: 20px;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.self-study-warning .warning-text {
+  color: #c33;
+  line-height: 1.5;
+}
+
+.self-study-warning .warning-text p {
+  margin: 0 0 8px 0;
+  font-weight: 600;
+  color: #c33;
+}
+
+.self-study-warning .warning-text ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.self-study-warning .warning-text li {
+  color: #c33;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.warning-info {
+  display: flex;
+  align-items: flex-start;
+  padding: 16px;
+  background: #fff3cd;
+  border: 1px solid #ffeaa7;
+  border-radius: 6px;
+  margin-top: 24px;
+}
+
+.warning-icon {
+  font-size: 20px;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.warning-text p {
+  margin: 0 0 8px 0;
+  font-weight: 600;
+  color: #856404;
+}
+
+.warning-text ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.warning-text li {
+  color: #856404;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.delete-topic-modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #e8e8e8;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.btn-cancel,
+.btn-confirm {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s;
+}
+
+.btn-cancel {
+  background: #f5f5f5;
+  color: #666;
+  border: 1px solid #ddd;
+}
+
+.btn-cancel:hover:not(:disabled) {
+  background: #e8e8e8;
+}
+
+.btn-confirm {
+  background: #dc3545;
+  color: white;
+}
+
+.btn-confirm:hover:not(:disabled) {
+  background: #c82333;
+}
+
+.btn-cancel:disabled,
+.btn-confirm:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Element UI MessageBox 自定义样式 */
+.delete-confirm-msgbox .el-message-box {
+  width: 500px;
+}
+
+.delete-confirm-msgbox .el-message-box__message {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+/* 隐藏 MessageBox 自带的警告图标 */
+.delete-confirm-msgbox .el-message-box__status.el-icon-warning {
+  display: none;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .delete-topic-modal {
+    width: 95%;
+    max-height: 90vh;
+  }
+
+  .delete-topic-modal-body {
+    padding: 16px;
+  }
+
+  .practice-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .delete-confirm-msgbox .el-message-box {
+    width: 90%;
+  }
+}

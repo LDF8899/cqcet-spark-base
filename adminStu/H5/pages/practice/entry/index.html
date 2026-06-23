@@ -1,0 +1,609 @@
+<template>
+  <master activenum="3" :title="dynamicTitle">
+    <img class="back-btn" slot="left" src="images/back.png" @click="$back" alt="返回" />
+    <div class="page-container">
+      <div class="mistakePracticeEntryBox">
+        <!-- 校验状态 -->
+        <div v-if="isValidating" class="validating-container">
+          <div class="loading-spinner"></div>
+          <p>正在验证权限，请稍候...</p>
+        </div>
+        
+        <!-- 主要内容区 -->
+        <main v-else class="main-content">
+          <div class="icon-wrapper">
+            <i class="el-icon-notebook-2"></i>
+          </div>
+          <h1 class="main-title">准备开始练习</h1>
+          <p class="info-text">
+            本次练习共有 {{ totalQuestions }} 道题目。
+          </p>
+          <button class="start-btn" @click="startExercise">开始答题</button>
+        </main>
+
+        <!-- 底部文案 -->
+        <footer v-if="!isValidating" class="footer-text">
+          祝你答题顺利！
+        </footer>
+      </div>
+    </div>
+  </master>
+</template>
+
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "formitems": "/components/Form/Items/Items",
+        "master": "/components/Master/Master",
+      },
+      "navigationBarTitleText": "答题入口"
+    }, {
+
+      data: {
+        dynamicTitle: "课程作业", // 默认标题
+        questions: [], // 题目列表
+        totalQuestions: 0, // 题目总数
+        estimatedTime: 0, // 预计时间
+        practiceId: "",
+        courseId: "",
+        studentId: "",
+        isValidating: true, // 新增校验状态
+      },
+      methods: {
+        // 获取用户信息
+        getUserInfo() {
+          let user = {};
+          let userInfo = {};
+          
+          try {
+            user = JSON.parse(G.Storage.get('user') || '{}');
+          } catch (e) {
+            console.warn('用户信息解析失败:', e);
+            user = {};
+          }
+          
+          try {
+            userInfo = JSON.parse(sessionStorage.getItem('user') || '{}');
+          } catch (e) {
+            console.warn('会话用户信息解析失败:', e);
+            userInfo = {};
+          }
+          
+          const studentId = (userInfo && userInfo.stu) 
+            ? userInfo.stu.student_id 
+            : (user.stu ? user.stu.student_id : null);
+          
+          return {
+            user,
+            userInfo,
+            studentId
+          };
+        },
+
+        // 校验作业课程关联性
+        async validatePracticeCourse(practiceId) {
+          try {
+            const result = await G.get('/api/model/sp_practice', { id: practiceId });
+            console.log('API返回的作业数据:', result);
+            
+            // 处理不同的API响应格式
+            let practice;
+            if (Array.isArray(result)) {
+              // 如果返回的是数组
+              if (result.length === 0) {
+                return {
+                  valid: false,
+                  message: '作业不存在',
+                  code: 'PRACTICE_NOT_EXISTS'
+                };
+              }
+              practice = result[0];
+            } else if (result && typeof result === 'object') {
+              // 如果返回的是对象
+              practice = result;
+            } else {
+              // 如果返回的是null或其他无效数据
+              return {
+                valid: false,
+                message: '作业不存在',
+                code: 'PRACTICE_NOT_EXISTS'
+              };
+            }
+            
+            if (!practice || !practice.id) {
+              return {
+                valid: false,
+                message: '作业数据无效',
+                code: 'PRACTICE_DATA_INVALID'
+              };
+            }
+            
+            let currentCourse;
+            try {
+              currentCourse = JSON.parse(sessionStorage.getItem('course') || '{}');
+              console.log('当前课程信息:', currentCourse);
+            } catch (e) {
+              console.error('课程信息解析错误:', e);
+              return {
+                valid: false,
+                message: '课程信息格式错误',
+                code: 'COURSE_INFO_INVALID'
+              };
+            }
+            
+            // 判断使用哪个课程ID进行比较
+            const courseIdToCompare = currentCourse.sp_course_id || currentCourse.id;
+            
+            if (!currentCourse || (!currentCourse.id && !currentCourse.sp_course_id)) {
+              console.warn('课程信息缺失或无效:', currentCourse);
+              return {
+                valid: false,
+                message: '无法获取当前课程信息',
+                code: 'COURSE_INFO_MISSING'
+              };
+            }
+            
+            console.log('课程ID比较:', {
+              practiceSpCourseId: practice.sp_course_id,
+              currentCourseId: currentCourse.id,
+              currentSpCourseId: currentCourse.sp_course_id,
+              courseIdToCompare: courseIdToCompare,
+              isMatch: practice.sp_course_id === courseIdToCompare
+            });
+            
+            if (practice.sp_course_id !== courseIdToCompare) {
+              console.warn('课程ID不匹配!', {
+                practiceSpCourseId: practice.sp_course_id,
+                courseIdToCompare: courseIdToCompare
+              });
+              return {
+                valid: false,
+                message: '该作业不属于当前课程',
+                code: 'PRACTICE_COURSE_MISMATCH'
+              };
+            }
+            
+            // 如果是自主练习(type=6)，需要额外校验是否属于当前学生
+            if (practice.type === '6' || practice.type === 6) {
+              console.log('检测到自主练习，需要校验学生身份');
+              
+              // 获取当前学生信息
+              let currentStudentNo;
+              try {
+                const userStr = G.Storage.get('user') || sessionStorage.getItem('user');
+                const user = JSON.parse(userStr);
+                // 作业的create_by存储的是学号，所以这里要用学号来比较
+                currentStudentNo = user?.stu?.student_id || user?.sp_student_no || user?.studentNo || user?.username || user?.account;
+                console.log('当前学生学号:', currentStudentNo);
+                console.log('完整用户信息:', user);
+              } catch (e) {
+                console.error('获取学生信息失败:', e);
+                return {
+                  valid: false,
+                  message: '无法获取学生信息',
+                  code: 'STUDENT_INFO_MISSING'
+                };
+              }
+              
+              if (!currentStudentNo) {
+                return {
+                  valid: false,
+                  message: '学生学号信息缺失',
+                  code: 'STUDENT_NO_MISSING'
+                };
+              }
+              
+              // 校验作业创建者是否为当前学生
+              const practiceCreator = practice.create_by;
+              console.log('作业创建者校验:', {
+                practiceCreator: practiceCreator,
+                currentStudentNo: currentStudentNo,
+                isMatch: practiceCreator === currentStudentNo
+              });
+              
+              if (practiceCreator !== currentStudentNo) {
+                console.warn('自主练习不属于当前学生!', {
+                  practiceCreator: practiceCreator,
+                  currentStudentNo: currentStudentNo
+                });
+                return {
+                  valid: false,
+                  message: '该自主练习不属于当前学生',
+                  code: 'PRACTICE_STUDENT_MISMATCH'
+                };
+              }
+              
+              console.log('自主练习学生身份校验通过');
+            }
+            
+            return {
+              valid: true,
+              practice: practice
+            };
+          } catch (error) {
+            console.error('校验作业课程关联性失败:', error);
+            return {
+              valid: false,
+              message: '校验失败，请稍后重试',
+              code: 'VALIDATION_ERROR'
+            };
+          }
+        },
+
+        // 校验作业完成状态
+        async validatePracticeStatus(practiceId, studentId) {
+          try {
+            // 检查是否已完成（sp_practice_record表中是否有记录）
+            const recordResult = await G.get('/api/model/sp_practice_record', {
+              sp_practice_id: practiceId,
+              sp_students_id: studentId
+            });
+            
+            if (recordResult && recordResult.length > 0) {
+              return {
+                valid: false,
+                status: 'completed',
+                message: '您已经完成了这个作业',
+                code: 'PRACTICE_COMPLETED'
+              };
+            }
+            
+            // 检查是否在批改中（sp_practice_grade表有记录但record表无记录）
+            const gradeResult = await G.get('/api/model/sp_practice_grade', {
+              sp_practice_id: practiceId,
+              sp_students_id: studentId
+            });
+            
+            if (gradeResult && gradeResult.length > 0) {
+              return {
+                valid: false,
+                status: 'grading',
+                message: '您的作业正在批改中，请等待批改完成',
+                code: 'PRACTICE_GRADING'
+              };
+            }
+            
+            return {
+              valid: true,
+              status: 'available'
+            };
+          } catch (error) {
+            console.error('校验作业状态失败:', error);
+            return {
+              valid: false,
+              message: '校验失败，请稍后重试',
+              code: 'VALIDATION_ERROR'
+            };
+          }
+        },
+
+        // 综合校验方法
+        async validatePracticeAccess(practiceId) {
+          const { studentId } = this.getUserInfo();
+          
+          if (!studentId) {
+            return {
+              valid: false,
+              message: '无法获取学生信息，请重新登录',
+              code: 'NO_STUDENT_INFO'
+            };
+          }
+          
+          // 校验作业课程关联性
+          const courseValidation = await this.validatePracticeCourse(practiceId);
+          if (!courseValidation.valid) {
+            return courseValidation;
+          }
+          
+          // 校验作业完成状态
+          const statusValidation = await this.validatePracticeStatus(practiceId, studentId);
+          if (!statusValidation.valid) {
+            return statusValidation;
+          }
+          
+          return {
+            valid: true,
+            practice: courseValidation.practice
+          };
+        },
+
+        // 跳转到答题页面 - 修改为保留左侧导航栏
+        async startExercise() {
+          if (!this.practiceId) {
+            console.error('作业 ID 缺失，无法跳转到答题页面');
+            return;
+          }
+          
+          // 开始答题前再次校验
+          const validation = await this.validatePracticeAccess(this.practiceId);
+          if (!validation.valid) {
+            this.$message.error(validation.message);
+            
+            // 根据错误类型处理
+            if (validation.code === 'PRACTICE_COMPLETED') {
+              G.$go('/pages/indexWork/index', false, true);
+            } else if (validation.code === 'PRACTICE_GRADING') {
+              G.$go('/pages/indexWork/index', false, true);
+            } else {
+              G.$go('/pages/indexWork/index', false, true);
+            }
+            return;
+          }
+          
+          // 校验通过，跳转到答题页面
+          G.$go(`/pages/practice/practice/index?practiceId=${this.practiceId}`, false, true);
+        },
+        goBack() {
+          G.$go('/pages/power-atlas/indexWeb', false, true)
+        },
+        async getList(getPracticeId) {
+    console.log('getPracticeId', getPracticeId);
+
+    try {
+        const res = await G.get("/api/model/practice_topic", {
+            sp_practice_id: getPracticeId,
+        });
+        console.log("res", res);
+            
+        // 直接使用res的长度作为题目数量
+        if (Array.isArray(res)) {
+            this.totalQuestions = res.length;
+            
+            // 处理题目列表
+            this.questions = res.map((item) => ({
+                question: item.title, // 题目
+                type: this.getTypeLabel(item.type), // 类型转换
+                options: item.options || [], // 选项
+                topicId: item.id, // 题目ID
+                grade: item.grade, // 分值
+                answer: item.answer, // 正确答案
+            }));
+
+            // 获取作业类型信息
+            const practiceInfo = await G.get("/api/model/sp_practice", {
+                id: getPracticeId
+            });
+            
+            if (practiceInfo && practiceInfo.length > 0) {
+                const practice = practiceInfo[0];
+                if (practice.type !== undefined) {
+                    this.setPracticeTitle(practice.type);
+                }
+            }
+
+        } else {
+            this.questions = [];
+            this.totalQuestions = 0;
+            console.error("接口返回数据结构异常:", res);
+        }
+    } catch (error) {
+        console.error("获取题目列表失败:", error);
+        this.questions = [];
+        this.totalQuestions = 0;
+    }
+},
+        // 新增练习类型映射方法
+        setPracticeTitle(type) {
+          const titleMap = {
+            0: "课后练习",
+            1: "单元测试",
+            2: "期中测试",
+            3: "期末测试",
+            4: "错题再练",
+          };
+          this.dynamicTitle = titleMap[type] || "学生能力画像";
+        },
+        backPrePage() {
+          G.$back()
+        },
+        // 题目类型转换
+        getTypeLabel(type) {
+          switch (type) {
+            case 1:
+              return "single"; // 单选题
+            case 2:
+              return "judge"; // 判断题
+            case 3:
+              return "multiple"; // 多选题
+            case 4:
+              return "fill"; // 填空题
+            case 5:
+              return "short_answer"; // 简答题
+            default:
+              return "single"; // 默认单选题
+          }
+        },
+      },
+      mounted: async function (query) {
+        // 获取 practiceId
+        let practiceId = null;
+        if (query.practiceId) {
+          practiceId = query.practiceId;
+        } else if (query.sp_practice) {
+          practiceId = query.sp_practice;
+        }
+        
+        if (!practiceId) {
+          this.$message.error('作业 ID 缺失，无法获取题目列表');
+          this.isValidating = false;
+          setTimeout(() => {
+            G.$go('/pages/indexWork/index', false, true);
+          }, 2000);
+          return;
+        }
+        
+        this.practiceId = practiceId;
+        
+        // 进行校验
+        const validation = await this.validatePracticeAccess(practiceId);
+        if (!validation.valid) {
+          this.$message.error(validation.message);
+          this.isValidating = false;
+          
+          // 根据错误类型处理跳转
+          setTimeout(() => {
+            switch (validation.code) {
+              case 'PRACTICE_COMPLETED':
+                G.$go('/pages/indexWork/index', false, true);
+                break;
+              case 'PRACTICE_GRADING':
+                G.$go('/pages/indexWork/index', false, true);
+                break;
+              case 'PRACTICE_COURSE_MISMATCH':
+              case 'PRACTICE_NOT_EXISTS':
+                G.$go('/pages/indexWork/index', false, true);
+                break;
+              default:
+                G.$go('/pages/indexWork/index', false, true);
+                break;
+            }
+          }, 2000);
+          return;
+        }
+        
+        // 校验通过，继续正常流程
+        console.log("practiceId:", this.practiceId);
+        this.isValidating = false;
+        this.getList(this.practiceId);
+      },
+    });
+  })(Y)
+
+</script>
+
+<style scoped>
+  /* 页面容器 */
+  .page-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: calc(100% - 330px); /* 修改：减去左侧导航栏宽度 */
+    height: 100vh; /* 保持视口高度 */
+    background-color: #f5f5f5;
+    position: absolute; /* 添加：绝对定位 */
+    top: 0;
+    left: 330px; /* 添加：左侧空出导航栏的位置 */
+    right: 0;
+    bottom: 0;
+  }
+  
+  /* 主要内容区域 */
+   .mistakePracticeEntryBox {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 600px; /* 保持最大宽度 */
+    min-height: 600px;
+    padding: 20px;
+    background-color: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    text-align: center;
+    justify-content: space-between;
+  }
+  
+  
+  /* 主要内容区内的布局 */
+  .main-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+  }
+  
+  /* 图标容器 */
+  .icon-wrapper {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background-color: #4080ff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  
+  .icon-wrapper i {
+    font-size: 48px;
+    color: #ffffff;
+  }
+  
+  /* 主标题 */
+  .main-title {
+    font-size: 24px;
+    font-weight: 600;
+    color: #1a1a1a;
+    margin-bottom: 16px;
+  }
+  
+  /* 说明文本 */
+  .info-text {
+    font-size: 16px;
+    color: #666666;
+    margin-bottom: 32px;
+  }
+  
+  /* 开始按钮 */
+  .start-btn {
+    width: 100%;
+    max-width: 300px;
+    height: 48px;
+    background-color: #4080ff;
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 500;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+  }
+  
+  .start-btn:hover {
+    background-color: #3060cc;
+  }
+  
+  /* 底部文案 */
+  .footer-text {
+    font-size: 14px;
+    color: #999999;
+    margin-top: 20px;
+  }
+  
+  /* 返回按钮 */
+  .back-btn {
+    width: 24px;
+    height: 24px;
+    cursor: pointer;
+    position: absolute;
+    top: 20px;
+    left: 20px;
+  }
+
+  /* 校验状态样式 */
+  .validating-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 50px 0;
+    height: 400px;
+  }
+
+  .loading-spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #4080ff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+  }
+
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+</style>

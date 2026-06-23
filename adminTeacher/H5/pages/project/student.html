@@ -1,0 +1,130 @@
+<template>
+  <master :title="title" active-path="/pages/project/list">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "navigationBarTitleText": "学生提交列表",
+  "enablePullDownRefresh": true
+},G.modelList({///配置listpage组件
+  	modelName:'project_student',///entity名称
+    title:'学生提交列表',
+    listPage(list,query){///query为前一个页面传过来的参数
+      let id = query.id
+      if(_this) _this.projectId = id
+      list.actions.edit = undefined
+      list.actions.add = undefined
+      list.btns = [
+        {
+          name:'获取所有学生成绩',
+          action(){
+            _this && _this.batchSubmit()
+          }
+        },
+      ]
+      // list.canBack = true
+      // 使用自定义接口获取课程所有学生及其提交状态（已提交）
+      list.getUrl = {
+        url:'/v1/project/students',
+        data:{
+          projectId:query.id
+        }
+      }
+      list.canCheck = false,
+
+      list.actions.delet = undefined
+      // 配置搜索字段
+      list.searchKey = 'name,student_id,is_submitted'
+      // 配置列表显示的字段模型
+      list.models = {
+        student_id: {
+          label:'学号',
+          type:'input'
+        },
+        name: {
+          label:'姓名',
+          type:'input'
+        },
+        score: {
+          label:'项目得分',
+          type:'input'
+        },
+        is_submitted: {
+          label:'是否提交',
+          type:'select',
+          attr: {
+            actions: [
+              { name: '已提交', value: 1 },
+              { name: '未提交', value: 0 }
+            ]
+          }
+        },
+      }
+      // 评分详情操作（教师可进入详情页，即使学生未提交，也可代学生提交）
+      list.actions.score = {
+        name:'评分详情',
+        async action(item){
+          // 无论学生是否已提交，教师都可以进入评分详情页面，页面内提供代学生提交功能
+          const returnPath = encodeURIComponent(`/pages/project/student?id=${item.detail.projectId}`)
+          G.$go(`/pages/project/evaluate?projectId=${item.detail.projectId}&sp_students_id=${item.detail.sp_students_id}&returnPath=${returnPath}`)
+        }
+      }
+    },
+    modeleditquery(edit,event,query){///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+      // 禁用编辑功能，因为这是只读列表
+      edit.readOnly = true
+    }
+  },{
+    data:{
+      projectId:''
+    },
+    mounted:function(query){
+      _this = this
+      this.projectId = query.id
+    },
+    methods: {
+      async batchSubmit(){
+        if(!this.projectId){
+          await G.alert('未获取到项目ID')
+          return
+        }
+        try{
+          await G.confirm('确定要同步所有学生的最终分数吗？')
+        }catch(e){
+          return
+        }
+        G.showLoading && G.showLoading({ title:'同步中...' })
+        try{
+          const res = await G.post('/v1/project/students/finalize',{ projectId:this.projectId })
+          if(res && res.errorMsg){
+            await G.alert(res.errorMsg)
+            return
+          }
+          await G.alert(`同步完成${res && res.total ? '，共处理 ' + res.total + ' 人' : ''}`)
+          this.refresh && this.refresh()
+        }catch(err){
+          console.error('同步学生分数失败:',err)
+          await G.alert('同步失败，请稍后重试')
+        }finally{
+          G.hideLoading && G.hideLoading()
+        }
+      }
+    }
+  }))
+})(Y)
+</script>
+<style scoped>
+.active-btn {
+  background-color: #409eff !important;
+  color: white !important;
+  border-color: #409eff !important;
+}
+</style>

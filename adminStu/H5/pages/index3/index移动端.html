@@ -1,0 +1,524 @@
+<template>
+    <master activenum="" :title="title">
+        <img class="index2_img1" slot="left" referrerpolicy="no-referrer" src="images/back.png" @click="$back"
+            mode="widthfix" />
+        <div class="index3_page">
+            <div class="i_a1">
+                <div class="i_a11 center2">做题统计</div>
+                <div class="i_a12">
+                    <div class="i_a121">
+                        <div class="i_a1211" style="color: #4A90E2;">{{total_grade.length}}</div>
+                        <div class="i_a1212 center2">总题数</div>
+                    </div>
+                    <div class="i_a121">
+                        <div class="i_a1211" style="color: #22C55E;">{{ total_grade.length - err_grade.length }}</div>
+                        <div class="i_a1212 center2">正确题数</div>
+                    </div>
+                    <div class="i_a121">
+                        <div class="i_a1211" style="color: #EF4444;">{{err_grade.length}}</div>
+                        <div class="i_a1212 center2">错误题数</div>
+                    </div>
+                </div>
+            </div>
+            <div class="i_a2">
+                <div class="i_a21 center2">题目详情</div>
+                <div class="i_a22" v-for="(item, index) in total_grade" :key="index">
+                    <div class="i_a221">
+                        <div class="i_a2211 center2">第{{ index + 1 }}题</div>
+                        <div class="flex"></div>
+                        <div class="i_a2212 center2" v-if="item.res == 1">回答正确</div>
+                        <div class="i_a2212a center2" v-else>回答错误</div>
+                    </div>
+                    <div class="i_a222">{{ item.topic.question }}</div>
+                    <!-- <div class="i_a223 center2">您的答案：</div>
+                    <div class="i_a224">
+                        <div class="i_a2241 center2">C</div>
+                        <div class="i_a2242 center2">底图要素</div>
+                    </div> -->
+                    <div class="i_a223 center2">正确答案：</div>
+                    <div class="i_a224" v-if="item.topic.type==1">
+                        <div class="i_a2241 center2">{{ item.topic.answer }}</div>
+                        <div class="i_a2242 center2">{{ item.topic.answer_comment }}</div>
+                    </div>
+                    <div class="i_a224a" v-if="item.topic.type==3">
+                        <div v-for="(answer, index1) in getAnswerList(item.topic)" :key="index1" class="i_a2243a">
+                            <div class="i_a2241a center2">{{ answer.answer }}</div>
+                            <div class="i_a2242a center2">{{ answer.answer_comment }}</div>
+                        </div>
+                    </div>
+                    <div class="i_a227 center2" v-if="item.topic.analysis">解析：</div>
+                    <div class="i_a228" v-if="item.topic.analysis">{{ item.topic.analysis }}</div>
+                    <div class="i_a229">
+                        <!-- <img src="images/jia1.png" alt="" class="i_a2291 center2">
+                        <div class="i_a2292 center2">加入错题集 </div> -->
+                        <div class="flex"></div>
+                        <img src="images/ai.png" alt="" class="i_a2293 center2" @click="toAIPage(index)">
+                        <div class="i_a2294 center2" @click="toAIPage(index)">AI 助手 </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </master>
+</template>
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {///引入组件
+                "master": "/components/Master/Master"///母版组件
+            },
+            "enablePullDownRefresh": true
+        }, {
+            data: {
+                title: '课程作业的标题',
+                sp_practice: {},
+                total_grade: [{
+                    topic: {
+                        question: '',
+                        answer: '',
+                        answer_comment: '',
+                        analysis: '',
+                    }
+                }], // 所有作业
+                err_grade: [], // 有错误的题目
+            },
+            methods: {
+                toAIPage(index){
+                    G.$go('/pages/index/index?topic='+JSON.stringify(this.total_grade[index]))
+                },
+                // 获取该作业所有批阅记录
+                getAllRes() {
+                    let param1 = {
+                        sp_students_id: this.sp_practice.sp_student_id,
+                        sp_practice_id: this.sp_practice.id,
+                    }
+                    G.get('/api/model/sp_practice_grade', param1).then(res => {
+                        if (!res.errorMsg) {
+                            // console.log('sp_practice_grade', res);
+                            this.total_grade = res;
+                            // 所有题目
+                            let param2 = {
+                                sp_course_id: JSON.parse(sessionStorage.getItem('course')).sp_course_id,
+                            }
+                            G.get('/api/model/sp_topic', param2).then(res1 => {
+                                if (!res1.errorMsg) {
+                                    // console.log('sp_topic', res1);
+                                    this.total_grade = this.total_grade.map(grade => {
+                                        const topic = res1.find(item => item.id == grade.sp_topic_id);
+                                        console.log(grade, '---1-', topic);
+
+                                        return {
+                                            ...grade,
+                                            topic: topic || null
+                                        };
+                                    });
+                                    console.log('关联后的total_grade', this.total_grade);
+                                    this.err_grade = res.filter(item => item.res != 1);
+                                }
+                            })
+                        }
+                    })
+                },
+                getAnswerList(topic) {
+                    if (!topic || !topic.answer || !topic.answer_comment) return [];
+
+                    const answers = topic.answer.split(';');
+                    const comments = topic.answer_comment.split(';');
+
+                    return answers.map((answer, index) => ({
+                        answer: answer.trim(),
+                        answer_comment: comments[index] ? comments[index].trim() : ''
+                    }));
+                }
+            },
+            mounted: function (query) {
+                console.log(JSON.parse(query.sp_practice));
+                this.sp_practice = JSON.parse(query.sp_practice)
+                this.getAllRes()
+            },
+        });
+    })(Y)
+</script>
+<style scoped>
+    .i_a2294 {
+        /* margin-right: 32px; */
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #3B82F6;
+        line-height: 40px;
+        text-align: center;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2293 {
+        margin-right: 6px;
+        width: 35px;
+        height: 28px;
+    }
+
+    .i_a2292 {
+        margin-left: 8px;
+        width: 140px;
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #4B5563;
+        line-height: 40px;
+        text-align: center;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2291 {
+        /* margin-left: 32px; */
+        width: 25px;
+        height: 28px;
+        background: rgba(0, 0, 0, 0);
+        border-radius: 0px 0px 0px 0px;
+    }
+
+    .i_a229 {
+        display: flex;
+        align-items: center;
+        margin-top: 32px;
+        /* margin-bottom: 32px; */
+    }
+
+    .i_a228 {
+        margin-top: 16px;
+        /* margin-left: 32px; */
+        /* width: 616px; */
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #1F2937;
+        line-height: 40px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a227 {
+        margin-top: 32px;
+        /* margin-left: 32px; */
+        width: 84px;
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #4B5563;
+        line-height: 40px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2243a {
+        display: flex;
+    }
+
+    .i_a2242a {
+        margin-top: 20px;
+        margin-left: 16px;
+        height: 42px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #3B82F6;
+        line-height: 42px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2241a {
+        margin-top: 16px;
+        /* margin-left: 32px; */
+        width: 48px;
+        height: 48px;
+        background: rgba(0, 0, 0, 0);
+        border-radius: 19998px 19998px 19998px 19998px;
+        border: 2px solid #3B82F6;
+        color: #3B82F6;
+    }
+
+    .i_a224a {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .i_a2242 {
+        margin-top: 20px;
+        margin-left: 16px;
+        height: 42px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #3B82F6;
+        line-height: 42px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2241 {
+        margin-top: 16px;
+        /* margin-left: 32px; */
+        width: 48px;
+        height: 48px;
+        background: rgba(0, 0, 0, 0);
+        border-radius: 19998px 19998px 19998px 19998px;
+        border: 2px solid #3B82F6;
+        color: #3B82F6;
+    }
+
+    .i_a224 {
+        display: flex;
+    }
+
+    .i_a223 {
+        margin-top: 32px;
+        /* margin-left: 32px; */
+        width: 140px;
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #4B5563;
+        line-height: 40px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a222 {
+        /* margin-left: 32px; */
+        margin-top: 16px;
+        /* width: 622px; */
+        /* height: 144px; */
+        background: rgba(0, 0, 0, 0);
+        border-radius: 0px 0px 0px 0px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 32px;
+        color: #000000;
+        line-height: 48px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2212a {
+        /* margin-top: 32px; */
+        /* margin-right: 32px; */
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 600;
+        font-size: 28px;
+        color: #EF4444;
+        line-height: 40px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2212 {
+        /* margin-top: 32px; */
+        /* margin-right: 32px; */
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 600;
+        font-size: 28px;
+        color: #22C55E;
+        line-height: 40px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2211 {
+        /* margin-top: 32px; */
+        /* margin-left: 32px; */
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #4B5563;
+        line-height: 40px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a221 {
+        display: flex;
+    }
+
+    .i_a22 {
+        padding: 32px;
+        margin-top: 48px;
+        margin-left: 32px;
+        margin-right: 32px;
+        display: flex;
+        flex-direction: column;
+        /* width: 686px; */
+        background: rgb(249, 249, 249);
+        border-radius: 32px 32px 32px 32px;
+    }
+
+    .i_a21 {
+        margin-top: 48px;
+        margin-left: 32px;
+        width: 144px;
+        height: 56px;
+        font-family: Roboto, Roboto;
+        font-weight: 600;
+        font-size: 36px;
+        color: #000000;
+        line-height: 56px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a2 {
+        flex: 1;
+        margin-top: 40px;
+        width: 720px;
+        display: flex;
+        flex-direction: column;
+        overflow-y: scroll;
+        background: #FFFFFF;
+    }
+
+    .i_a1212 {
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #4B5563;
+        line-height: 40px;
+        text-align: center;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a1222 {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 40px;
+        font-family: Roboto, Roboto;
+        font-weight: 400;
+        font-size: 28px;
+        color: #4B5563;
+        line-height: 40px;
+        text-align: center;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a1211 {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 64px;
+        font-family: Roboto, Roboto;
+        font-weight: 700;
+        font-size: 48px;
+        line-height: 64px;
+        text-align: center;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a121 {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .i_a12 {
+        margin-top: 24px;
+        display: flex;
+        justify-content: space-around;
+        height: 104px;
+        background: rgba(0, 0, 0, 0);
+        border-radius: 0px 0px 0px 0px;
+    }
+
+    .i_a11 {
+        margin-top: 32px;
+        margin-left: 32px;
+        width: 144px;
+        height: 56px;
+        font-family: Roboto, Roboto;
+        font-weight: 500;
+        font-size: 36px;
+        color: #000000;
+        line-height: 56px;
+        text-align: left;
+        font-style: normal;
+        text-transform: none;
+    }
+
+    .i_a1 {
+        margin-top: 40px;
+        display: flex;
+        flex-direction: column;
+        width: 686px;
+        height: 248px;
+        background: #FFFFFF;
+        box-shadow: 0px 8px 12px 0px rgba(0, 0, 0, 0.1), 10px 8px 12px 0px rgba(0, 0, 0, 0.1), -10px 8px 12px 0px rgba(0, 0, 0, 0.1);
+        border-radius: 32px 32px 32px 32px;
+    }
+
+    .index3_page {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        /* flex: 1; */
+        height: calc(100vh - 128px);
+        /* overflow: scroll; */
+    }
+
+    .flexrow2 {
+        display: flex;
+        justify-self: start;
+        align-self: start;
+    }
+
+    .flexcol2 {
+        display: flex;
+        flex-direction: column;
+        justify-self: start;
+        align-self: start;
+    }
+
+    .flexrow2-reverse {
+        display: flex;
+        flex-direction: row-reverse;
+        justify-self: start;
+        align-self: start;
+    }
+
+    .flexcol2-reverse {
+        display: flex;
+        flex-direction: column-reverse;
+        justify-self: start;
+        align-self: start;
+    }
+
+    .flex {
+        flex: 1;
+    }
+
+    .center2 {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+</style>

@@ -1,0 +1,605 @@
+<template>
+  <div class="container">
+    <!-- 头部区域 -->
+    <div class="box box2">
+      <div class="courseTitle">
+        <h2>我的课程</h2>
+        <span>选择您要学习的课程</span>
+      </div>
+      <div class="courseTitleRight">
+        <el-select clearable v-model="value" placeholder="请选择学年" style="width: 200px;">
+          <el-option v-for="item in options" :key="item.value" :label="item.label" :value="item.value">
+          </el-option>
+        </el-select>
+        <el-input suffix-icon="el-icon-search" v-model="searchQuery" placeholder="搜索课程" style="width: 200px;">
+        </el-input>
+        <el-button type="primary" class="filterbtn" @click="search">筛选</el-button>
+        <el-button type="danger" class="quitbtn" @click="quit()">退出登录</el-button>
+      </div>
+    </div>
+
+    <!-- 课程内容区域 -->
+    <div class="box box3">
+      <div class="courseSelection">
+        <div v-if="courseLists.length > 0">
+          <div class="courseList">
+            <div v-for="(course, index) in courseLists" :key="index" 
+                 class="courseItem" 
+                 @click="course.status === 0 ? null : goToCourse(course)"
+                 :class="{ 'disabled-course': course.status === 0 }">
+              <div class="courseTop">
+                <div class="courseInfo">
+                  <div class="courseName">{{ course.csname }}</div>
+                  <div class="courseIntroduce">
+                    <span>{{ course.introduce }}</span>
+                    <span v-if="course.introduce" class="semester-readable">({{ formatSemester(course.introduce) }})</span>
+                  </div>
+                </div>
+                <div class="courseStatus">
+                  <span v-if="course.status === 1" class="status-dot status-normal"></span>
+                  <span v-if="course.status === 1" class="status-text status-normal-text">正常</span>
+                  <span v-if="course.status === 0" class="status-dot status-preparing"></span>
+                  <span v-if="course.status === 0" class="status-text status-preparing-text">准备中</span>
+                  <span v-if="course.status === 10" class="status-dot status-disabled"></span>
+                  <span v-if="course.status === 10" class="status-text status-disabled-text">停用</span>
+                </div>
+              </div>
+              <div class="courseMiddle">
+                <div class="courseRemark">{{ course.remark }}</div>
+              </div>
+              <div class="courseBottom">
+                <div class="teacherInfo">
+                  <span class="teacher-label">授课教师：</span>
+                  <span class="teacher-name">{{ course.teacherName }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else>
+          <div class="noData">暂无课程</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "navigationBarTitleText": "课程选择",
+    }, {
+      data: {
+        searchQuery: '',
+        courseLists: [],
+        options: [],
+        value: '',
+      },
+      methods: {
+        // 格式化学期显示
+        formatSemester(semesterCode) {
+          if (!semesterCode || typeof semesterCode !== 'string') {
+            return '';
+          }
+
+          const parts = semesterCode.split('-');
+          if (parts.length !== 3) {
+            return semesterCode;
+          }
+
+          const startYear = parts[0];
+          const endYear = parts[1];
+          const semester = parts[2] === '01' ? '秋季学期' : '春季学期';
+
+          return `${startYear}-${endYear}学年${semester}`;
+        },
+        search() {
+          console.log('this.searchQuery', this.searchQuery);
+          this.getList()
+        },
+        quit() {
+          let ajaxHeader = G.Storage.get('ajaxHeader') || [];
+          ajaxHeader = ajaxHeader.filter(header => header.key !== "token");
+          G.Storage.set('ajaxHeader', ajaxHeader);
+          sessionStorage.clear();
+          G.$go('/pages/login/student');
+        },
+        goToCourse(course) {
+          let ajaxHeader = G.Storage.get('ajaxHeader') || [];
+          let token = ajaxHeader?.find(item => item.key === 'token')?.value;
+          let user = sessionStorage.getItem('user') ? JSON.parse(sessionStorage.getItem('user')).unitId : null;
+
+          G.Storage.set('ajaxHeader', [{
+            key: 'token',
+            value: token
+          },
+          {
+            key: 'unitId',
+            value: course.unitId || user.unitId
+          }
+          ], {
+            type: 2
+          })
+
+          sessionStorage.setItem('token', token)
+          sessionStorage.setItem('course', JSON.stringify(course));
+          G.$go('/pages/chapter/list/index?course=' + JSON.stringify(course))
+        },
+        getList() {
+          params = {
+            sp_student_id: JSON.parse(sessionStorage.getItem('user')).stu.student_id,
+            unitId: 'all',
+            sql: {
+              join: {
+                sp_course_id: {
+                  type: 'LEFT',
+                  name: 'sp_course',
+                  key: 'id',
+                  projection: {
+                    name: 'csname',
+                    introduce: 'introduce',
+                    status: 'status',
+                    remark: 'remark',
+                    class_hour: 'class_hour',
+                    type: 'type',
+                    sp_teacher_id: 'teacher_id',
+                    state: 'state'
+                  }
+                }
+              }
+            }
+          }
+          G.get('/api/model/course_students', params).then(course_students => {
+            console.log('course_students: ', course_students);
+
+            const requests = course_students.map(item =>
+              G.get('/api/model/sp_teacher', { id: item.teacher_id }).then(res => {
+                if (!res.errorMsg) {
+                  item.teacherName = res.name;
+                } else {
+                  item.teacherName = '未知教师';
+                }
+                return item;
+              }).catch(error => {
+                console.error('获取教师信息失败:', error);
+                item.teacherName = '未知教师';
+                return item;
+              })
+            );
+
+            Promise.all(requests).then(updatedList => {
+              console.log('更新后的课程列表：', updatedList);
+
+              // 确保所有课程都有必要的属性
+              updatedList = updatedList.map(item => ({
+                ...item,
+                csname: item.csname || '未知课程',
+                introduce: item.introduce || '',
+                status: item.status !== undefined ? item.status : 1,
+                remark: item.remark || '',
+                teacherName: item.teacherName || '未知教师'
+              }));
+
+              // 过滤掉已删除的课程（state为0的课程）
+              let validCourses = updatedList.filter(item => item.state === 1);
+              let filteredList = [...validCourses];
+
+              // 应用搜索筛选
+              if (this.searchQuery && this.searchQuery.trim() !== '') {
+                filteredList = filteredList.filter(item =>
+                  item.csname && item.csname.toLowerCase().includes(this.searchQuery.toLowerCase())
+                );
+              }
+
+              // 应用学期筛选
+              if (this.value && this.value.trim() !== '') {
+                filteredList = filteredList.filter(item =>
+                  item.introduce && item.introduce.includes(this.value)
+                );
+              }
+
+              this.courseLists = filteredList;
+              
+              // 更新选项列表（基于有效课程，不包含已删除的）
+              this.options = validCourses
+                .filter(item => item.introduce)
+                .map(item => ({ value: item.introduce, label: item.introduce }))
+                .filter((option, index, self) => 
+                  index === self.findIndex(o => o.value === option.value)
+                );
+            }).catch(error => {
+              console.error('处理课程列表失败:', error);
+              this.courseLists = [];
+              this.options = [];
+            });
+          }).catch(error => {
+            console.error('获取课程数据失败:', error);
+            this.courseLists = [];
+            this.options = [];
+          });
+        },
+      },
+      mounted() {
+        this.getList()
+      }
+    });
+  })(Y)
+</script>
+
+<style scoped>
+  .container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 0 !important;
+    background-color: #F5F7FA !important;
+    justify-content: center !important;
+    min-height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .box {
+    border-radius: 10px;
+    text-align: center;
+    font-size: 24px;
+    color: #333;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .box2 {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    border-radius: 10px;
+    background-color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .box3 {
+    background-color: #F5F7FA;
+    flex: 1;
+    overflow-y: auto;
+    max-height: calc(100vh - 200px);
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .courseTitle {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .courseTitle h2 {
+    margin: 0;
+    font-size: 30px;
+    color: #303133;
+    text-align: left;
+  }
+
+  .courseTitle span {
+    font-size: 16px;
+    color: #909399;
+  }
+
+  .courseTitleRight {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .filterbtn {
+    width: 88px;
+    height: 42px;
+    background: #6366F1;
+    border-radius: 8px;
+    color: white;
+    font-size: 14px;
+    border: none;
+    cursor: pointer;
+  }
+
+  .filterbtn:hover {
+    background-color: #4f51c0;
+  }
+
+  .quitbtn {
+    height: 42px;
+  }
+
+  .quitbtn:hover {
+    background-color: #4f51c0;
+  }
+
+  .courseSelection {
+    /* padding: 20px; */
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .courseList {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+    gap: 24px;
+    width: 100%;
+  }
+
+  .courseItem {
+    width: 100%;
+    min-height: 232px;
+    background-color: #fff;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 8px;
+  }
+
+  .courseItem:hover {
+    background-color: #f8f9fa;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  }
+
+  .courseTop {
+    margin: 24px 24px 0 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .courseInfo {
+    flex: 1;
+    margin-right: 16px;
+    min-width: 0;
+  }
+
+  .courseName {
+    margin: 0 0 0 24px;
+    overflow-wrap: break-word;
+    color: rgba(17, 24, 39, 1);
+    font-size: 22px;
+    font-family: Roboto-SemiBold;
+    font-weight: normal;
+    text-align: left;
+    line-height: 28px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .courseIntroduce {
+    width: 100%;
+    max-width: 235px;
+    height: 20px;
+    overflow-wrap: break-word;
+    color: rgba(107, 114, 128, 1);
+    font-size: 14px;
+    font-family: Roboto-Regular;
+    font-weight: normal;
+    text-align: left;
+    white-space: nowrap;
+    line-height: 20px;
+    margin: 6px 0 0 24px;
+    /* overflow: hidden; */
+    text-overflow: ellipsis;
+  }
+
+  .semester-readable {
+    color: #606266;
+    font-size: 12px;
+    margin-top: 4px;
+  }
+
+  .courseStatus {
+    display: flex;
+    align-items: center;
+    margin-right: 20px;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+
+  .status-normal {
+    background: #22C55E;
+  }
+
+  .status-preparing {
+    background: #F59E0B;
+  }
+
+  .status-disabled {
+    background: #EF4444;
+  }
+
+  .status-text {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 20px;
+  }
+
+  .status-normal-text {
+    color: #22C55E;
+  }
+
+  .status-preparing-text {
+    color: #F59E0B;
+  }
+
+  .status-disabled-text {
+    color: #EF4444;
+  }
+
+  .courseMiddle {
+    flex: 1;
+  }
+
+  .courseRemark {
+    overflow-wrap: break-word;
+    color: rgba(75, 85, 99, 1);
+    font-size: 14px;
+    font-family: Roboto-Regular;
+    font-weight: normal;
+    text-align: left;
+    line-height: 24px;
+    margin: 16px 24px 0 24px;
+    width: calc(100% - 48px);
+    max-width: 547px;
+    min-height: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+  }
+
+  .courseBottom {
+    margin-top: auto;
+    padding: 16px 24px;
+    border-top: 1px solid #f0f0f0;
+  }
+
+  .teacherInfo {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+  }
+
+  .teacher-label {
+    color: #6B7280;
+    margin-right: 8px;
+  }
+
+  .teacher-name {
+    color: #374151;
+    font-weight: 500;
+  }
+
+  .noData {
+    text-align: center;
+    font-size: 28px;
+    color: #888;
+    margin-top: 100px;
+  }
+
+  .disabled-course {
+    opacity: 0.6;
+    cursor: not-allowed !important;
+    pointer-events: none;
+  }
+
+  .disabled-course:hover {
+    background-color: #fff !important;
+    transform: none !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;
+  }
+
+  /* 响应式布局 */
+  @media (max-width: 768px) {
+    .box2 {
+      flex-direction: column;
+      gap: 16px;
+      align-items: stretch;
+      padding: 16px;
+    }
+    
+    .courseTitleRight {
+      flex-direction: column;
+      gap: 12px;
+    }
+    
+    .courseTitleRight .el-input,
+    .courseTitleRight .el-select {
+      width: 100%;
+    }
+
+    .courseList {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .courseTitle h2 {
+      font-size: 24px;
+    }
+    
+    .courseTitle span {
+      font-size: 14px;
+    }
+  }
+
+  @media (min-width: 769px) and (max-width: 1024px) {
+    .courseList {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+  }
+
+  @media (min-width: 1025px) {
+    .courseList {
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 24px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .courseSelection {
+      padding: 12px;
+    }
+    
+    .courseItem {
+      min-height: 200px;
+    }
+    
+    .courseTop {
+      margin: 16px 16px 0 0;
+    }
+    
+    .courseName {
+      margin: 0 0 0 16px;
+    }
+    
+    .courseIntroduce {
+      margin: 6px 0 0 16px;
+    }
+    
+    .courseRemark {
+      margin: 12px 16px 0 16px;
+      width: calc(100% - 32px);
+    }
+
+    .courseBottom {
+      padding: 12px 16px;
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .container {
+      padding: 0 20px !important;
+    }
+    
+    .box2 {
+      max-width: 1400px;
+    }
+    
+    .box3 {
+      max-width: 1400px;
+    }
+  }
+</style>

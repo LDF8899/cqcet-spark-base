@@ -1,0 +1,196 @@
+.components_ChapterMaster_ChapterMaster .header-bar {
+  display: flex;
+  flex-direction: column;
+  margin: 24px 24px 0 24px;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.components_ChapterMaster_ChapterMaster .header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px;
+  background: #fff;
+}
+
+.components_ChapterMaster_ChapterMaster .header-title {
+  font-size: 24px;
+  font-weight: bold;
+  color: #333;
+}
+
+.components_ChapterMaster_ChapterMaster .right-top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.components_ChapterMaster_ChapterMaster .header-progress {
+  /* display: flex; */
+  align-items: center;
+
+  font-size: 14px;
+  color: #666;
+  width: 250px;
+}
+
+
+.components_ChapterMaster_ChapterMaster .header-progress-bar {
+  width: 100%;
+  height: 8px;
+  background: #eee;
+  border-radius: 9999px 9999px 9999px 9999px;
+  overflow: hidden;
+}
+
+.components_ChapterMaster_ChapterMaster .header-progress-bar div {
+  height: 100%;
+  background: #6366F1;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.components_ChapterMaster_ChapterMaster .progress-bar {
+  /* width: 100px; */
+  height: 15px;
+  background: #eee;
+  border-radius: 9999px 9999px 9999px 9999px;
+  overflow: hidden;
+}
+
+.components_ChapterMaster_ChapterMaster .progress-bar div {
+  height: 100%;
+  background: #6366F1;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.components_ChapterMaster_ChapterMaster .back-container {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  color: #333;
+}
+
+.components_ChapterMaster_ChapterMaster .tab-menu {
+  background: #fff;
+  padding: 0 24px 24px 24px;
+  /* border-top: 1px solid #f0f0f0; */
+}
+
+.components_ChapterMaster_ChapterMaster .el-menu-horizontal {
+  display: flex;
+  /* border-bottom: none; */
+  height: 42px;
+  background-color: transparent;
+}
+
+/* 每个菜单项按钮样式 */
+.components_ChapterMaster_ChapterMaster .el-menu-horizontal .el-menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  padding: 0 15px;
+  font-size: 16px;
+  color: #666;
+  border-bottom: 2px solid transparent;
+  background-color: transparent;
+}
+
+
+
+
+.components_ChapterMaster_ChapterMaster .el-menu-horizontal .img1 {
+  width: 24px;
+  margin-bottom: 5px;
+}
+
+/* .components_ChapterMaster_ChapterMaster .el-menu-horizontal .el-menu-item.is-active {
+  color: #6366F1;
+  border-bottom: 2px solid #6366F1;
+} */
+
+.components_ChapterMaster_ChapterMaster .user-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+
+/* 菜单图标样式 */
+.components_ChapterMaster_ChapterMaster .el-menu-horizontal .el-menu-item .img1 {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 4px;
+}
+
+/* 选中样式：文字变蓝，下划线高亮 */
+.components_ChapterMaster_ChapterMaster .el-menu-horizontal .el-menu-item.is-active {
+  color: #6366F1;
+  border-bottom: 2px solid #6366F1 !important;
+  font-weight: 500;
+  position: relative;
+}
+/* .components_ChapterMaster_ChapterMaster .el-menu-horizontal .el-menu-item.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: -3px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: #6366F1;
+} */
+
+
+
+/* 可选：hover 时颜色略变 */
+.components_ChapterMaster_ChapterMaster .el-menu-horizontal .el-menu-item:hover {
+  color: #6366F1;
+  cursor: pointer;
+}
+.components_ChapterMaster_ChapterMaster {
+/* width: 100%; */
+/* width: 84vw; */
+height: 94vh;
+}
+
+/* progress-title */
+
+.components_ChapterMaster_ChapterMaster .progress-title {
+  display: flex;
+  justify-content: space-between;
+width: 250px;
+/* gap: 6px; */
+  margin-bottom: 6px;
+  }
+  .components_ChapterMaster_ChapterMaster .progress-left {
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 14px;
+    color: #4B5563;
+    line-height: 20px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  
+    }
+
+  .components_ChapterMaster_ChapterMaster .progress-right {
+    font-family: Roboto, Roboto;
+font-weight: 500;
+font-size: 14px;
+color: #6366F1;
+line-height: 20px;
+text-align: left;
+font-style: normal;
+text-transform: none;
+  
+    }
+
+  

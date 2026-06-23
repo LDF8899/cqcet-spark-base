@@ -1,0 +1,3481 @@
+<template>
+  <master ref="masterComponent" :activenum="0">
+    <ChapterMaster :activenum="activenum" :title="dynamicTitle" :total-chapter-progress="courseProgress">
+
+      <div class="listContainer" v-loading="loading">
+        <div v-if="loading" class="loading-overlay">
+          <!-- <img src="/adminStu/H5/images/loading.gif" alt="加载中" class="loading-icon"> -->
+        </div>
+        <!-- 左侧章节列表 -->
+
+        <!-- 左侧章节列表 -->
+        <div class="left-panel">
+          <div v-for="(chapter, index) in chapters" :key="index">
+            <!-- 二级章节 -->
+            <div v-if="chapter.level === 2"
+              :class="['chapter-item', 'level-2', currentChapter === chapter.id ? 'active' : '']">
+              <div class="chapter-header" @click="selectChapter(chapter)">
+                <i :class="['el-icon', chapter.isExpanded ? 'el-icon-arrow-down' : 'el-icon-arrow-right']"></i>
+                <span>{{ chapter.title }}</span>
+                <!-- 进度百分比：100%时隐藏 -->
+                <span v-if="getChapterProgress(chapter.id) < 100" class="chapter-progress-text">{{
+                  getChapterProgress(chapter.id) }}%</span>
+                <!-- 100%时显示图标 -->
+                <i v-if="getChapterProgress(chapter.id) === 100" class="el-icon-success chapter-status-icon ml-2"></i>
+                <!-- AI按钮 -->
+                <button class="chapter-ai-btn" @click.stop="testClick(); openAIWithChapter(chapter)">
+                  <i class="el-icon-warning-outline"></i>
+                </button>
+              </div>
+
+              <!-- 三级章节容器 -->
+              <transition name="slide">
+                <div v-show="chapter.isExpanded" class="children-container">
+                  <div v-for="child in getChildren(chapter.id)" :key="child.id"
+                    :class="['chapter-item', 'level-3', currentSubChapter === child.id ? 'active' : '']">
+                    <div class="chapter-header" @click="selectSubChapter(child)">
+                      <span>{{ child.title }}</span>
+                      <!-- 进度百分比：100%且有内容时隐藏 -->
+                      <span v-if="getSubChapterProgress(child.id) < 100 && hasChapterContent(child.id)"
+                        class="chapter-progress-text sub-chapter-progress-text">{{ getSubChapterProgress(child.id)
+                        }}%</span>
+                      <!-- 100%且有内容时显示图标 -->
+                      <i v-if="getSubChapterProgress(child.id) === 100 && hasChapterContent(child.id)"
+                        class="el-icon-success chapter-status-icon ml-2"></i>
+                      <button class="chapter-ai-btn" @click.stop="testClick(); openAIWithChapter(child, chapter)"><i
+                          class="el-icon-warning-outline"></i></button>
+                    </div>
+                  </div>
+                </div>
+              </transition>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧内容区域 -->
+        <div class="right-panel">
+          <div class="card video-card" @click="goToVideoPage(currentSubChapter || currentChapter)">
+            <div class="chapter-card-header">
+              <div class="card-header-top">
+                <i class="el-icon-video-play"></i>
+                <div class="card-title">
+                  <span>课程视频</span>
+                  <div class="card-title-bottom">{{ video.fileCount }} 个视频</div>
+                </div>
+              </div>
+              <div class="card-header-bottom">
+                <div class="card-remark">基础语法与数据类型视频讲解</div>
+              </div>
+            </div>
+            <div class="chapter-card-content">
+
+              <div class="card-bottom-title">
+                <div class="card-bottom-title-left">
+                  <div class="card-title-left">观看次数</div>
+                  <div class="card-title-right">{{ video.watchedDuration }} 次</div>
+                </div>
+                <div class="card-bottom-title-right">
+                  <i :class="['el-icon', video.status === '已完成' ? 'el-icon-success' : video.status === '进行中' ? 'el-icon-time' : 'el-icon-warning']"
+                    :style="{ color: video.status === '已完成' ? '#22c55e' : video.status === '进行中' ? '#9ca3af' : '#F97316' }"></i>
+                  <div class="card-bottom-title-right-content"
+                    :style="{ color: video.status === '已完成' ? '#22c55e' : video.status === '进行中' ? '#9ca3af' : '#F97316' }">
+                    {{video.status}} {{video.watchedDuration}}/{{video.duration}}
+                  </div>
+                </div>
+              </div>
+              <div class="chapter-progress-bar">
+                <div class="progress-fill" :style="{ width: video.progress + '%' }"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card material-card" @click="checkAndOpenDrawer('document')">
+            <div class="chapter-card-header">
+              <div class="card-header-top">
+                <i class="el-icon-document"></i>
+                <div class="card-title">
+                  <span>课程资料</span>
+                  <div class="card-title-bottom">{{ materials.fileCount }} 个文件</div>
+                </div>
+              </div>
+              <div class="card-header-bottom">
+                <div class="card-remark">包含该章节的PPT或其他课程资料</div>
+              </div>
+            </div>
+            <div class="chapter-card-content">
+              <div class="card-bottom-title">
+
+
+                <div class="card-bottom-title-left">
+
+                  <div class="card-title-left">学习次数</div>
+                  <div class="card-title-right">{{ materials.learnCount }} 次</div>
+                </div>
+
+                <!-- #22c55e -->
+                <div class="card-bottom-title-right">
+                  <i :class="['el-icon', materials.status === '已完成' ? 'el-icon-success' : materials.status === '进行中' ? 'el-icon-time' : 'el-icon-warning']"
+                    :style="{ color: materials.status === '已完成' ? '#22c55e' : materials.status === '进行中' ? '#9ca3af' : '#F97316' }"></i>
+                  <div class="card-bottom-title-right-content"
+                    :style="{ color: materials.status === '已完成' ? '#22c55e' : materials.status === '进行中' ? '#9ca3af' : '#F97316' }">
+                    {{materials.status}} {{materials.completedCount}}/{{materials.fileCount}}
+                  </div>
+                </div>
+              </div>
+              <div class="chapter-progress-bar">
+                <div class="progress-fill" :style="{ width: materials.progress + '%' }"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card homework-card" @click="showPracticeDialog">
+            <div class="chapter-card-header">
+              <div class="card-header-top">
+                <i class="el-icon-document"></i>
+                <div class="card-title">
+                  <span>课程作业</span>
+                  <div class="card-title-bottom">
+                    {{ homework.total }} 个作业
+                  </div>
+                </div>
+              </div>
+              <div class="card-header-bottom">
+                <div class="card-remark">本章节需要完成的作业</div>
+              </div>
+            </div>
+            <div class="chapter-card-content">
+              <div class="card-bottom-title">
+                <div class="card-bottom-title-left">
+                  <div class="card-title-left">完成进度</div>
+                  <!-- todo -->
+                  <div class="card-title-right">
+                    {{ homework.totalAnswered }}/{{ homework.total }}
+                  </div>
+                </div>
+                <div class="card-bottom-title-right">
+                  <i :class="['el-icon', homework.status === '已完成' ? 'el-icon-success' : homework.status === '进行中' ? 'el-icon-time' : 'el-icon-warning']"
+                    :style="{ color: homework.status === '已完成' ? '#22c55e' : homework.status === '进行中' ? '#9ca3af' : '#F97316' }"></i>
+                  <div class="card-bottom-title-right-content"
+                    :style="{ color: homework.status === '已完成' ? '#22c55e' : homework.status === '进行中' ? '#9ca3af' : '#F97316' }">
+                    {{ homework.status }} {{ homework.totalAnswered }}/{{ homework.total }}
+                  </div>
+                </div>
+
+              </div>
+              <div class="chapter-progress-bar">
+                <div class="progress-fill"
+                  :style="{ width: homework.total > 0 ? (homework.totalAnswered / homework.total * 100) + '%' : '0%' }">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2级章节自主练习卡片 -->
+          <div class="card practice-card" v-if="currentNodeLevel === 2" @click="checkAndOpenSelfPracticeDialog">
+            <div class="chapter-card-header">
+              <div class="card-header-top">
+                <i class="el-icon-document"></i>
+                <div class="card-title">
+                  <span>自主练习</span>
+                  <div class="card-title-bottom">已完成 {{practice.completedCount}}/{{practice.requiredCount}} 次</div>
+                </div>
+              </div>
+              <div class="card-header-bottom">
+                <div class="card-remark">完成次数：{{practice.completedCount}}/{{practice.requiredCount}}</div>
+              </div>
+            </div>
+            <div class="chapter-card-content">
+              <div class="card-bottom-title">
+                <div class="card-bottom-title-left">
+                  <div class="card-title-left">完成进度</div>
+                  <div class="card-title-right">{{practice.completedCount}}/{{practice.requiredCount}}</div>
+                </div>
+                <div class="card-bottom-title-right">
+                  <i :class="['el-icon', practice.status === '已完成' ? 'el-icon-success' : practice.status === '进行中' ? 'el-icon-time' : 'el-icon-warning']"
+                    :style="{ color: practice.status === '已完成' ? '#22c55e' : practice.status === '进行中' ? '#9ca3af' : '#F97316' }"></i>
+                  <div class="card-bottom-title-right-content"
+                    :style="{ color: practice.status === '已完成' ? '#22c55e' : practice.status === '进行中' ? '#9ca3af' : '#F97316' }">
+                    {{practice.status}}
+                  </div>
+                </div>
+              </div>
+              <div class="chapter-progress-bar">
+                <div class="progress-fill" :style="{ width: practice.progress + '%' }"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3级章节自主练习卡片（不计入进度，无完成次数要求） -->
+          <div class="card practice-card" v-if="currentNodeLevel === 3" @click="checkAndOpenSelfPracticeDialog">
+            <div class="chapter-card-header">
+              <div class="card-header-top">
+                <i class="el-icon-document"></i>
+                <div class="card-title">
+                  <span>自主练习</span>
+                  <div class="card-title-bottom">共 {{practice.count}} 个练习</div>
+                </div>
+              </div>
+              <div class="card-header-bottom">
+                <div class="card-remark">可随时练习，不计入课程进度</div>
+              </div>
+            </div>
+            <div class="chapter-card-content">
+              <div class="card-bottom-title">
+                <div class="card-bottom-title-left">
+                  <div class="card-title-left">练习总数</div>
+                  <div class="card-title-right">{{practice.count}} 个</div>
+                </div>
+                <div class="card-bottom-title-right">
+                  <i class="el-icon-edit" style="color: #6366F1;"></i>
+                  <div class="card-bottom-title-right-content" style="color: #6366F1;">
+                    自由练习
+                  </div>
+                </div>
+              </div>
+              <div class="chapter-progress-bar" style="background: linear-gradient(90deg, #E0E7FF 0%, #C7D2FE 100%); height: 8px;">
+                <div class="progress-fill" style="width: 0%; background: transparent;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- 抽屉组件 -->
+      <el-drawer title="章节资料" :visible.sync="drawer" :direction="direction" size="60%">
+        <el-table :data="filteredMaterials" border style="width: 100%">
+          <el-table-column prop="chapterName" label="章节名称" width="180">
+            <template slot-scope="scope">
+              {{ scope.row.chapterName }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="文件名称" width="300">
+            <template slot-scope="scope">
+              {{ scope.row.name }}
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="type" label="文件类型" width="100">
+            <template slot-scope="scope">
+              {{ scope.row.type }}
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="file_size" label="文件大小" width="100">
+            <template slot-scope="scope">
+              {{ formatFileSize(scope.row.file_size) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="学习状态" width="100">
+            <template slot-scope="scope">
+              {{ getLearningStatus(scope.row) }}
+            </template>
+          </el-table-column>
+
+          <el-table-column label="学习次数" width="100">
+            <template slot-scope="scope">
+              {{ getLearnCount(scope.row) }} 次
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="100">
+            <template slot-scope="scope">
+              <!-- <el-button type="text" icon="el-icon-view"
+                @click="downloadFile(scope.row.file_url, scope.row.name.split('.')[0], scope.row.type)">查看</el-button> -->
+              <el-button type="text" icon="el-icon-download" @click="downloadFile(scope.row)">下载</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-drawer>
+      <!-- 作业详情对话框 -->
+      <el-dialog :visible.sync="showTopicdialogVisible" title="章节作业详情" width="80%">
+        <template #default>
+          <div v-if="practiceList.length">
+            <div class="table-container">
+              <el-table :data="practiceList" stripe style="width: 100%;">
+                <el-table-column prop="name" label="作业名称" min-width="180"></el-table-column>
+                <el-table-column label="作业类型" min-width="120">
+                  <template slot-scope="scope">
+                    {{ getPracticeType(scope.row.type) }}
+                  </template>
+                </el-table-column>
+
+                <el-table-column prop="createTimeString" label="创建时间" min-width="160"></el-table-column>
+
+                <!-- 完成状态列 -->
+                <el-table-column label="状态" min-width="100">
+                  <template slot-scope="scope">
+                    <el-tag :type="scope.row.completed ? 'success' : 'warning'">
+                      {{ scope.row.completed ? '已完成' : '未完成' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+
+                <!-- 得分列 -->
+                <el-table-column label="得分" min-width="100">
+                  <template slot-scope="scope">
+                    <span :style="{ color: scope.row.score === '-' ? '#909399' : '#303133' }">
+                      {{ scope.row.score }}
+                    </span>
+                  </template>
+                </el-table-column>
+
+                <!-- 操作列 -->
+                <el-table-column label="操作" min-width="180">
+                  <template slot-scope="scope">
+                    <el-button v-if="!scope.row.completed" type="primary" @click="startPractice(scope.row.id)">
+                      开始练习
+                    </el-button>
+                    <el-button v-else-if="scope.row.recordId" type="info" @click="viewRecord(scope.row.recordId)">
+                      查看记录
+                    </el-button>
+                    <el-button v-else type="warning" disabled>
+                      暂无记录
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+
+            <!-- 添加分页组件 -->
+            <div class="pagination-container" style="margin-top: 20px; display: flex; justify-content: flex-end;">
+              <el-pagination @size-change="handleSizeChange" @current-change="handleCurrentChange"
+                :current-page="currentPage" :page-size="pageSize" layout="total, sizes, prev, pager, next, jumper"
+                :total="totalPractice">
+              </el-pagination>
+            </div>
+          </div>
+        </template>
+      </el-dialog>
+
+      <!-- 自主练习详情对话框 -->
+      <el-dialog :visible.sync="showSelfPracticeDialog" title="自主练习详情" width="80%">
+        <template #header>
+          <div class="dialog-header">
+            <span>自主练习详情</span>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <button @click="toFreeDoWork" class="custom-btn" :disabled="generating">
+              <i class="fa fa-plus-circle mr-2"></i>新生成自主练习
+            </button>
+              <span v-if="generating" class="bubble-loading"><i class="el-icon-loading" style="margin-right:6px;"></i>正在生成...</span>
+            </div>
+          </div>
+        </template>
+
+        <template #default>
+          <div v-if="selfPracticeList.length">
+            <el-table :data="selfPracticeList" stripe>
+              <el-table-column prop="name" label="练习名称"></el-table-column>
+              <el-table-column label="练习类型">
+                <template slot-scope="scope">
+                  {{ getPracticeType(scope.row.type) }}
+                </template>
+              </el-table-column>
+
+              <el-table-column prop="createTimeString" label="创建时间"></el-table-column>
+
+              <!-- 练习状态列 -->
+              <el-table-column label="状态">
+                <template slot-scope="scope">
+                  <el-tag :type="getSelfPracticeStatus(scope.row).type">
+                    {{ getSelfPracticeStatus(scope.row).text }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+
+              <!-- 得分列 -->
+              <el-table-column label="得分">
+                <template slot-scope="scope">
+                  {{ scope.row.score }}
+                </template>
+              </el-table-column>
+
+              <!-- 操作列 -->
+              <el-table-column label="操作">
+                <template slot-scope="scope">
+                  <!-- 根据状态和完成情况显示不同按钮 -->
+                  <el-button 
+                    v-if="canStartPractice(scope.row)" 
+                    type="primary" 
+                    @click="startSelfPractice(scope.row.id)">
+                    开始练习
+                  </el-button>
+                  <el-button 
+                    v-else-if="scope.row.completed && scope.row.recordId" 
+                    type="info"
+                    @click="viewSelfPracticeRecord(scope.row.recordId)">
+                    查看记录
+                  </el-button>
+                  <el-button 
+                    v-else-if="scope.row.status === 0" 
+                    type="info" 
+                    disabled>
+                    生成中...
+                  </el-button>
+                  <el-button 
+                    v-else-if="scope.row.status === 2" 
+                    type="warning" 
+                    disabled>
+                    已截止
+                  </el-button>
+                  <el-button 
+                    v-else-if="scope.row.status === 3" 
+                    type="danger" 
+                    disabled>
+                    生成失败
+                  </el-button>
+                  <el-button v-else type="warning" disabled>
+                    暂无操作
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </template>
+      </el-dialog>
+
+      <!-- 
+      题目生成进度弹窗 - 已改用右上角通知
+      <el-dialog 
+        title="正在生成自主练习" 
+        :visible.sync="generationDialog.visible"
+        width="480px"
+        :close-on-click-modal="false"
+        :close-on-press-escape="false"
+        :show-close="generationDialog.status === 3">
+        
+        <div class="generation-content">
+          <div class="progress-info">
+            <el-progress 
+              :percentage="generationDialog.progress" 
+              :status="generationDialog.status === 3 ? 'exception' : (generationDialog.status === 1 ? 'success' : null)"
+              :stroke-width="12"
+              class="progress-bar">
+            </el-progress>
+            
+            <div class="progress-message">
+              <i v-if="generationDialog.status === 0" class="el-icon-loading"></i>
+              <i v-else-if="generationDialog.status === 1" class="el-icon-check" style="color: #67C23A;"></i>
+              <i v-else-if="generationDialog.status === 3" class="el-icon-close" style="color: #F56C6C;"></i>
+              {{ generationDialog.message }}
+            </div>
+            
+            <div v-if="generationDialog.status === 0" class="tips">
+              <p><i class="el-icon-info"></i> 正在调用AI接口生成题目，请耐心等待...</p>
+              <p><i class="el-icon-time"></i> 预计需要1-3分钟，生成完成后将自动跳转到练习页面</p>
+            </div>
+            
+            <div v-else-if="generationDialog.status === 1" class="tips success">
+              <p><i class="el-icon-success"></i> 题目生成成功，即将跳转到练习页面</p>
+            </div>
+            
+            <div v-else-if="generationDialog.status === 3" class="tips error">
+              <p><i class="el-icon-warning"></i> 生成失败，可能是网络问题或AI接口异常</p>
+              <p>您可以稍后重试，或联系技术支持</p>
+            </div>
+          </div>
+          
+          <div v-if="generationDialog.status === 3" class="error-actions">
+            <el-button type="primary" @click="retryGeneration">重新生成</el-button>
+            <el-button @click="closeGenerationDialog">关闭</el-button>
+          </div>
+          
+          <div v-else-if="generationDialog.status === 0" class="generating-actions">
+            <el-button @click="closeGenerationDialog">在后台继续生成</el-button>
+          </div>
+        </div>
+      </el-dialog>
+      -->
+    </ChapterMaster>
+  </master>
+</template>
+
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        // "formitems": "/components/Form/Items/Items",
+        "ChapterMaster": "/components/ChapterMaster/ChapterMaster",
+        "master": "/components/Master/Master",
+
+      },
+      "navigationBarTitleText": "自主学习"
+    }, {
+
+      data: {
+        practiceList: [],           // 作业列表
+        totalPractice: 0,           // 总作业数
+        currentPage: 1,             // 当前页码
+        pageSize: 10,               // 每页显示数量
+        totalPages: 0,              // 总页数
+        showTopicdialogVisible: false,
+        practiceList: [],
+        studentRecords: [], // 存储所有学习记录
+        zhangjieTopicInfo: [],
+        topicLista: [],
+        courseProgress: 0,
+        drawer: false,
+        direction: 'rtl',
+        currentMaterialType: '', // 'video' 或 'document'
+        filteredMaterials: [], // 抽屉中展示的数据
+        loading: false,
+        course: '',
+        activenum: 0,
+        currentNodeLevel: 2, // 默认显示练习卡片
+        GetdynamicTitle: '',
+        dynamicTitle: '',
+        isCollapsed: true,
+        currentChapter: null,       // 当前选中的 2级章节 id
+        currentSubChapter: null,     // 当前选中的 3级章节 id
+        // 模拟章节列表数据
+        chapters: [
+        ],
+        // 模拟课程视频数据
+        videoProgress: 60,
+        currentChapter: 0,
+        video: {
+          // duration: 45,
+          // watchedDuration: 32,
+          // status: "进行中 45/100"
+        },
+        // 模拟课程资料数据
+        materials: {
+          // fileCount: 3,
+          // studyDuration: 32,
+          // status: "已完成 3/3"
+        },
+        // 模拟课程作业数据
+        homework: {
+          // count: 3,
+          // progress: 0,
+          // total: 3,
+          // status: "待完成 0/3"
+        },
+        // 自主练习数据
+        practice: {
+          count: 1,
+          // completedCount: 0,
+          // progress: 0,
+          // status: "待完成 0/0"
+        },
+        practiceData: null,
+        topicData: null,
+        answeredPracticeIds: null,
+        courseChapters: [], // 所有二级章节数据
+        courseCompletion: 0, // 课程总完成度
+        chapterCompletionList: [], // 各章节完成度列表
+        cache: {
+          courseId: null,
+          studentId: null,
+          practiceData: null,
+          topicData: null,
+          answeredPracticeIds: null,
+          practiceIdToTopics: null,
+          answeredPracticeIdToTopics: null,
+          unansweredPracticeIdToTopics: null,
+          totalAnsweredTopics: null,
+          totalUnansweredTopics: null,
+          totalTopics: null,
+          courseId: null,
+          studentId: null,
+          practiceData: null,
+          topicData: null,
+          answeredPracticeIds: null
+        },
+        courseList: [],
+        currentVideo: null,
+        currentVideoId: null,
+        videoStatus: {}, // 记录视频观看状态
+        currentChapter: null,
+        completedCount: 0,
+        // 新增自主练习相关数据
+        showSelfPracticeDialog: false,
+        selfPracticeList: [],
+        chapterProgressList: [],
+        level3ChapterProgressList: [],
+        isDataLoaded: false,
+        generating: false,
+        // 异步生成相关数据
+        generationDialog: {
+          visible: false,
+          practiceId: null,
+          progress: 0,
+          message: '',
+          status: 0
+        },
+        progressTimer: null,
+        // 新的通知相关数据
+        progressNotification: null,
+        currentGenerationTask: {
+          practiceId: null,
+          progress: 0,
+          message: '',
+          status: 0
+        }
+
+      },
+      methods: {
+
+        // 获取作业类型
+        getPracticeType(type) {
+          const typeMap = {
+            '0': '课后练习',
+            '1': '单元测试',
+            '2': '期中测试',
+            '3': '期末测试',
+            '4': '错题再练',
+            '6': '自主练习'
+          };
+
+          // 返回对应文字，若没有匹配则返回 "未知类型"
+          return typeMap[type] || '未知类型';
+        },
+
+        // 获取自主练习状态文本和样式
+        getSelfPracticeStatus(practice) {
+          // console.log('getSelfPracticeStatus调用，practice:', {
+          //   id: practice.id,
+          //   completed: practice.completed,
+          //   status: practice.status,
+          //   score: practice.score,
+          //   整个practice对象: practice
+          // });
+          
+          // 如果有答题记录，优先显示完成状态
+          if (practice.completed) {
+            console.log('返回已完成状态');
+            return {
+              text: '已完成',
+              type: 'success'
+            };
+          }
+
+          // 根据status字段显示状态，确保类型转换
+          const status = Number(practice.status);
+          const statusMap = {
+            0: { text: '生成中', type: 'info' },
+            1: { text: '可练习', type: 'primary' },
+            2: { text: '已截止', type: 'warning' },
+            3: { text: '生成失败', type: 'danger' }
+          };
+
+          const result = statusMap[status] || { text: '未知状态', type: 'info' };
+          // console.log('返回状态:', result);
+          return result;
+        },
+
+        // 判断是否可以开始练习
+        canStartPractice(practice) {
+          // 只有未完成且状态为1(可用未截止)的才能开始练习
+          return !practice.completed && practice.status === 1;
+        },
+        // 检查并打开自主练习对话框
+        checkAndOpenSelfPracticeDialog() {
+          // console.log('自主练习统计数据:', this.practice);
+
+          // 检查是否有自主练习或需要生成新练习
+          if (this.practice.count > 0) {
+            // 有自主练习，打开详情对话框
+            this.openSelfPracticeDialog();
+          } else {
+            // 没有自主练习，直接生成新练习（使用气泡loading提示）
+            this.toFreeDoWork();
+          }
+        },
+        // 显示课程作业弹窗
+        async showPracticeDialog() {
+          const studentInfo = JSON.parse(sessionStorage.getItem('user'));
+          const studentId = studentInfo.stu.student_id;
+
+          try {
+            // 提取所有作业ID（保持字符串类型）
+            const allPracticeIds = [];
+            Object.values(this.homework.chapterStats).forEach(chapterStat => {
+              allPracticeIds.push(
+                ...chapterStat.completedPracticeIds.map(id => String(id)),
+                ...chapterStat.incompletePracticeIds.map(id => String(id))
+              );
+            });
+
+            const uniquePracticeIds = [...new Set(allPracticeIds)];
+            this.totalPractice = uniquePracticeIds.length; // 设置总作业数
+
+            // 计算总页数
+            this.totalPages = Math.ceil(this.totalPractice / this.pageSize);
+
+            // **关键修改：实现分页逻辑**
+            const startIndex = (this.currentPage - 1) * this.pageSize;
+            const endIndex = startIndex + this.pageSize;
+            const pagePracticeIds = uniquePracticeIds.slice(startIndex, endIndex);
+
+            // 查询作业详情（接口支持字符串数组）
+            const practiceResponse = await G.get(`/api/model/sp_practice`, {
+              id: { $in: pagePracticeIds } // 传入当前页的作业ID
+            });
+
+            // 查询学生答题记录
+            const recordResponse = await G.get(`/api/model/sp_practice_record`, {
+              sp_students_id: studentId
+            });
+
+            // 构建答题记录Map
+            const recordMap = new Map();
+            recordResponse.forEach(record => {
+              const practiceId = String(record.sp_practice_id);
+              recordMap.set(practiceId, record);
+            });
+
+            this.practiceList = practiceResponse.map(practice => {
+              const practiceId = String(practice.id);
+              const record = recordMap.get(practiceId);
+              const recordId = record?.id;
+
+              let scoreValue = '-';
+              if (record !== undefined) {
+                scoreValue = record.grade !== null ? String(record.grade) : '-';
+              }
+
+              return {
+                ...practice,
+                completed: !!record,
+                recordId: recordId,
+                score: scoreValue
+              };
+            });
+
+            this.showTopicdialogVisible = true;
+          } catch (error) {
+            console.error('获取作业详情失败:', error);
+            this.$message.error('获取作业详情失败');
+          }
+        },
+
+        // 分页事件处理
+        handleSizeChange(val) {
+          this.pageSize = val;
+          this.currentPage = 1;
+          this.showPracticeDialog(); // 重新获取数据
+        },
+
+        handleCurrentChange(val) {
+          this.currentPage = val;
+          this.showPracticeDialog(); // 重新获取数据
+        },
+        // 开始练习（未完成作业）
+        startPractice(practiceId) {
+          // console.log('开始练习，practiceId:', practiceId);
+          this.showTopicdialogVisible = false;
+          G.$go(`/pages/practice/entry/index?practiceId=${practiceId}`, false, true);
+        },
+
+        // 查看记录（已完成作业）
+        viewRecord(recordId) {
+          if (!recordId) {
+            this.$message.warning('暂无练习记录');
+            return;
+          }
+
+          // console.log('查看记录，recordId:', recordId);
+          this.showTopicdialogVisible = false;
+          G.$go(`/pages/index3/index?id=${recordId}`, false, true);
+        },
+
+        // 显示自主练习弹窗
+        async openSelfPracticeDialog() {
+          const studentInfo = JSON.parse(sessionStorage.getItem('user'));
+          const studentId = studentInfo.stu.student_id;
+          // 优先使用三级章节ID，如果没有则使用二级章节ID
+          const chapterId = this.currentSubChapter || this.currentChapter;
+
+          try {
+            // 查询该章节的自主练习作业
+            const practiceResponse = await G.get(`/api/model/sp_practice`, {
+              sp_chapter_id: chapterId,
+              create_by: studentId // 使用学号查询
+            });
+
+            // 查询学生答题记录
+            // console.log('查询答题记录，studentId:', studentId, '类型:', typeof studentId);
+            
+            // 尝试不同的查询方式
+            let recordResponse;
+            try {
+              // 首先尝试原有方式
+              recordResponse = await G.get(`/api/model/sp_practice_record`, {
+              sp_students_id: studentId
+            });
+              // console.log('原方式查询结果:', recordResponse);
+              
+              // 如果没有结果，尝试字符串类型
+              if (!recordResponse || recordResponse.length === 0) {
+                // console.log('尝试字符串类型查询...');
+                recordResponse = await G.get(`/api/model/sp_practice_record`, {
+                  sp_students_id: String(studentId)
+                });
+                // console.log('字符串类型查询结果:', recordResponse);
+              }
+              
+              // 如果还是没有结果，尝试数字类型
+              if (!recordResponse || recordResponse.length === 0) {
+                // console.log('尝试数字类型查询...');
+                recordResponse = await G.get(`/api/model/sp_practice_record`, {
+                  sp_students_id: Number(studentId)
+                });
+                // console.log('数字类型查询结果:', recordResponse);
+              }
+            } catch (error) {
+              console.error('查询答题记录失败:', error);
+              recordResponse = [];
+            }
+
+            // **关键修改：构建答题记录Map，以practiceId为键**
+            const recordMap = new Map();
+            recordResponse.forEach(record => {
+              const practiceIdString = String(record.sp_practice_id); // 转为字符串
+              recordMap.set(practiceIdString, record);
+            });
+
+            // console.log('设置selfPracticeList前，practiceResponse长度:', practiceResponse.length);
+            this.selfPracticeList = practiceResponse.map(practice => {
+              const practiceIdString = String(practice.id);
+              const record = recordMap.get(practiceIdString); // 获取对应的答题记录
+
+              // 提取记录ID（如果存在）
+              const recordId = record?.id;
+
+              // 安全获取分数
+              let scoreValue = '-';
+              if (record !== undefined) {
+                scoreValue = record.grade !== null ? String(record.grade) : '-';
+              }
+
+              const result = {
+                ...practice,
+                completed: !!record,                // 存在记录即为已完成
+                recordId: recordId,                 // 新增记录ID字段
+                score: scoreValue                   // 安全获取的分数
+              };
+              
+              // 调试输出
+              // console.log(`练习 ${practice.id}:`, {
+              //   'practice.status': practice.status,
+              //   'record': record,
+              //   'completed': result.completed,
+              //   'score': result.score,
+              //   'recordId': result.recordId
+              // });
+              
+              return result;
+            });
+            
+            // console.log('设置完成后，this.selfPracticeList长度:', this.selfPracticeList.length);
+            // console.log('this.selfPracticeList:', this.selfPracticeList);
+            
+            // 测试getSelfPracticeStatus方法
+            if (this.selfPracticeList.length > 0) {
+              // console.log('测试第一个练习的getSelfPracticeStatus:', this.getSelfPracticeStatus(this.selfPracticeList[0]));
+            }
+            
+            // 先显示对话框
+            this.showSelfPracticeDialog = true;
+            
+            // 等待DOM更新后再强制刷新表格
+            this.$nextTick(() => {
+              // console.log('对话框DOM更新完成，准备刷新表格');
+              this.$forceUpdate();
+              
+              // 再次验证数据
+              // console.log('最终验证 - selfPracticeList长度:', this.selfPracticeList.length);
+              if (this.selfPracticeList.length > 0) {
+                // console.log('最终验证 - 第一个练习:', this.selfPracticeList[0]);
+              }
+            });
+          } catch (error) {
+            console.error('获取自主练习详情失败:', error);
+            this.$message.error('获取自主练习详情失败');
+          }
+        },
+
+        // 开始自主练习（未完成状态）
+        startSelfPractice(practiceId) {
+          // console.log('开始自主练习，practiceId:', practiceId);
+          this.showSelfPracticeDialog = false;
+          G.$go(`/pages/practice/entry/index?practiceId=${practiceId}`, false, true);
+        },
+
+        // 查看自主练习记录（已完成状态）
+        viewSelfPracticeRecord(recordId) {
+          if (!recordId) {
+            this.$message.warning('暂无练习记录');
+            return;
+          }
+
+          // console.log('查看自主练习记录，recordId:', recordId);
+          this.showSelfPracticeDialog = false;
+          G.$go(`/pages/index3/index?id=${recordId}`, false, true);
+        },
+        formatFileSize(size) {
+          if (!size || isNaN(size)) return '-';
+
+          const b = parseFloat(size);
+          if (b < 1024) {
+            return `${b.toFixed(2)} B`;
+          }
+
+          const kb = b / 1024;
+          if (kb < 1024) {
+            return `${kb.toFixed(2)} KB`;
+          }
+
+          const mb = kb / 1024;
+          return `${mb.toFixed(2)} MB`;
+
+          const gb = mb / 1024;
+          return `${gb.toFixed(2)} GB`;
+        },
+        handleClose(done) {
+          this.$confirm('确认关闭？').then(() => done()).catch(() => { });
+        },
+
+        // 检查并打开抽屉
+        checkAndOpenDrawer(type) {
+          // 检查是否有课程资料
+          if (this.materials && this.materials.fileCount > 0) {
+            // 有资料则打开抽屉
+            this.openDrawer(type);
+          } else {
+            // 没有资料则显示提示
+            this.$message({
+              showClose: true,
+              message: '该章节暂无课程资料',
+              type: 'warning'
+            });
+          }
+        },
+
+        // 打开抽屉并加载数据
+        async openDrawer(type) {
+          this.drawer = true;
+          this.currentMaterialType = type;
+
+          const chapterId = this.currentSubChapter || this.currentChapter;
+          const courseId = JSON.parse(sessionStorage.getItem('course')).sp_course_id;
+          // console.log('chapterId', chapterId);
+          // console.log('courseId', courseId);
+
+          if (!chapterId || !courseId) return;
+
+          // 调用已有的章节处理逻辑
+          const res = await G.get('/api/model/sp_chapter', { sp_course_id: courseId });
+          const chapterData = Array.isArray(res) ? res : [];
+          const filteredData = chapterData;
+          const currentChapter = filteredData.find(item => item.id === chapterId);
+          // console.log('currentChapter', currentChapter);
+          if (!currentChapter) return;
+
+          // 获取章节资料关联关系
+          const relationRes = await this.getMateriralRelation(courseId);
+          // console.log('relationRes', relationRes);
+
+          const relationData = Array.isArray(relationRes) ? relationRes : [];
+          // console.log('relationData', relationData);
+
+          // 递归函数：查找所有后代章节
+          const findAllDescendantIds = (parentId) => {
+            const descendants = [];
+
+            // 查找直接子章节
+            const children = filteredData.filter(item => item.parent_id === parentId);
+
+            // 收集直接子章节的ID
+            children.forEach(child => {
+              descendants.push(child.id);
+
+              // 递归查找当前子章节的后代
+              const grandChildren = findAllDescendantIds(child.id);
+              descendants.push(...grandChildren);
+            });
+
+            return descendants;
+          };
+
+          // 获取当前章节及其所有后代章节的ID
+          const allDescendantIds = findAllDescendantIds(chapterId);
+          const allChapterIds = [chapterId, ...allDescendantIds];
+
+          // console.log('allChapterIds（递归）', allChapterIds);
+
+          // 调试：查看每个章节ID对应的材料数量
+          allChapterIds.forEach(id => {
+            const count = relationData.filter(item => item.sp_chapter_id === id).length;
+            // console.log(`章节 ${id} 有 ${count} 个材料`);
+          });
+
+          // 获取所有章节（包括自身和后代）的材料ID
+          const materialIds = relationData
+            .filter(item => allChapterIds.includes(item.sp_chapter_id))
+            .map(item => item.sp_chapter_material_id);
+
+          // console.log('materialIds', materialIds);
+
+          // 获取所有资料
+          const listRes = await this.getList12(courseId);
+          const allMaterials = Array.isArray(listRes) ? listRes : [];
+          // console.log('allMaterials', allMaterials);
+
+          // 构建资料ID到章节ID的映射
+          const materialIdToChapterIdMap = {};
+          relationData.forEach(rel => {
+            materialIdToChapterIdMap[rel.sp_chapter_material_id] = rel.sp_chapter_id;
+          });
+          // console.log('materialIdToChapterIdMap', materialIdToChapterIdMap);
+
+          // 匹配资料并加上 sp_chapter_id
+          const matchedMaterials = allMaterials
+            .filter(item => materialIds.includes(item.id))
+            .map(item => ({
+              ...item,
+              sp_chapter_id: materialIdToChapterIdMap[item.id] // 添加章节ID
+            }));
+          // console.log('matchedMaterials', matchedMaterials);
+
+          // 构建章节ID -> 章节名映射
+          const chapterMap = {};
+          filteredData.forEach(ch => {
+            chapterMap[String(ch.id)] = ch.name;
+          });
+          // console.log('chapterMap', chapterMap);
+
+          // 拼接章节名
+          const materialsWithChapterName = matchedMaterials.map(item => ({
+            ...item,
+            chapterName: chapterMap[String(item.sp_chapter_id)] || '未知章节'
+          }));
+          // console.log('materialsWithChapterName', materialsWithChapterName);
+
+          // **新增：获取当前学生的所有学习记录**
+          const sp_students_id = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+          this.studentRecords = await this.getAllMaterialRecord(sp_students_id); // 调用获取记录的方法
+
+          // 根据类型筛选视频或其他资料
+          if (type === 'video') {
+            this.filteredMaterials = materialsWithChapterName.filter(item =>
+              ['mov', 'mp4', 'avi', 'wmv', 'mkv', 'flv', 'mpeg', 'mpg', '3gp', 'webm'].includes(item.type.toLowerCase())
+            );
+          } else {
+            this.filteredMaterials = materialsWithChapterName.filter(item =>
+              !['mov', 'mp4', 'avi', 'wmv', 'mkv', 'flv', 'mpeg', 'mpg', '3gp', 'webm'].includes(item.type.toLowerCase())
+            );
+          }
+          // console.log('filteredMaterials', this.filteredMaterials);
+        },
+        // 格式化学习状态
+        getLearningStatus(material) {
+          const record = this.studentRecords.find(
+            item => item.sp_chapter_material_id === material.id
+          );
+          if (!record) return '未学习'; // 未记录时显示未学习
+          return record.learning_status === 2 ? '已学习' : '学习中'; // 根据状态码映射
+        },
+
+        // 获取学习次数
+        getLearnCount(material) {
+          const record = this.studentRecords.find(
+            item => item.sp_chapter_material_id === material.id
+          );
+          return record ? record.learn_count || 0 : 0;
+        },
+        async getMateriralRelation(sp_course_id) {
+          const res = await G.get('/api/model/sp_chapter_material_relation', {
+            sp_course_id: sp_course_id
+          })
+          return res || [];
+        },
+        async getList12(sp_course_id) {
+          const res = await G.get('/api/model/sp_chapter_material', {
+            sp_course_id: sp_course_id
+          })
+          return res || [];
+        },
+        async getAllMaterialRecord(sp_students_id) {
+          const res = await G.get(`/api/model/sp_students_material_record?sp_students_id=${sp_students_id}`);
+          // // console.log('getAllMaterialRecornd', res);
+
+          return res || [];
+        },
+        // 查看文件
+        ViewFile(fileId, fileName, fileExtension) {
+          try {
+            // const url = `/file/${fileId}`;
+            G.get(`/file/${fileId}`)
+              .then((res) => {
+                const blob = new Blob([res], { type: 'application/pdf' });
+                const fileURL = URL.createObjectURL(blob);
+                // window.open(fileURL);
+              })
+              .catch((err) => {
+                console.error('文件预览失败', err);
+                this.$message.error('文件预览失败');
+              });
+
+            // this.previewVisible = true;
+            // // 确保扩展名以点号开头
+            // const normalizedExtension = fileExtension.startsWith('.')
+            //     ? fileExtension
+            //     : `.${fileExtension}`;
+
+            // // 拼接完整文件名
+            // const fullFileName = `${fileName}${normalizedExtension}`;
+
+            // // 创建下载链接
+            // const link = document.createElement('a');
+            // link.href = url;
+            // link.setAttribute('download', fullFileName);
+
+            // // 触发下载
+            // document.body.appendChild(link);
+            // link.click();
+            // document.body.removeChild(link);
+
+            // this.$message.success('文件下载已开始');
+          } catch (error) {
+            console.error('下载错误:', error);
+            this.$message.error('文件下载失败');
+          }
+        },
+
+        // 下载文件（参考教师端实现）
+        async downloadFile(row) {
+          try {
+            const courseId = JSON.parse(sessionStorage.getItem('course')).sp_course_id;
+
+            // 构建请求 URL（使用 PYTHONURL + courseId + fileName）
+            const url = G.Storage.get('PYTHONURL') + `/download/${courseId}/${row.name}`;
+
+            // 发起 fetch 请求，设置响应类型为 blob
+            const response = await fetch(url);
+
+            // 检查响应状态
+            if (!response.ok) {
+              throw new Error(`HTTP 错误！状态码: ${response.status}`);
+            }
+
+            // 获取响应的二进制数据
+            const blob = await response.blob();
+
+            // 创建下载链接
+            const urlObject = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = urlObject;
+            link.setAttribute('download', row.name);
+            document.body.appendChild(link);
+            link.click();
+
+            // 清理操作
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(urlObject);
+
+            this.$message.success('文件下载成功');
+            
+            // 记录学习进度
+            await this.addStudyProgress(row);
+          } catch (error) {
+            console.error('文件下载失败:', error);
+            this.$message.error('文件下载失败：' + (error.message || '未知错误'));
+          }
+        },
+        async getStudyProgress(sp_students_id, sp_chapter_material_id) {
+          try {
+            const res = await G.get(`/api/model/sp_students_material_record?sp_students_id=${sp_students_id}&sp_chapter_material_id=${sp_chapter_material_id}`)
+
+            // 直接使用 res 作为数据（非 res.data）
+            if (res && res.length > 0) {
+              const firstRecord = res[0];
+              // console.log('获取学习进度成功：', {
+                // id: firstRecord.id,
+                // learn_count: firstRecord.learn_count,
+                // progress: firstRecord.progress,
+                // lastUpdated: firstRecord.updateTime || firstRecord.createTime
+              // });
+            } else {
+              // console.log('获取学习进度：无记录');
+            }
+
+            return res || []; // 直接返回 res
+          } catch (error) {
+            console.error('获取学习进度失败：', error);
+            this.$message.error('获取学习进度失败');
+            return [];
+          }
+        },
+
+        async addStudyProgress(row) {
+          try {
+            // 从sessionStorage获取用户和课程信息
+            var sp_students_id = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+            var unitId = JSON.parse(sessionStorage.getItem('course')).unitId;
+
+            // 检查是否存在该资料的学习进度
+            const progressRecords = await this.getStudyProgress(sp_students_id, row.id);
+            // console.log('progressRecords', progressRecords);
+            // const res_id = progressRecords[0].id;
+            const currentTime = new Date().getTime(); // 当前时间戳
+
+            if (progressRecords && progressRecords.length > 0) {
+              // 存在学习进度记录，更新learn_count字段（加1）
+              const record = progressRecords[0];
+              const updatedRecord = {
+                id: progressRecords[0].id,
+                learn_count: (parseInt(record.learn_count) || 0) + 1, // 原次数加1
+              };
+
+              // 发送更新请求
+              await G.put(`/api/model/sp_students_material_record`, updatedRecord);
+              // console.log('更新学习进度成功：', updatedRecord);
+
+              this.$message.success('学习进度更新成功');
+            } else {
+              // 不存在学习进度记录，创建新记录
+              const param = {
+                sp_students_id: sp_students_id,
+                sp_chapter_id: row.sp_chapter_id,
+                sp_chapter_material_id: row.id,
+                sp_course_id: row.sp_course_id,
+                progress: 1,
+                learn_count: 1, // 首次学习，次数为1
+                learning_status: 2,
+                complete_time: currentTime,
+                unitId: unitId,
+              };
+
+              // 发送创建请求
+              await G.post('/api/model/sp_students_material_record', param);
+              // console.log('创建学习进度成功：', param);
+
+              this.$message.success('学习进度创建成功');
+            }
+          } catch (error) {
+            console.error('处理学习进度失败：', error);
+            this.$message.error('学习进度更新失败');
+          }
+        },
+        goToVideoPage(chapterId) {
+          // 检查是否有课程视频
+          if (this.video && this.video.fileCount > 0) {
+            // 有视频则正常跳转
+            if (chapterId) {
+              G.$go(`/pages/chapter/data/video?chapter_id=${chapterId}`, false, true);
+            }
+          } else {
+            // 没有视频则显示警告提示
+            this.$message({
+              showClose: true,
+              message: '该章节暂无课程视频',
+              type: 'warning'
+            });
+          }
+        },
+        goToDocumentPage() {
+          const chapterId = this.currentSubChapter || this.currentChapter;
+          if (chapterId) {
+            G.$go(`/pages/chapter/data/document?chapter_id=${chapterId}`, false, true);
+          }
+        },
+        toggleChapter(chapter) {
+          if (chapter.level === 2) {
+            chapter.isExpanded = !chapter.isExpanded;
+            // // console.log(`切换章节 ${chapter.title} 展开状态为：`, chapter.isExpanded);
+          }
+        },
+        getChildren(parentId) {
+          return this.chapters.filter(ch => ch.parentId === parentId && ch.level === 3);
+        },
+        selectSubChapter(child) {
+          this.currentSubChapter = child.id;
+          // 找到父级一级菜单并更新选中状态
+          const parentChapter = this.chapters.find(ch =>
+            ch.level === 2 && this.getChildren(ch.id).some(sub => sub.id === child.id)
+          );
+          if (parentChapter) {
+            this.currentChapter = parentChapter.id;
+            parentChapter.isExpanded = true;
+          }
+          // 递归构造完整子树
+          const node = this.buildNodeTree(child.id, this.chapters);
+          this.currentNodeLevel = child.level; // 设置为3或更深
+          this.handleShowChapterMaterials(node, child);
+        },
+
+        async selectChapter(chapter) {
+          if (chapter.level === 2) {
+            this.currentChapter = chapter.id;
+            this.currentSubChapter = null; // 清空子章节选中
+            this.currentNodeLevel = 2; // 强制设置为2
+            chapter.isExpanded = !chapter.isExpanded;
+            this.chapters.forEach(ch => {
+              if (ch.level === 2 && ch.id !== chapter.id) {
+                ch.isExpanded = false;
+              }
+            });
+            // 递归构造完整子树
+            const node = this.buildNodeTree(chapter.id, this.chapters);
+            await this.handleShowChapterMaterials(node, chapter);
+          }
+        },
+
+        // 递归构造完整的 node 子树
+        buildNodeTree(chapterId, chapters) {
+          const node = chapters.find(ch => ch.id === chapterId);
+          if (!node) return null;
+          const children = chapters
+            .filter(ch => ch.parentId === chapterId)
+            .map(ch => this.buildNodeTree(ch.id, chapters))
+            .filter(Boolean);
+          return {
+            data: { id: node.id, label: node.title },
+            level: node.level,
+            children: children
+          };
+        },
+
+        async getList() {
+          try {
+            // 开启加载状态
+            this.loading = true;
+
+            const course = JSON.parse(sessionStorage.getItem('course'));
+            const sp_students_id = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+            const sp_course_id = course.sp_course_id;
+
+            // 1. 获取章节数据
+            const chapterResponse = await G.get('/api/model/sp_chapter', {
+              sp_course_id: sp_course_id
+            });
+
+            const formattedData = this.buildTree(chapterResponse.rows || chapterResponse);
+            // // console.log('formattedData',formattedData);
+
+            const filteredChapters = [];
+
+            // 递归处理所有节点，收集所有章节（不限级数）
+            const processNode = (node, level, parentId = null) => {
+              filteredChapters.push({
+                id: node.id,
+                label: node.label,
+                title: node.label,
+                level: level,
+                completed: node.completed || false,
+                parentId: parentId,
+                isExpanded: level === 2 ? false : undefined // 仅二级节点可展开
+              });
+              if (node.children?.length > 0) {
+                node.children.forEach(child => processNode(child, level + 1, node.id));
+              }
+            };
+
+            // 处理所有根节点（假设根节点level为1）
+            formattedData.forEach(root => {
+              processNode(root, 1, null);
+            });
+
+            this.chapters = filteredChapters;
+            // 只保留2级节点作为课程章节
+            this.courseChapters = filteredChapters.filter(ch => ch.level === 2);
+            const idArray = this.courseChapters.map(chapter => chapter.id);
+            // 2. 初始化合并数据（包含自主练习统计）
+            await this.initializeCombinedData(sp_course_id, sp_students_id, idArray, this.chapters);
+            // 初始化完成后更新进度缓存
+            // 2. 调用新增的进度获取方法
+            await this.fetchChapterProgress();
+            return idArray;
+          } catch (error) {
+            console.error('获取数据失败1111:', error);
+            this.chapters = [];
+            this.courseChapters = [];
+            return [];
+          } finally {
+            this.loading = false;
+            this.$nextTick(() => {
+              const firstLevel2Chapter = this.chapters.find(ch => ch.level === 2);
+              if (firstLevel2Chapter) {
+                this.selectChapter(firstLevel2Chapter);
+              }
+            });
+          }
+        },
+        buildTree(data) {
+          // 1. 对原始数据按照 id 排序
+          const sortedData = [...data].sort((a, b) => a.id.localeCompare(b.id));
+
+          const map = {};
+          const tree = [];
+
+          // 2. 构建映射表
+          sortedData.forEach(item => {
+            map[item.id] = {
+              id: item.id,
+              label: item.name,
+              parent_id: item.parent_id,
+              children: []
+            };
+          });
+
+          // 3. 构建树形结构
+          sortedData.forEach(item => {
+            const node = map[item.id];
+            const parentId = item.parent_id;
+            if (parentId === "0") {
+              tree.push(node);
+            } else {
+              const parent = map[parentId];
+              if (parent) {
+                parent.children.push(node);
+              }
+            }
+          });
+          // 4. 递归对子节点排序
+          const sortChildren = (node) => {
+            if (node.children && node.children.length > 0) {
+              node.children.sort((a, b) => a.id.localeCompare(b.id));
+              node.children.forEach(child => sortChildren(child));
+            }
+          };
+          tree.forEach(root => sortChildren(root));
+          // // console.log(tree);
+
+          return tree;
+        },
+        testClick() {
+          // console.log('=== testClick方法被调用 ===');
+          // alert('AI按钮被点击了！');
+        },
+        openAIWithChapter(chapter, parentChapter) {
+          // console.log('=== openAIWithChapter 方法被调用 ===');
+          // console.log('chapter参数:', chapter);
+          // console.log('parentChapter参数:', parentChapter);
+          // console.log('this对象:', this);
+          // console.log('this.$refs:', this.$refs);
+          
+          let course = JSON.parse(sessionStorage.getItem('course') || '{}');
+          let courseName = course.csname || course.name || '';
+          let chapterTitle = chapter.title;
+          if (parentChapter && parentChapter.title) {
+            chapterTitle = parentChapter.title + ' - ' + chapter.title;
+          }
+          let question = `请帮我详细解释一下本课程《${courseName}》中章节"${chapterTitle}"的主要内容和学习重点。`;
+          
+          // console.log('生成的question:', question);
+          // console.log('this.$refs.masterComponent:', this.$refs.masterComponent);
+          
+          // 通过ref调用Master组件的showAI方法
+          if (this.$refs.masterComponent && this.$refs.masterComponent.showAI) {
+            // console.log('准备调用showAI方法');
+            this.$refs.masterComponent.showAI(question);
+            // console.log('showAI方法调用完成');
+          } else {
+            console.error('无法找到Master组件或showAI方法');
+            // console.log('this.$refs.masterComponent存在:', !!this.$refs.masterComponent);
+            if (this.$refs.masterComponent) {
+              // console.log('showAI方法存在:', !!this.$refs.masterComponent.showAI);
+              // console.log('masterComponent的方法:', Object.getOwnPropertyNames(this.$refs.masterComponent));
+            }
+          }
+        },
+        async handleShowChapterMaterials(node, data) {
+          // // console.log('node', node);
+          // // console.log('data', data);
+          const sp_course_id = JSON.parse(sessionStorage.getItem('course')).sp_course_id
+          // // console.log('test', test);
+
+          const allChapters = this.getAllNodeIds(node); // 获取当前节点及子节点
+          // // console.log('allChapters', allChapters);
+          const chapterIds = allChapters.map(c => c.id); // 提取纯ID
+          const chapterRelationList = await this.loadChapterRelations(sp_course_id);
+          // // console.log('chapterRelationList', chapterRelationList);
+
+          const AllChapterData = await this.loadCourseMaterials(sp_course_id);
+          // // console.log('AllChapterData', AllChapterData);
+
+          this.selectedChapterId = node.data.id; // 保存当前章节 ID
+          // // console.log('this.selectedChapterId', this.selectedChapterId);
+
+          // // console.log('this.selectedChapterId', this.selectedChapterId);
+
+          // 6. 过滤出当前节点及其后代章节的资料ID
+          const materialIds = chapterRelationList
+            .filter(rel => chapterIds.includes(rel.sp_chapter_id))
+            .map(rel => rel.sp_chapter_material_id);
+          // // console.log('materialIds', materialIds);
+
+          // // console.log('chapterMaterialList', this.chapterMaterialList);
+          // // console.log('chapterRelationList', this.chapterRelationList);
+          // // console.log('allChapters', allChapters);
+          // // console.log('materialIds', materialIds);
+
+          // 获取完整统计结果（包含已答、未答、章节统计）
+          const stats = await this.getChapterPracticeCountByChapters(allChapters); // 假设方法返回完整对象
+          const { totalCompleted, totalIncomplete, chapterStats } = stats;
+
+          // 更新作业状态（作业维度）
+          this.homework = {
+            count: stats.totalPractices || 0, // 总作业数（章节内所有作业）
+            totalAnswered: totalCompleted, // 已完成作业数
+            totalUnanswered: totalIncomplete, // 未完成作业数
+            total: totalCompleted + totalIncomplete,
+            status: this.getHomeworkStatus(totalCompleted, totalCompleted + totalIncomplete),
+            chapterStats // 章节作业统计数据
+          };
+          // console.log('this.homework', this.homework);
+
+          this.filteredMaterials = this.chapterMaterialList
+            .filter(file => {
+              return this.chapterRelationList.some(rel =>
+                rel.sp_chapter_material_id === file.id &&
+                chapterIds.includes(rel.sp_chapter_id)
+              );
+            })
+            .map(file => {
+              const rel = this.chapterRelationList.find(r => r.sp_chapter_material_id === file.id);
+              const chapter = allChapters.find(c => c.id === rel?.sp_chapter_id); // 注意这里匹配的是 id
+              return {
+                ...file,
+                chapterName: chapter?.name || '未知章节'
+              };
+            });
+
+
+          // // console.log('this.filteredMaterials', this.filteredMaterials);
+
+          // 统计视频和资料数量
+          const videoTypes = ['mov', 'mp4', 'avi', 'wmv', 'mkv', 'flv', 'mpeg', 'mpg', '3gp', 'webm'];
+          const videoFiles = this.filteredMaterials.filter(file =>
+            videoTypes.some(type => file.type?.toLowerCase().endsWith(type))
+          );
+          const materialFiles = this.filteredMaterials.filter(file =>
+            !videoTypes.some(type => file.type?.toLowerCase().endsWith(type))
+          );
+
+          // 获取学生章节学习记录
+          const studentRecordsRes = await G.get('/api/model/sp_students_material_record', {
+            sp_students_id: JSON.parse(sessionStorage.getItem('user')).stu.student_id
+          });
+          const studentRecords = Array.isArray(studentRecordsRes) ? studentRecordsRes :
+            (studentRecordsRes?.rows || studentRecordsRes?.data || []);
+
+          // 计算视频完成状态
+          const videoRecords = studentRecords.filter(record =>
+            record && videoFiles.some(video => video.id === record.sp_chapter_material_id)
+          );
+          const completedVideos = videoRecords.filter(r => r?.learning_status === 2).length;
+          const totalVideos = videoFiles.length;
+          const videoRatio = totalVideos > 0 ? completedVideos / totalVideos : 0;
+          const videoStatus = totalVideos > 0 ?
+            (videoRatio === 1 ? '已完成' :
+              videoRatio > 0 ? '进行中' : '待完成') : '无视频';
+
+          this.video = {
+            fileCount: totalVideos,
+            completedCount: completedVideos,
+            progress: Math.round(videoRatio * 100),
+            status: videoStatus,
+            duration: totalVideos,
+            watchedDuration: completedVideos
+          };
+
+          // 计算资料完成状态
+          const materialRecords = studentRecords.filter(record =>
+            record && materialFiles.some(material => material.id === record.sp_chapter_material_id)
+          );
+          const completedMaterials = materialRecords.filter(r => r?.learning_status === 2).length;
+          const totalMaterials = materialFiles.length;
+          const materialRatio = totalMaterials > 0 ? completedMaterials / totalMaterials : 0;
+          const materialStatus = totalMaterials > 0 ?
+            (materialRatio === 1 ? '已完成' :
+              materialRatio > 0 ? '进行中' : '待完成') : '无资料';
+
+          this.materials = {
+            fileCount: totalMaterials,
+            completedCount: completedMaterials,
+            progress: Math.round(materialRatio * 100),
+            status: materialStatus,
+            learnCount: materialRecords.reduce((sum, r) => sum + parseInt(r?.learn_count || 0), 0),
+            completedDuration: completedMaterials
+          };
+          // console.log('this.materials', this.materials);
+
+          // **新增：处理章节完成度（仅二级节点）**
+
+          await this.getChapterSelfLearningData(node); // 自主练习完成度
+
+
+
+        },
+        // 辅助函数：计算作业状态
+        getHomeworkStatus(answered, total) {
+          if (total === 0) return '无题目';
+          if (answered === total) return '已完成';
+          if (answered === 0) return '未开始';
+          return '进行中';
+        },
+        // 获取当前节点及所有后代节点的 id 和 name（支持任意层级）
+        getAllNodeIds(node) {
+          // console.log('node', node);
+
+          const result = [];
+          const traverse = (n) => {
+            result.push({ id: n.data.id, name: n.data.label }); // 记录当前节点
+            // 递归处理所有子节点（包括子节点的子节点，无限层级）
+            if (n.children && n.children.length) { // 注意：这里应该是 n.children 而非 n.childNodes（根据树结构数据判断）
+              n.children.forEach(child => traverse(child));
+            }
+          };
+          traverse(node);
+          return result;
+        },
+
+
+        // 拉取所有章节资料关联信息
+        // 拉取所有章节资料关联信息（通过课程ID一次性获取）
+        async loadChapterRelations(sp_course_id) {
+          try {
+            if (!sp_course_id) {
+              console.warn('课程ID为空，无法获取资料关联信息');
+              this.chapterRelationList = [];
+              return;
+            }
+
+            // 调用接口，通过课程ID获取所有章节的资料关联关系
+            const res = await G.get('/api/model/sp_chapter_material_relation', {
+              sp_course_id: sp_course_id // 传入课程ID
+            });
+            // // console.log('获取资料关联关系成功', res);
+
+            if (Array.isArray(res)) {
+              this.chapterRelationList = res;
+              // console.log('成功获取课程所有章节的资料关联关系', this.chapterRelationList.length, '条');
+              return res;
+            } else {
+              console.error('获取资料关联关系失败，接口返回非数组数据', res);
+              this.chapterRelationList = [];
+            }
+          } catch (error) {
+            console.error('获取资料关联关系失败', error);
+            this.chapterRelationList = [];
+            this.$message.error('获取资料关联关系失败');
+          }
+        },
+
+        // 拉取所有资料文件数据
+        async loadCourseMaterials(sp_course_id) {
+
+          const res = await G.get('/api/model/sp_chapter_material', {
+            sp_course_id: sp_course_id
+          });
+          // // console.log('res:', res);
+
+          // 确保返回的数据包含 name 和 type 字段
+          this.chapterMaterialList = res.map(item => ({
+            ...item,
+            name: item.name || item.file_url.split('/').pop(),
+            type: item.type || item.file_url.split('.').pop()
+          }));
+          return this.chapterMaterialList;
+        },
+
+
+        async getChapterDataStudentRecord() {
+          try {
+            const userInfo = JSON.parse(sessionStorage.getItem('user'));
+            // // console.log('userInfo', userInfo);
+            const student_id = userInfo.stu.student_id;
+            const res = await G.get('/api/model/sp_students_material_record', {
+              sp_students_id: student_id
+            });
+            // // console.log('res', res);
+            this.studentRecords = res || [];
+
+          } catch (error) {
+            console.error('学生学习记录获取失败:', error);
+            this.$message.error('学生学习记录获取失败');
+          }
+        },
+
+
+       
+
+        // 合并后的初始化方法（包含自主练习统计）
+        async initializeCombinedData(courseId, studentId, idArray, chapters) {
+          const studentInfo = JSON.parse(sessionStorage.getItem('user'));
+          const currentStudentId = studentInfo.stu.student_id;
+
+          // 1. 查询课程下所有作业
+          const allPracticesResponse = await G.get(`/api/model/sp_practice`, {
+            sp_course_id: courseId
+          });
+
+          if (!Array.isArray(allPracticesResponse)) {
+            throw new Error('sp_practice接口返回数据格式错误');
+          }
+
+          // 过滤有效作业（确保validPractices始终被初始化）
+          const validPractices = allPracticesResponse.filter(practice => {
+            return !['4', '6'].includes(String(practice.type)) && practice.status !== 2;
+          });
+
+          
+
+          // 以下是有有效作业时的处理逻辑（确保validPractices已初始化）
+          const validPracticeIds = validPractices.map(practice => practice.id);
+
+          // 3. 获取有效作业关联的题目ID
+          const practiceTopicResponse = await G.get(`/api/model/practice_topic`, {
+            sp_practice_id: { $in: validPracticeIds }
+          });
+
+          if (!Array.isArray(practiceTopicResponse)) {
+            throw new Error('practice_topic接口返回数据格式错误');
+          }
+
+          // 构建作业-题目映射
+          const practiceTopicMap = new Map();
+          practiceTopicResponse.forEach(item => {
+            if (item.sp_topic_id && item.sp_practice_id) {
+              practiceTopicMap.set(item.sp_topic_id, {
+                sp_practice_id: item.sp_practice_id
+              });
+            }
+          });
+
+          // 4. 获取课程下所有题目
+          const courseTopicsResponse = await G.get(`/api/model/sp_topic`, {
+            sp_course_id: courseId
+          });
+
+          if (!Array.isArray(courseTopicsResponse)) {
+            throw new Error('sp_topic接口返回数据格式错误');
+          }
+
+          // 5. 关联作业ID到题目，并过滤掉无效关联
+          const courseTopicsWithPractice = courseTopicsResponse
+            .map(topic => ({
+              ...topic,
+              sp_practice_id: practiceTopicMap.get(topic.id)?.sp_practice_id
+            }))
+            .filter(topic => topic.sp_practice_id !== undefined);
+
+          // 6. 查询学生已答题记录
+          const studentPracticeRecordResponse = await G.get(`/api/model/sp_practice_record`, {
+            sp_students_id: studentId
+          });
+
+          const studentPracticeRecords = studentPracticeRecordResponse?.filter(record => true) || [];
+
+          const answeredPracticeIds = new Set(
+            studentPracticeRecords.map(record => String(record.sp_practice_id))
+          );
+
+          // 按作业ID分组存储题目
+          const practiceIdToTopics = {};
+          courseTopicsWithPractice.forEach(topic => {
+            const practiceId = String(topic.sp_practice_id);
+            if (!practiceIdToTopics[practiceId]) {
+              practiceIdToTopics[practiceId] = {
+                practiceId,
+                totalTopics: 0,
+                answeredTopics: 0,
+                topicList: []
+              };
+            }
+            practiceIdToTopics[practiceId].totalTopics++;
+            practiceIdToTopics[practiceId].topicList.push(topic.id);
+
+            if (answeredPracticeIds.has(practiceId)) {
+              practiceIdToTopics[practiceId].answeredTopics++;
+            }
+          });
+
+          // 已答题作业分组统计
+          const answeredPracticeIdToTopics = Object.fromEntries(
+            Object.entries(practiceIdToTopics).filter(([practiceId]) =>
+              answeredPracticeIds.has(practiceId)
+            )
+          );
+
+          // 未答题作业分组统计
+          const unansweredPracticeIdToTopics = Object.fromEntries(
+            Object.entries(practiceIdToTopics).filter(([practiceId]) =>
+              !answeredPracticeIds.has(practiceId)
+            )
+          );
+
+          // 统计各类题目总数
+          const totalTopics = courseTopicsWithPractice.length;
+          const totalAnsweredTopics = Object.values(answeredPracticeIdToTopics).reduce(
+            (acc, practice) => acc + practice.answeredTopics,
+            0
+          );
+          const totalUnansweredTopics = totalTopics - totalAnsweredTopics;
+
+          // 按章节统计练习完成情况
+          const topicIdToTopic = new Map();
+          courseTopicsWithPractice.forEach(topic => {
+            topicIdToTopic.set(topic.id, topic);
+          });
+
+          const chapterStats = {};
+          courseTopicsWithPractice.forEach(topic => {
+            const chapterId = topic.sp_chapter_id;
+            if (!chapterId) return;
+
+            if (!chapterStats[chapterId]) {
+              chapterStats[chapterId] = {
+                chapterId,
+                total: 0,
+                answered: 0,
+                unanswered: 0,
+                topicIds: []
+              };
+            }
+
+            chapterStats[chapterId].total++;
+            chapterStats[chapterId].topicIds.push(topic.id);
+
+            const practiceId = String(topic.sp_practice_id);
+            const hasAnswered = answeredPracticeIds.has(practiceId);
+            if (hasAnswered) {
+              chapterStats[chapterId].answered++;
+            } else {
+              chapterStats[chapterId].unanswered++;
+            }
+          });
+
+          const AllChapterData = await G.get('/api/model/sp_chapter', {
+            sp_course_id: courseId
+          });
+
+          // 处理章节层级关系
+          const level2 = AllChapterData.filter(ch => ch.type === '2');
+          const level3 = AllChapterData.filter(ch => ch.type === '3');
+          const parentToChildren = {};
+          level3.forEach(child => {
+            if (!parentToChildren[child.parent_id]) {
+              parentToChildren[child.parent_id] = [];
+            }
+            parentToChildren[child.parent_id].push(child.id);
+          });
+
+          // 合并统计数据的工具函数
+          function mergeStats(chapterIds, statsMap) {
+            let total = 0;
+            let answered = 0;
+            let unanswered = 0;
+            let topicIds = [];
+
+            chapterIds.forEach(chId => {
+              const stat = statsMap[chId];
+              if (stat) {
+                total += stat.total || 0;
+                answered += stat.answered || 0;
+                unanswered += stat.unanswered || 0;
+                if (Array.isArray(stat.topicIds)) {
+                  topicIds = topicIds.concat(stat.topicIds);
+                }
+              }
+            });
+
+            return {
+              chapterId: chapterIds[0],
+              total,
+              answered,
+              unanswered,
+              topicIds,
+            };
+          }
+
+          // 构建合并后的章节统计数据
+          const mergedStats = {};
+          level2.forEach(parent => {
+            const parentId = parent.id;
+            const childrenIds = parentToChildren[parentId] || [];
+            const allRelatedIds = [parentId, ...childrenIds];
+            const merged = mergeStats(allRelatedIds, chapterStats);
+            mergedStats[parentId] = merged;
+          });
+
+          // 处理自主练习统计
+          const selfPracticesResponse = await G.get('/api/model/sp_practice', {
+            create_by: currentStudentId
+          });
+
+          const selfPractices = selfPracticesResponse.filter(practice => {
+            return practice.sp_chapter_id && practice.sp_chapter_id !== '' && practice.type !== 4;
+          });
+
+          const practicesByChapter = selfPractices.reduce((acc, practice) => {
+            const chapterId = practice.sp_chapter_id;
+            acc[chapterId] = acc[chapterId] || [];
+            acc[chapterId].push(practice);
+            return acc;
+          }, {});
+
+          const studentRecordsResponse = await G.get('/api/model/sp_practice_record', {
+            sp_students_id: currentStudentId
+          });
+
+          const validRecords = studentRecordsResponse.filter(record => record.grade > 0);
+          const practiceIdToRecord = new Map(validRecords.map(record => [record.sp_practice_id, record]));
+
+          const chapterPracticeStats = {};
+          idArray.forEach(chapterId => {
+            const practices = practicesByChapter[chapterId] || [];
+            const completed = practices.filter(p => practiceIdToRecord.has(p.id)).length;
+
+            chapterPracticeStats[chapterId] = {
+              totalPractice: practices.length,
+              completedPractice: completed,
+              progress: practices.length > 0 ? Math.round((completed / practices.length) * 100) : 0,
+              status: this.getPracticeStatus(completed, practices.length)
+            };
+
+            if (practices.length === 0) {
+              chapterPracticeStats[chapterId] = {
+                totalPractice: 0,
+                completedPractice: 0,
+                progress: 0,
+                status: '待练习'
+              };
+            }
+          });
+
+          const chapterMaterialData = await this.processChapterData(chapters, courseId);
+
+          // 过滤层级数据
+          const filteredData = chapterMaterialData.filter(item => item.level !== 3);
+          filteredData.forEach(item => {
+            if (item.children && Array.isArray(item.children)) {
+              item.children = item.children.filter(child => child.level !== 3);
+            }
+          });
+
+          // 计算进度
+          const chapterProgress = await this.calculateChapterProgress(filteredData, chapterPracticeStats, mergedStats);
+          const courseProgress = await this.calculateCourseProgress(chapterProgress);
+          this.courseProgress = courseProgress;
+
+          // 输出统计结果
+          // console.log('所有作业分组统计:', practiceIdToTopics);
+          // console.log('已答题作业分组统计:', answeredPracticeIdToTopics);
+          // console.log('未答题作业分组统计:', unansweredPracticeIdToTopics);
+          this.practiceIdToTopics = practiceIdToTopics;
+
+          // 合并缓存数据
+          this.cache = {
+            courseId: courseId,
+            studentId: currentStudentId,
+            chapterStats: chapterStats,
+            practiceData: validPractices,
+            topicData: courseTopicsWithPractice,
+            answeredPracticeIds: answeredPracticeIds,
+            practiceIdToTopics: practiceIdToTopics,
+            answeredPracticeIdToTopics: answeredPracticeIdToTopics,
+            unansweredPracticeIdToTopics: unansweredPracticeIdToTopics,
+            totalTopics: totalTopics,
+            totalAnsweredTopics: totalAnsweredTopics,
+            totalUnansweredTopics: totalUnansweredTopics,
+            chapterPracticeStats: chapterPracticeStats
+          };
+
+          // console.log('完整合并后缓存数据:', this.cache);
+          return { success: true, message: '数据初始化及自主练习统计完成' };
+        },
+
+        // 获取二级章节进度
+        getChapterProgress(chapterId) {
+          // 直接从chapterProgressList中查找进度
+          const chapter = this.chapterProgressList.find(ch => ch.chapterId === chapterId);
+          return chapter?.chapterProgress || 0;
+        },
+
+        // 获取三级章节进度
+        getSubChapterProgress(subChapterId) {
+          // 直接从level3ChapterProgressList中查找进度
+          const subChapter = this.level3ChapterProgressList.find(ch => ch.chapterId === subChapterId);
+
+          // 优化判断逻辑：无内容或未找到章节返回0，否则返回实际进度
+          return (subChapter && subChapter.hasContent) ?
+            subChapter.chapterProgress || 0 : 0;
+        },
+
+        // 获取章节是否有内容
+        hasChapterContent(subChapterId) {
+          const subChapter = this.level3ChapterProgressList.find(ch => ch.chapterId === subChapterId);
+          return subChapter?.hasContent || false;
+        },
+
+        // 获取章节完成状态（用于图标显示）
+        isChapterCompleted(chapterId, isSubChapter = false) {
+          const progress = isSubChapter
+            ? this.getSubChapterProgress(chapterId)
+            : this.getChapterProgress(chapterId);
+
+          // 三级章节额外检查是否有内容
+          return isSubChapter
+            ? progress === 100 && this.hasChapterContent(chapterId)
+            : progress === 100;
+        },
+
+        // 进度数据获取与初始化
+        async fetchChapterProgress() {
+          try {
+            // 从会话存储中获取学生和课程信息
+            const studentId = JSON.parse(sessionStorage.getItem('user'))?.stu?.student_id;
+            const courseId = JSON.parse(sessionStorage.getItem('course'))?.sp_course_id;
+
+            if (!studentId || !courseId) {
+              console.warn('学生ID或课程ID为空，无法获取进度数据');
+              return;
+            }
+
+            // 调用进度接口
+            const response = await G.get(`/v1/chapter/student/progress`, {
+              sp_students_id: studentId,
+              sp_course_id: courseId
+            });
+
+            // 处理响应数据
+            if (response.success) {
+              // 解构赋值简化代码
+              const { courseProgress, chapterProgressList, level3ChapterProgressList } = response.data;
+
+              // 更新组件数据
+              this.courseProgress = courseProgress;
+              this.chapterProgressList = chapterProgressList || [];
+              this.level3ChapterProgressList = level3ChapterProgressList || [];
+
+              // console.log('章节进度数据获取成功');
+            } else {
+              console.error('获取章节进度失败:', response.message || '接口返回失败');
+            }
+          } catch (error) {
+            console.error('获取章节进度异常:', error);
+          } finally {
+            this.isDataLoaded = true;
+          }
+        },
+        // // 可选：单独的统计方法（依赖缓存数据）
+        // async calculateChapterPracticeStats(idArray) {
+        //   if (!this.cache?.studentId) {
+        //     throw new Error('请先初始化数据');
+        //   }
+
+        //   const { studentId } = this.cache;
+        //   const selfPractices = this.cache.selfPractices || []; // 建议在初始化时存储自主练习数据
+        //   const practiceIdToRecord = new Map(
+        //     this.cache.studentRecords.filter(r => r.grade > 0).map(r => [r.sp_practice_id, r])
+        //   );
+
+        //   return idArray.reduce((acc, chapterId) => {
+        //     const practices = selfPractices.filter(p => p.sp_chapter_id === chapterId);
+        //     const completed = practices.filter(p => practiceIdToRecord.has(p.id)).length;
+
+        //     acc[chapterId] = {
+        //       totalPractice: practices.length,
+        //       completedPractice: completed,
+        //       progress: practices.length > 0 ? Math.round((completed / practices.length) * 100) : 0,
+        //       status: this.getPracticeStatus(completed, practices.length)
+        //     };
+
+        //     return acc;
+        //   }, {});
+        // },
+
+        async calculateChapterProgress(filteredData, chapterPracticeStats, mergedStats) {
+          const chapterProgressList = [];
+
+          filteredData.forEach(chapter => {
+            const chapterId = chapter.id;
+
+            let totalParts = 1; // 自主练习必定存在
+            let totalProgress = 0;
+
+            // 1. 视频部分
+            let videoProgress = 0;
+            if (chapter.totalVideo > 0) {
+              totalParts++;
+              videoProgress = chapter.learnedVideo / chapter.totalVideo;
+            }
+
+            // 2. 资料部分
+            let documentProgress = 0;
+            if (chapter.totalDocument > 0) {
+              totalParts++;
+              documentProgress = chapter.learnedDocument / chapter.totalDocument;
+            }
+
+            // 3. 课程题目部分
+            let topicProgress = 0;
+            if (mergedStats[chapterId] && mergedStats[chapterId].total > 0) {
+              totalParts++;
+              const topicInfo = mergedStats[chapterId];
+              topicProgress = topicInfo.answered / topicInfo.total;
+            }
+
+            // 4. 自主练习部分
+            let practiceProgress = 0;
+            if (chapterPracticeStats[chapterId]) {
+              practiceProgress = chapterPracticeStats[chapterId].progress / 100;
+            }
+
+            // 每个部分的权重
+            const weight = 1 / totalParts;
+
+            // 总完成度
+            const chapterProgress =
+              (videoProgress + documentProgress + topicProgress + practiceProgress) * weight;
+
+            chapterProgressList.push({
+              chapterId,
+              chapterTitle: chapter.title,
+              chapterProgress: +(chapterProgress * 100).toFixed(2)  // 保留两位小数
+            });
+          });
+
+          return chapterProgressList;
+        },
+        async calculateCourseProgress(chapterProgressList) {
+          const chapterCount = chapterProgressList.length;
+          if (chapterCount === 0) return 0;
+
+          const weight = 1 / chapterCount;
+          const totalProgress = chapterProgressList.reduce(
+            (sum, chapter) => sum + chapter.chapterProgress * weight,
+            0
+          );
+
+          return +totalProgress.toFixed(2);
+        },
+
+
+        getIconClass(status) {
+          switch (status) {
+            case '已完成': return 'el-icon-success';
+            case '进行中': return 'el-icon-time';
+            case '未开始': return 'el-icon-warning';
+            default: return 'el-icon-document';
+          }
+        },
+        // 方法2：根据章节计算答题统计（同时包含已答题和未答题）
+        // 方法2：根据章节统计作业完成情况（题目维度关联作业）
+        getChapterPracticeCountByChapters(allChapters) {
+          try {
+            // 检查缓存是否完整（使用你已缓存的practiceIdToTopics等数据）
+            if (
+              !this.cache.topicData ||
+              !this.cache.answeredPracticeIds ||
+              !this.cache.practiceIdToTopics
+            ) {
+              console.warn('缓存数据不完整，请先调用initializePracticeData');
+              return {
+                totalCompleted: 0, // 总已完成作业数
+                totalIncomplete: 0, // 总未完成作业数
+                chapterStats: {}
+              };
+            }
+
+            // 提取章节ID
+            const chapterIds = new Set(allChapters.map(chapter => chapter.id));
+            if (chapterIds.size === 0) return { totalCompleted: 0, totalIncomplete: 0, chapterStats: {} };
+
+            // 初始化统计结果（作业维度）
+            const chapterStats = {}; // 每个章节的统计结果
+            const completedPracticeIds = new Set(); // 已完成作业ID（去重）
+            const incompletePracticeIds = new Set(); // 未完成作业ID（去重）
+
+            // 遍历所有题目，按章节和作业统计
+            this.cache.topicData.forEach(topic => {
+              const practiceId = String(topic.sp_practice_id);
+              const chapterId = topic.sp_chapter_id;
+
+              // 跳过不在目标章节中的题目
+              if (!chapterIds.has(chapterId)) return;
+
+              // 判断作业是否已完成（只要有一个题目已答，视为作业已完成）
+              const isPracticeAnswered = this.cache.answeredPracticeIds.has(practiceId);
+
+              if (isPracticeAnswered) {
+                completedPracticeIds.add(practiceId); // 记录已完成作业ID（去重）
+              } else {
+                incompletePracticeIds.add(practiceId); // 记录未完成作业ID（去重）
+              }
+            });
+
+            // 按章节分组统计作业数量
+            this.cache.topicData.forEach(topic => {
+              const chapterId = topic.sp_chapter_id;
+              if (!chapterIds.has(chapterId)) return;
+
+              // 初始化章节统计
+              if (!chapterStats[chapterId]) {
+                chapterStats[chapterId] = {
+                  totalPractices: 0,
+                  completedPractices: 0,
+                  incompletePractices: 0,
+                  completedPracticeIds: new Set(),
+                  incompletePracticeIds: new Set()
+                };
+              }
+
+              // 确保每个作业仅统计一次
+              const practiceId = String(topic.sp_practice_id);
+              if (completedPracticeIds.has(practiceId)) {
+                chapterStats[chapterId].completedPracticeIds.add(practiceId);
+              } else if (incompletePracticeIds.has(practiceId)) {
+                chapterStats[chapterId].incompletePracticeIds.add(practiceId);
+              }
+            });
+
+            // 转换Set为数组并计算数量
+            Object.keys(chapterStats).forEach(chapterId => {
+              const stat = chapterStats[chapterId];
+              stat.totalPractices = stat.completedPracticeIds.size + stat.incompletePracticeIds.size;
+              stat.completedPractices = stat.completedPracticeIds.size;
+              stat.incompletePractices = stat.incompletePracticeIds.size;
+              stat.completedPracticeIds = Array.from(stat.completedPracticeIds);
+              stat.incompletePracticeIds = Array.from(stat.incompletePracticeIds);
+            });
+
+            // 计算全局总数
+            const totalCompleted = completedPracticeIds.size;
+            const totalIncomplete = incompletePracticeIds.size;
+
+            // 输出统计结果
+            // // console.log('各章节作业完成统计:', chapterStats);
+            // // console.log('总已完成作业数:', totalCompleted);
+            // // console.log('总未完成作业数:', totalIncomplete);
+
+            return {
+              totalCompleted,
+              totalIncomplete,
+              chapterStats
+            };
+          } catch (error) {
+            console.error('统计章节作业完成情况失败:', error);
+            return {
+              totalCompleted: 0,
+              totalIncomplete: 0,
+              chapterStats: {}
+            };
+          }
+        },
+        handleCardClick() {
+          // 从章节统计中提取所有未答题的作业ID
+          const unansweredPracticeIds = [];
+          Object.values(this.homework.chapterStats).forEach(chapterStat => {
+            // 合并当前章节的未答题作业ID（去重处理）
+            unansweredPracticeIds.push(...chapterStat.unansweredPracticeIds);
+          });
+          // console.log('未答题的作业ID:', unansweredPracticeIds);
+          // 数组去重（避免同一作业ID在多个章节中重复出现）
+          const uniqueIds = [...new Set(unansweredPracticeIds)];
+
+          // 拼接URL（示例：/practice?ids=id1,id2,id3）
+          G.$go(`/pages/indexWork/index?practice_ids=${uniqueIds.join(',')}`, false, true);
+          // const url = `/practice?ids=${uniqueIds.join(',')}`;
+          // // console.log('跳转URL:', url);
+
+          // 执行跳转（根据项目类型选择路由方式）
+          // this.redirectToPractice(url);
+        },
+        async getChapterSelfLearningData(chapter) {
+          try {
+            const studentId = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+            const chapterId = chapter.data.id;
+            const chapterLevel = chapter.level; // 获取章节级别
+
+            // 查询指定章节下的自主练习作业
+            const response = await G.get('/api/model/sp_practice', {
+              sp_chapter_id: chapterId,
+              create_by: studentId
+            });
+            const practices = response || [];
+
+            const totalPractices = practices.length;
+
+            // 3级章节：不计入进度，无完成次数要求
+            if (chapterLevel === 3) {
+              // 查询学生所有练习记录（包括所有分数大于0的记录）
+              const studentRecordsResponse = await G.get('/api/model/sp_practice_record', {
+                sp_students_id: studentId
+              });
+              const studentRecords = studentRecordsResponse || [];
+              const validRecords = studentRecords.filter(record => record.grade > 0);
+
+              // 统计学生在该章节下的所有练习记录（用于显示已完成数量）
+              const chapterRecords = validRecords.filter(record => {
+                const practice = practices.find(p => p.id === record.sp_practice_id);
+                return practice && practice.sp_chapter_id === chapterId;
+              });
+
+              const completedPractices = chapterRecords.length; // 实际完成的练习数
+
+              const chapterStats = {
+                count: totalPractices, // 总练习数
+                completedCount: completedPractices, // 实际完成的练习数（用于显示）
+                progress: 0, // 不显示进度（不计入课程进度）
+                status: '自由练习', // 固定状态
+                requiredCount: 0 // 无完成要求
+              };
+
+              // 处理无作业的章节
+              if (totalPractices === 0) {
+                chapterStats.count = 0;
+                chapterStats.completedCount = 0;
+                chapterStats.status = '暂无练习';
+              }
+
+              // 更新组件状态
+              this.practice = chapterStats;
+              return chapterStats;
+            }
+
+            // 2级章节：需要统计完成次数和进度
+            // 查询学生所有练习记录（包括所有分数大于0的记录）
+            const studentRecordsResponse = await G.get('/api/model/sp_practice_record', {
+              sp_students_id: studentId
+            });
+            const studentRecords = studentRecordsResponse || [];
+            const validRecords = studentRecords.filter(record => record.grade > 0);
+
+            // 统计学生在该章节下的所有练习记录
+            const chapterRecords = validRecords.filter(record => {
+              // 假设sp_practice表中有sp_chapter_id字段关联章节
+              // 如果没有，可能需要通过practice表间接关联
+              const practice = practices.find(p => p.id === record.sp_practice_id);
+              return practice && practice.sp_chapter_id === chapterId;
+            });
+
+            const completedPractices = chapterRecords.length; // 学生完成的总次数（包括重复完成）
+            const requiredCount = 3; // 要求完成3次练习
+
+            // 计算进度（完成次数/要求次数）
+            const progress = requiredCount > 0
+              ? Math.min(Math.round((completedPractices / requiredCount) * 100), 100)
+              : 0;
+
+            const chapterStats = {
+              count: totalPractices, // 总练习数
+              completedCount: completedPractices, // 已完成次数
+              progress, // 进度百分比
+              status: this.getPracticeStatus(completedPractices, requiredCount), // 状态
+              requiredCount // 要求完成次数
+            };
+
+            // 处理无作业的章节
+            if (totalPractices === 0) {
+              chapterStats.count = 0;
+              chapterStats.completedCount = 0;
+              chapterStats.progress = 0;
+              chapterStats.status = '待练习';
+              chapterStats.requiredCount = 3;
+            }
+
+            // 更新组件状态
+            this.practice = chapterStats;
+            return chapterStats;
+
+          } catch (error) {
+            console.error('获取自主练习数据失败:', error);
+            this.practice = {
+              count: 0,
+              completedCount: 0,
+              progress: 0,
+              status: '无练习',
+              requiredCount: 3
+            };
+            return null;
+          }
+        },
+
+        // 获取练习状态
+        getPracticeStatus(completed, required) {
+          if (required === 0) return '无练习';
+          if (completed < required) return '进行中';
+          return '已完成';
+        },
+
+        async processChapterData(chapters, courseId) {
+          try {
+            // 1. 拆分节点并初始化children属性（关键修复）
+            const level2Chapters = chapters
+              .filter(ch => ch.level === 2)
+              .map(ch => ({ ...ch, children: [] })); // 确保children是数组
+            const level3Chapters = chapters
+              .filter(ch => ch.level === 3)
+              .map(ch => ({ ...ch, children: [] })); // 新增：初始化level3的children为数组
+
+            // 建立三级节点到二级节点的映射（避免循环引用）
+            const chapterMap = new Map(level2Chapters.map(ch => [ch.id, ch]));
+            level3Chapters.forEach(level3 => {
+              const level2 = chapterMap.get(level3.parentId);
+              if (level2) level2.children.push({ ...level3 }); // 仅单向引用
+            });
+
+            // 2. 获取资料关联关系（章节-资料映射）
+            const relations = await G.get('/api/model/sp_chapter_material_relation', { sp_course_id: courseId });
+            const chapterToMaterialIds = relations.reduce((acc, rel) => {
+              acc[rel.sp_chapter_id] = acc[rel.sp_chapter_id] || [];
+              acc[rel.sp_chapter_id].push(rel.sp_chapter_material_id); // 存储资料ID
+              return acc;
+            }, {});
+
+            // 3. 获取资料数据并分类（视频/资料）
+            const materials = await G.get('/api/model/sp_chapter_material', { sp_course_id: courseId });
+            const videoTypes = new Set(['mov', 'mp4', 'avi', 'wmv', 'mkv', 'flv', 'mpeg', 'mpg', '3gp', 'webm']);
+            const materialTypeMap = new Map(materials.map(m => {
+              const type = m.type.toLowerCase();
+              const category = videoTypes.has(type) ? 'video' : 'document';
+              return [m.id, { type: category }]; // 仅保留类型
+            }));
+
+            // 4. 统计各章节的资料总数（递归累加子节点）
+            function calculateTotal(chapter) {
+              chapter.totalVideo = 0;
+              chapter.totalDocument = 0;
+
+              // 统计当前章节的资料
+              const materialIds = chapterToMaterialIds[chapter.id] || [];
+              materialIds.forEach(mId => {
+                const { type } = materialTypeMap.get(mId) || { type: 'document' };
+                type === 'video' ? chapter.totalVideo++ : chapter.totalDocument++;
+              });
+
+              // 递归累加子节点（仅二级节点需要）
+              chapter.children.forEach(child => {
+                calculateTotal(child);
+                chapter.totalVideo += child.totalVideo;
+                chapter.totalDocument += child.totalDocument;
+              });
+            }
+            level2Chapters.forEach(calculateTotal);
+            level3Chapters.forEach(calculateTotal);
+
+            // 5. 处理学习记录（通过资料ID匹配）
+            const studentId = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+            const records = await G.get('/api/model/sp_students_material_record', {
+              sp_students_id: studentId,
+              sp_course_id: courseId
+            });
+            const completedMaterials = records
+              .filter(r => r.learning_status === 2) // 仅已完成记录
+              .map(r => ({ materialId: r.sp_chapter_material_id, type: materialTypeMap.get(r.sp_chapter_material_id)?.type }));
+
+            // 6. 统计学习进度
+            function calculateLearned(chapter) {
+              chapter.learnedVideo = 0;
+              chapter.learnedDocument = 0;
+
+              // 当前章节的资料ID列表
+              const materialIds = chapterToMaterialIds[chapter.id] || [];
+              materialIds.forEach(mId => {
+                const record = completedMaterials.find(r => r.materialId === mId);
+                if (record) {
+                  record.type === 'video' ? chapter.learnedVideo++ : chapter.learnedDocument++;
+                }
+              });
+
+              // 递归累加子节点
+              chapter.children.forEach(child => {
+                calculateLearned(child);
+                chapter.learnedVideo += child.learnedVideo;
+                chapter.learnedDocument += child.learnedDocument;
+              });
+            }
+            level2Chapters.forEach(calculateLearned);
+            level3Chapters.forEach(calculateLearned);
+
+            // 合并结果（仅包含二级和三级节点，无循环引用）
+            return [...level2Chapters, ...level3Chapters];
+          } catch (error) {
+            console.error('数据处理失败:', error);
+            throw error;
+          }
+        },
+        //////////////////////////////////////  自主练习逻辑
+        toFreeDoWork() {
+          // 优先使用三级章节ID，如果没有则使用二级章节ID
+          const chapterId = this.currentSubChapter || this.currentChapter;
+          this.nodeClick(chapterId)
+        },
+        async nodeClick(chapterId) {
+          // console.log("节点编号-知识点id：", chapterId);
+          if (!chapterId) {
+            this.$message({
+              type: 'info',
+              message: `请点击章节！！！`
+            })
+            return
+          };
+
+          const course = JSON.parse(sessionStorage.getItem('course')) || {};
+          const courseId = course.sp_course_id;
+
+          // 获取章节信息
+          const chapterRes = await G.get('/api/model/sp_chapter', { id: chapterId });
+          // console.log('chapterRes', chapterRes);
+
+          if (chapterRes.errroMsg || (chapterRes.type !== '2' && chapterRes.type !== '3')) {
+            this.$message({
+              type: 'info',
+              message: `请选择章节！！！`
+            })
+            return
+          };
+
+          // **新增：检查是否有正在生成中的自主练习**
+          try {
+            const existingPractice = await G.get('/api/model/sp_practice', {
+              sp_chapter_id: chapterId,
+              type: '6',
+              status: 0
+            });
+
+            if (existingPractice && existingPractice.length > 0) {
+              this.$message({
+                type: 'warning',
+                message: '当前章节有自主练习正在生成中，请稍后再试',
+                duration: 4000
+              });
+              return;
+            }
+          } catch (error) {
+            console.error('检查生成状态失败:', error);
+            // 检查失败不阻止继续，但给出提示
+            console.warn('无法检查生成状态，继续执行生成流程');
+          }
+
+          // 确认提示
+          await this.$confirm('即将生成新的自主练习并进入练习, 是否继续?', '提示', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          });
+
+          // 调用异步生成接口
+          this.generateSelfPractice(chapterId);
+        },
+
+        // 异步生成自主练习
+        async generateSelfPractice(chapterId) {
+          let loadingMsg = null;
+          try {
+            this.generating = true;
+            loadingMsg = this.$message({ 
+              message: '正在启动题目生成...', 
+              type: 'info', 
+              duration: 0, 
+              showClose: false, 
+              iconClass: 'el-icon-loading' 
+            });
+
+            const studentId = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+            
+            // 调用异步生成接口
+            const res = await G.post('/v1/practice/auto_generate_async', { 
+              chapterId, 
+              studentId 
+            }, null, { 
+              loading: false, 
+              timeout: 10000 // 缩短超时时间，因为是异步的
+            });
+            
+            if (res.status === 'success') {
+              // console.log('异步生成接口响应:', res); // 添加调试日志
+              // console.log('获取到的practiceId:', res.practiceId); // 添加调试日志
+              
+              if (loadingMsg && typeof loadingMsg.close === 'function') {
+                loadingMsg.close();
+              }
+              
+              // 显示右上角进度通知
+              this.showGenerationNotification(res.practiceId);
+              this.showSelfPracticeDialog = false; // 关闭原有弹窗
+            } else {
+              this.$message.error('生成失败：' + (res.errorMsg || '未知错误'));
+            }
+            
+          } catch (error) {
+            console.error('自主练习生成失败:', error);
+            this.$message.error('生成失败：' + error.message);
+          } finally {
+            if (loadingMsg && typeof loadingMsg.close === 'function') {
+              loadingMsg.close();
+            }
+            this.generating = false;
+          }
+        },
+
+        // 显示生成进度通知
+        showGenerationNotification(practiceId) {
+          // 创建不会自动关闭的进度通知
+          this.progressNotification = this.$notify({
+            title: '自主练习生成中',
+            message: this.createNotificationContent(0, '正在生成题目...'),
+            type: 'info',
+            duration: 0, // 不自动关闭
+            position: 'top-right',
+            dangerouslyUseHTMLString: true,
+            showClose: false
+          });
+          
+          // 保存当前任务信息
+          this.currentGenerationTask = {
+            practiceId: practiceId,
+            progress: 0,
+            message: '正在生成题目...',
+            status: 0
+          };
+          
+          // 开始轮询
+          this.startProgressPolling(practiceId);
+        },
+        
+        // 创建通知内容
+        createNotificationContent(progress, message) {
+          return `
+            <div style="line-height: 1.5;">
+              <div style="margin-bottom: 8px;">${message}</div>
+              <div style="background: #f0f0f0; border-radius: 4px; overflow: hidden; height: 6px;">
+                <div style="background: #409EFF; height: 100%; width: ${progress}%; transition: width 0.3s;"></div>
+              </div>
+              <div style="font-size: 12px; color: #666; margin-top: 4px;">进度: ${progress}%</div>
+            </div>
+          `;
+        },
+
+        // 轮询进度
+        startProgressPolling(practiceId) {
+          let attempts = 0;
+          const maxAttempts = 60; // 最多轮询60次 (60 * 10秒 = 10分钟)
+          
+          this.progressTimer = setInterval(async () => {
+            attempts++;
+            console.log(`轮询第${attempts}次，查询练习${practiceId}的生成状态`);
+            
+            try {
+              const res = await G.get(`/v1/practice/generation_status/${practiceId}`);
+              
+              if (res.status === 'success') {
+                const data = res.data;
+                
+                // 更新任务信息
+                this.currentGenerationTask.progress = data.progress;
+                this.currentGenerationTask.message = data.message;
+                this.currentGenerationTask.status = data.status;
+                
+                // 更新通知内容
+                if (this.progressNotification) {
+                  this.progressNotification.$el.querySelector('.el-notification__content').innerHTML = 
+                    this.createNotificationContent(data.progress, data.message);
+                }
+                
+                // 检查是否完成
+                if (data.status === 1) {
+                  // 生成成功
+                  clearInterval(this.progressTimer);
+                  this.progressTimer = null;
+                  
+                  // 关闭进度通知
+                  if (this.progressNotification) {
+                    this.progressNotification.close();
+                    this.progressNotification = null;
+                  }
+                  
+                  // 显示成功通知，询问是否跳转
+                  this.$notify({
+                    title: '生成完成',
+                    message: '自主练习题目生成完成！',
+                    type: 'success',
+                    duration: 4000,
+                    position: 'top-right'
+                  });
+                  
+                  // 询问用户是否跳转到练习页面
+                  setTimeout(() => {
+                    this.$confirm('自主练习生成完成，是否立即开始练习？', '提示', {
+                      confirmButtonText: '立即练习',
+                      cancelButtonText: '稍后练习',
+                      type: 'success'
+                    }).then(() => {
+                      // 用户选择立即练习，跳转到练习页面
+                      G.$go('/pages/practice/entry/index?sp_practice=' + practiceId);
+                    }).catch(() => {
+                      // 用户选择稍后练习，刷新当前页面数据
+                      this.$message({
+                        type: 'info',
+                        message: '练习已生成，您可以在自主练习列表中找到它'
+                      });
+                      // 刷新自主练习数据
+                      this.refreshSelfPracticeData();
+                    });
+                  }, 500);
+                  
+                } else if (data.status === 3) {
+                  // 生成失败
+                  clearInterval(this.progressTimer);
+                  this.progressTimer = null;
+                  
+                  // 关闭进度通知
+                  if (this.progressNotification) {
+                    this.progressNotification.close();
+                    this.progressNotification = null;
+                  }
+                  
+                  // 显示失败通知
+                  this.$notify({
+                    title: '生成失败',
+                    message: `题目生成失败：${data.message}`,
+                    type: 'error',
+                    duration: 0,
+                    position: 'top-right'
+                  });
+                  
+                } else if (data.status === 0 && attempts >= maxAttempts) {
+                  // 轮询超时
+                  clearInterval(this.progressTimer);
+                  this.progressTimer = null;
+                  
+                  // 关闭进度通知
+                  if (this.progressNotification) {
+                    this.progressNotification.close();
+                    this.progressNotification = null;
+                  }
+                  
+                  // 显示超时通知
+                  this.$notify({
+                    title: '生成超时',
+                    message: '生成时间较长，题目仍在后台生成中，您可以稍后查看或重新生成',
+                    type: 'warning',
+                    duration: 0,
+                    position: 'top-right'
+                  });
+                }
+              }
+            } catch (error) {
+              console.error('查询生成进度失败:', error);
+              
+              // 如果达到最大尝试次数，停止轮询
+              if (attempts >= maxAttempts) {
+                clearInterval(this.progressTimer);
+                this.progressTimer = null;
+                
+                // 关闭进度通知
+                if (this.progressNotification) {
+                  this.progressNotification.close();
+                  this.progressNotification = null;
+                }
+                
+                // 显示错误通知
+                this.$notify({
+                  title: '网络异常',
+                  message: '网络连接异常，请稍后重试',
+                  type: 'error',
+                  duration: 0,
+                  position: 'top-right'
+                });
+              }
+              // 否则继续轮询，不中断
+            }
+          }, 10000); // 每10秒查询一次
+        },
+        
+        // 重新生成
+        retryGeneration() {
+          if (this.progressTimer) {
+            clearInterval(this.progressTimer);
+            this.progressTimer = null;
+          }
+          
+          // 关闭当前通知
+          if (this.progressNotification) {
+            this.progressNotification.close();
+            this.progressNotification = null;
+          }
+          
+          // 重新触发生成
+          setTimeout(() => {
+            this.generateSelfPractice(this.currentChapter);
+          }, 500);
+        },
+        
+        // 关闭生成通知
+        closeGenerationNotification() {
+          if (this.progressTimer) {
+            clearInterval(this.progressTimer);
+            this.progressTimer = null;
+          }
+          
+          if (this.progressNotification) {
+            this.progressNotification.close();
+            this.progressNotification = null;
+          }
+        },
+        
+        // 向后兼容的方法名
+        closeGenerationDialog() {
+          this.closeGenerationNotification();
+        },
+
+        // 刷新自主练习数据
+        async refreshSelfPracticeData() {
+          try {
+            // 重新获取当前章节的自主练习统计数据
+            // 优先使用三级章节ID，如果没有则使用二级章节ID
+            const chapterId = this.currentSubChapter || this.currentChapter;
+            if (chapterId) {
+              const node = this.buildNodeTree(chapterId, this.chapters);
+              if (node) {
+                await this.getChapterSelfLearningData(node);
+              }
+            }
+          } catch (error) {
+            console.error('刷新自主练习数据失败:', error);
+          }
+        },
+
+        
+      },
+      // 组件销毁时清理
+      beforeDestroy() {
+        if (this.progressTimer) {
+          clearInterval(this.progressTimer);
+        }
+        // 清理通知
+        if (this.progressNotification) {
+          this.progressNotification.close();
+          this.progressNotification = null;
+        }
+      },
+      mounted: function (query) {
+        // // console.log('11111111111');
+
+        const idArray = this.getList();
+        // // console.log('传入的章节ID列表:', idArray);
+
+        var sp_students_id = JSON.parse(sessionStorage.getItem('user')).stu.student_id
+        var sp_course_id = JSON.parse(sessionStorage.getItem('course')).sp_course_id;
+        var GetdynamicTitle = JSON.parse(sessionStorage.getItem('course')).csname;
+        // // console.log('GetdynamicTitle', GetdynamicTitle);
+
+        // this.dynamicTitle = GetdynamicTitle;
+        // this.initializePracticeData(sp_course_id, sp_students_id);
+
+        // 读取文件时不读取样式
+        // const fileContent = document.querySelector('template').innerHTML;
+        // const contentWithoutStyle = fileContent.replace(/<style[\s\S]*?<\/style>/g, '');
+        // // console.log('读取文件内容(不含样式):', contentWithoutStyle);
+        // this.getChapterDataStudentRecord();
+      },
+    });
+  })(Y)
+
+</script>
+
+<style scoped>
+  .back-container {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+  }
+
+  .back-container img {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* 
+  .back-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  } */
+
+  .header-title {
+    font-size: 18px;
+    font-weight: bold;
+  }
+
+
+
+  .listContainer {
+    height: 80vh;
+    display: flex;
+    padding: 24px;
+    gap: 24px;
+    margin-top: 0;
+    box-sizing: border-box;
+    /* width: 100%; */
+  }
+
+  /* 左侧章节列表 */
+  .left-panel {
+    width: 390px;
+    height: calc(100% - 48px);
+    /* 减去上下padding */
+    background-color: #ffffff;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    overflow-y: auto;
+    /* 添加垂直滚动 */
+  }
+
+  .chapter-item {
+    font-size: 16px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    /* margin-bottom: 8px; */
+    margin-top: 8px;
+    cursor: pointer;
+    color: #333;
+    background-color: #fff;
+    transition: all 0.2s;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chapter-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chapter-header .el-icon {
+    transition: transform 0.2s ease;
+    color: #6366F1;
+  }
+
+  .chapter-header .el-icon-arrow-down {
+    transform: rotate(0deg);
+  }
+
+  .chapter-header .el-icon-arrow-right {
+    transform: rotate(0deg);
+  }
+
+  .chapter-item:hover,
+  .chapter-item.active {
+    background: rgba(99, 102, 241, 0.1);
+    border-radius: 12px 12px 12px 12px;
+    color: #6366F1;
+    /* border-left: 4px solid #2b2ee0; */
+  }
+
+  /* 层级样式 */
+  .chapter-item.level-2 {
+    font-weight: 600;
+    color: #333;
+  }
+
+  .chapter-item.level-3 {
+    font-weight: 400;
+    color: #666;
+  }
+
+  .children-container {
+    overflow: hidden;
+    transition: all 0.3s ease;
+    /* margin-top: 16x; */
+    padding-top: 6px;
+  }
+
+  .slide-enter-active,
+  .slide-leave-active {
+    transition: all 0.3s ease;
+  }
+
+  .slide-enter,
+  .slide-leave-to {
+    max-height: 0;
+    opacity: 0;
+  }
+
+  .slide-enter-to,
+  .slide-leave {
+    max-height: 500px;
+    opacity: 1;
+  }
+
+  .chapter-item.level-3 {
+    padding-left: 32px;
+    position: relative;
+    transition: all 0.3s ease;
+  }
+
+  /* .chapter-item.level-3::before {
+    content: "";
+    position: absolute;
+    left: 16px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background-color: #e2e8f0;
+  } */
+
+  .chapter-item.level-3 span {
+    position: relative;
+    padding-left: 8px;
+  }
+
+  /* .chapter-item.level-3 span::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: #6366F1;
+  } */
+
+  /* 右侧卡片区域 */
+  .right-panel {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    /* grid-template-rows: 200px 200px; */
+    gap: 24px;
+  }
+
+  .card {
+    /* height: 200px; */
+    /* width: 100%; */
+    display: flex;
+    flex-direction: column;
+    background-color: #fff;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  }
+
+  .chapter-card-header {
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-weight: bold;
+    font-size: 24px;
+    /* display: flex; */
+    align-items: center;
+    /* gap: 24px; */
+    margin-bottom: auto;
+  }
+
+  .card-header-top {
+    align-items: center;
+    display: flex;
+    /* margin-bottom: auto; */
+  }
+
+  .chapter-card-content {
+
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 16px;
+    color: #6B7280;
+    line-height: 24px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .status {
+    margin-top: 6px;
+    font-weight: bold;
+    color: #ff7d00;
+  }
+
+  .status.done {
+    color: #00c292;
+  }
+
+  /* 简单进度条样式 */
+  .chapter-progress-bar {
+    height: 15px;
+    background: #e5e5e5;
+    border-radius: 9999px 9999px 9999px 9999px;
+    overflow: hidden;
+    margin-top: 6px;
+  }
+
+  .chapter-progress-bar div {
+    height: 100%;
+    background: #4e6ef2;
+    width: 0%;
+    transition: width 0.3s;
+    border-radius: 3px;
+  }
+
+  /* .icon-background {
+    width: 58px;
+    height: 58px;
+    background: #3B82F6;
+    border-radius: 16px 16px 16px 16px;
+  }
+  .el-icon-video-play {
+    width: 30px;
+    height: 30px;
+  } */
+  .card-title {
+    margin-left: 20px;
+  }
+
+  .card-title-bottom {
+    font-size: 16px;
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    /* font-size: 16px; */
+    color: #6B7280;
+    line-height: 20px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+    margin-top: 8px;
+  }
+
+  .card-remark {
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 20px;
+    color: #4B5563;
+    line-height: 24px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .card-header-bottom {
+    margin-top: 25px;
+  }
+
+  .card-bottom-title {
+    display: flex;
+    margin-bottom: 8px;
+  }
+
+  .card-bottom-title-left {
+    margin-right: auto;
+    justify-content: center;
+    display: flex;
+  }
+
+  .card-title-left {
+    margin-right: 18px;
+  }
+
+  .card-title-right {
+    color: #6366F1;
+  }
+
+  .card-bottom-title-right {
+    margin-left: auto;
+    justify-content: center;
+    display: flex;
+    align-items: center;
+  }
+
+  .card-bottom-title-right-content {
+    overflow-wrap: break-word;
+    color: rgba(156, 163, 175, 1);
+    font-size: 16px;
+    font-family: Roboto-Regular;
+    font-weight: normal;
+    text-align: left;
+    white-space: nowrap;
+    line-height: 24px;
+  }
+
+  .card-bottom-title-right .el-icon-time {
+    font-size: 18px;
+    /* 调整图标大小 */
+    vertical-align: middle;
+    /* 垂直居中对齐 */
+    margin-right: 4px;
+    /* 与文本保持间距 */
+  }
+
+  .card-bottom-title-right .el-icon-success {
+    font-size: 18px;
+    /* 调整图标大小 */
+    vertical-align: middle;
+    /* 垂直居中对齐 */
+    margin-right: 4px;
+    /* 与文本保持间距 */
+  }
+
+  .card-bottom-title-right .el-icon-warning {
+    font-size: 18px;
+    /* 调整图标大小 */
+    vertical-align: middle;
+    /* 垂直居中对齐 */
+    margin-right: 4px;
+    /* 与文本保持间距 */
+  }
+
+  .card-header-top .el-icon-video-play,
+  .card-header-top .el-icon-document {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(59, 130, 246, 0.2);
+    border-radius: 16px;
+    padding: 14px;
+  }
+
+  /* .chapter-item.active {
+  background-color: #f0f9ff;
+  
+} */
+
+  .chapter-item.level-2.active {
+    font-weight: bold;
+  }
+
+  .chapter-item.level-3.active {
+    background-color: #dcddff;
+    padding-left: 20px;
+  }
+
+  .dialog-header {
+    margin: 0 10px 0 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .dialog-header .span {
+    font-size: 16px;
+  }
+
+  /* 在style标签中添加以下样式 */
+  .custom-btn {
+    background-color: #4B92FE;
+    border: 1px solid #4B92FE;
+    color: white;
+    border-radius: 4px;
+    padding: 8px 16px;
+    font-size: 14px;
+    font-weight: 500;
+    height: 36px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+
+  .custom-btn:hover {
+    background-color: #3B82F6;
+    border-color: #3B82F6;
+    box-shadow: 0 2px 8px rgba(75, 146, 254, 0.3);
+  }
+
+  .custom-btn:active {
+    background-color: #2563EB;
+    border-color: #2563EB;
+  }
+
+  .custom-btn:disabled {
+    background-color: #F5F7FA;
+    border-color: #EBEEF5;
+    color: #C0C4CC;
+    cursor: not-allowed;
+  }
+
+  .mr-2 {
+    margin-right: 8px;
+  }
+
+  .chapter-progress-text {
+    margin-left: auto;
+    /* font-size: 12px; */
+    /* color: #606266; */
+  }
+
+  .sub-chapter-progress-text {
+    margin-left: auto;
+  }
+
+  .chapter-status-icon {
+    margin-left: auto;
+    color: #67c23a;
+    /* 绿色图标颜色 */
+    font-size: 14px;
+  }
+
+  .chapter-ai-btn {
+    margin-left: 6px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    cursor: pointer;
+    vertical-align: middle;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .chapter-ai-btn .el-icon-warning-outline {
+    font-size: 18px;
+    color: #a084e8;
+    transition: color 0.2s;
+  }
+
+  .chapter-ai-btn:hover .el-icon-warning-outline {
+    color: #4f8cff;
+  }
+
+  .bubble-loading {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 10px;
+    background: #f3e8ff;
+    color: #7c3aed;
+    border: 1px solid rgba(124, 58, 237, 0.25);
+    border-radius: 9999px 9999px 9999px 9999px;
+    font-size: 12px;
+    box-shadow: 0 2px 6px rgba(124, 58, 237, 0.12);
+  }
+
+  /* 生成进度弹窗样式 */
+  .generation-content {
+    text-align: center;
+    padding: 20px 0;
+  }
+
+  .progress-info {
+    margin-bottom: 20px;
+  }
+
+  .progress-bar {
+    margin-bottom: 20px;
+  }
+
+  .progress-message {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 16px;
+    color: #606266;
+    margin-bottom: 20px;
+  }
+
+  .tips {
+    text-align: left;
+    background: #f4f4f5;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+
+  .tips p {
+    margin: 8px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #606266;
+  }
+
+  .tips.success {
+    background: #f0f9ff;
+    border: 1px solid #67C23A;
+  }
+
+  .tips.success p {
+    color: #67C23A;
+  }
+
+  .tips.error {
+    background: #fef2f2;
+    border: 1px solid #F56C6C;
+  }
+
+  .tips.error p {
+    color: #F56C6C;
+  }
+
+  .error-actions, .generating-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+  }
+
+  .error-actions .el-button, .generating-actions .el-button {
+    min-width: 100px;
+  }
+
+  /* 自主练习列表操作列按钮样式优化 */
+  .el-dialog .el-table .el-button {
+    padding: 6px 16px !important;
+    font-size: 13px !important;
+    border-radius: 4px !important;
+    margin: 2px 4px !important;
+    min-width: 80px !important;
+    height: 32px !important;
+    line-height: 18px !important;
+    white-space: nowrap !important;
+  }
+
+  /* 按钮文字样式 */
+  .el-dialog .el-table .el-button span {
+    display: inline-block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  /* 操作列容器样式 */
+  .el-dialog .el-table .el-table__cell:last-child {
+    padding: 8px 6px !important;
+    text-align: center;
+  }
+
+  /* 不同状态按钮的颜色优化 */
+  .el-dialog .el-table .el-button--primary {
+    background-color: #409eff !important;
+    border-color: #409eff !important;
+    color: white !important;
+  }
+
+  .el-dialog .el-table .el-button--info {
+    background-color: #909399 !important;
+    border-color: #909399 !important;
+    color: white !important;
+  }
+
+  .el-dialog .el-table .el-button--warning {
+    background-color: #e6a23c !important;
+    border-color: #e6a23c !important;
+    color: white !important;
+  }
+
+  .el-dialog .el-table .el-button--danger {
+    background-color: #f56c6c !important;
+    border-color: #f56c6c !important;
+    color: white !important;
+  }
+
+  /* 禁用状态按钮样式 */
+  .el-dialog .el-table .el-button[disabled] {
+    opacity: 0.6 !important;
+    cursor: not-allowed !important;
+  }
+
+  .el-notification{
+    
+  }
+</style>

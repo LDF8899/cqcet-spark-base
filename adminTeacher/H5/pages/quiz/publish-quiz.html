@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>发布抢答问题</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 30px;
+            text-align: center;
+            color: white;
+        }
+        .form-content { padding: 30px; }
+        .form-item { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; font-weight: 600; color: #333; }
+        input, textarea {
+            width: 100%; padding: 12px; border: 2px solid #e2e8f0;
+            border-radius: 8px; font-size: 14px;
+        }
+        input:focus, textarea:focus { outline: none; border-color: #667eea; }
+        button {
+            width: 100%; padding: 14px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; border: none; border-radius: 8px; font-size: 16px;
+            font-weight: 600; cursor: pointer;
+        }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        .login-section {
+            background: #f7fafc;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .login-section h3 { margin-bottom: 15px; color: #333; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .success-message { background: #c6f6d5; color: #22543d; padding: 12px; border-radius: 8px; margin-bottom: 20px; display: none; }
+        .error-message { background: #fed7d7; color: #742a2a; padding: 12px; border-radius: 8px; margin-bottom: 20px; display: none; }
+        .token-info { background: #e2e8f0; padding: 10px; border-radius: 8px; font-size: 12px; word-break: break-all; margin-top: 10px; display: none; }
+        .info-text { font-size: 12px; color: #718096; margin-top: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h2>📝 发布课堂抢答问题</h2>
+        </div>
+        <div class="form-content">
+            <div id="successMsg" class="success-message"></div>
+            <div id="errorMsg" class="error-message"></div>
+
+            <!-- 登录区域 -->
+            <div class="login-section">
+                <h3>🔐 教师登录</h3>
+                <div class="row">
+                    <input type="text" id="username" placeholder="手机号" value="20232023112">
+                    <input type="password" id="password" placeholder="密码" value="123456">
+                </div>
+                <button onclick="login()" id="loginBtn" style="margin-top: 10px;">登录</button>
+                <div id="tokenInfo" class="token-info"></div>
+            </div>
+
+            <!-- 发布区域 -->
+            <div id="publishSection" style="display: none;">
+                <div class="form-item">
+                    <label>问题标题 <span style="color: red;">*</span></label>
+                    <input type="text" id="quizTitle" placeholder="请输入问题标题">
+                </div>
+                <div class="form-item">
+                    <label>问题内容 <span style="color: red;">*</span></label>
+                    <textarea id="quizContent" rows="4" placeholder="请输入问题描述"></textarea>
+                </div>
+                <div class="form-item">
+                    <label>选项（可选）</label>
+                    <input type="text" id="quizOptions" placeholder='格式：A, B, C 或 ["A","B","C"]'>
+                    <div class="info-text">多个选项请用逗号分隔</div>
+                </div>
+                <div class="form-item">
+                    <label>正确答案 <span style="color: red;">*</span></label>
+                    <input type="text" id="correctAnswer" placeholder="例：A">
+                </div>
+                <div class="row">
+                    <div class="form-item">
+                        <label>倒计时（秒）</label>
+                        <input type="number" id="countdownTime" value="30">
+                    </div>
+                    <div class="form-item">
+                        <label>答对加分</label>
+                        <input type="number" id="score" value="10">
+                    </div>
+                </div>
+                <button onclick="publishQuiz()" id="publishBtn">🚀 发布抢答</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/js-md5@0.7.3/src/md5.min.js"></script>
+    <script>
+        let currentToken = null;
+        let currentUserId = null;
+
+        // MD5 加密函数
+        function md5(str) {
+            return md5(str);
+        }
+
+        async function login() {
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const loginBtn = document.getElementById('loginBtn');
+            const tokenInfo = document.getElementById('tokenInfo');
+
+            if (!username || !password) {
+                showError('请输入手机号和密码');
+                return;
+            }
+
+            loginBtn.textContent = '登录中...';
+            loginBtn.disabled = true;
+
+            try {
+                // 根据你的登录接口，密码需要 MD5 加密
+                const encryptedPassword = md5(password);
+
+                const response = await fetch('http://localhost:3001/teachers/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        userName: username,
+                        passWord: encryptedPassword,
+                        platform: 'Web'
+                    })
+                });
+
+                const result = await response.json();
+                console.log('登录响应:', result);
+
+                // 根据你的登录接口返回结构
+                if (!result.errorMsg && result.ret) {
+                    currentToken = result.ret.token || result.ret.id;
+                    currentUserId = result.ret.teacher?.id || result.ret.id;
+
+                    tokenInfo.textContent = 'Token: ' + currentToken;
+                    tokenInfo.style.display = 'block';
+                    document.getElementById('publishSection').style.display = 'block';
+                    showSuccess('✅ 登录成功！教师：' + (result.ret.teacher?.userName || username));
+                    loginBtn.textContent = '已登录';
+                    loginBtn.disabled = true;
+                } else {
+                    showError('登录失败：' + (result.errorMsg || '用户名或密码错误'));
+                    loginBtn.textContent = '登录';
+                    loginBtn.disabled = false;
+                }
+            } catch (error) {
+                console.error('登录错误:', error);
+                showError('登录失败：' + error.message);
+                loginBtn.textContent = '登录';
+                loginBtn.disabled = false;
+            }
+        }
+
+        async function publishQuiz() {
+            if (!currentToken) {
+                showError('请先登录！');
+                return;
+            }
+
+            const titleInput = document.getElementById('quizTitle');
+            const contentInput = document.getElementById('quizContent');
+            const optionsInput = document.getElementById('quizOptions');
+            const correctAnswerInput = document.getElementById('correctAnswer');
+            const countdownInput = document.getElementById('countdownTime');
+            const scoreInput = document.getElementById('score');
+
+            if (!titleInput || !contentInput || !correctAnswerInput) {
+                showError('页面加载异常，请刷新重试');
+                console.error('找不到必要的表单元素');
+                return;
+            }
+
+            const title = titleInput.value.trim();
+            const content = contentInput.value.trim();
+            let options = optionsInput ? optionsInput.value.trim() : '';
+            const correctAnswer = correctAnswerInput.value.trim();
+            const countdown = parseInt(countdownInput?.value) || 30;
+            const score = parseInt(scoreInput?.value) || 10;
+            const btn = document.getElementById('publishBtn');
+
+            console.log('📝 表单数据:', { title, content, options, correctAnswer, countdown, score });
+
+            if (!title || title.length === 0) {
+                showError('请输入问题标题！');
+                return;
+            }
+            if (!content || content.length === 0) {
+                showError('请输入问题内容！');
+                return;
+            }
+            if (!correctAnswer || correctAnswer.length === 0) {
+                showError('请输入正确答案！');
+                return;
+            }
+
+            // 处理 options
+            let optionsArray = [];
+            if (options) {
+                try {
+                    if (options.startsWith('[')) {
+                        optionsArray = JSON.parse(options);
+                    } else if (options.includes(',')) {
+                        optionsArray = options.split(',').map(opt => opt.trim());
+                    } else {
+                        optionsArray = [options];
+                    }
+                } catch (e) {
+                    console.warn('选项解析失败，使用原始值:', e);
+                    optionsArray = [options];
+                }
+            }
+
+            // 统一将正确答案转为大写，避免大小写比较问题
+            let normalizedCorrectAnswer = '';
+            if (correctAnswer) {
+                if (correctAnswer.includes(',')) {
+                    normalizedCorrectAnswer = correctAnswer.split(',').map(a => a.trim().toUpperCase()).filter(a => a.length > 0).join(',');
+                } else {
+                    normalizedCorrectAnswer = correctAnswer.trim().toUpperCase();
+                }
+            }
+
+            console.log('✅ 标准化后的正确答案:', normalizedCorrectAnswer);
+
+            btn.textContent = '发布中...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('http://localhost:3001/api/quiz/publish', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'token': currentToken
+                    },
+                    body: JSON.stringify({
+                        title: title,
+                        content: content,
+                        options: optionsArray,
+                        correctAnswer: normalizedCorrectAnswer,
+                        countdown: countdown,
+                        score: score
+                    })
+                });
+
+                const result = await response.json();
+                console.log('📦 发布响应:', result);
+
+                if (result.success) {
+                    showSuccess('✅ ' + result.message);
+                    console.log('✅ 发布成功，抢答ID:', result.data?.id);
+                    // 清空表单
+                    if (titleInput) titleInput.value = '';
+                    if (contentInput) contentInput.value = '';
+                    if (optionsInput) optionsInput.value = '';
+                    if (correctAnswerInput) correctAnswerInput.value = '';
+                    if (countdownInput) countdownInput.value = '30';
+                    if (scoreInput) scoreInput.value = '10';
+                } else {
+                    showError('❌ 发布失败：' + (result.message || result.errorMsg || '未知错误'));
+                    console.error('❌ 发布失败详情:', result);
+                }
+            } catch (error) {
+                console.error('❌ 请求失败:', error);
+                showError('❌ 请求失败：' + error.message);
+            } finally {
+                if (btn) {
+                    btn.textContent = '🚀 发布抢答';
+                    btn.disabled = false;
+                }
+            }
+        }
+
+
+        function showSuccess(message) {
+            const msgDiv = document.getElementById('successMsg');
+            msgDiv.textContent = message;
+            msgDiv.style.display = 'block';
+            setTimeout(() => { msgDiv.style.display = 'none'; }, 3000);
+        }
+
+        function showError(message) {
+            const msgDiv = document.getElementById('errorMsg');
+            msgDiv.textContent = message;
+            msgDiv.style.display = 'block';
+            setTimeout(() => { msgDiv.style.display = 'none'; }, 5000);
+        }
+    </script>
+</body>
+</html>

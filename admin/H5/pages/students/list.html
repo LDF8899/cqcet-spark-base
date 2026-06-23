@@ -1,0 +1,1071 @@
+<template>
+  <master :title="title">
+    <listpage ref="listpage"></listpage>
+    <!-- <div>
+      <el-button type="primary" @click="toExcel()">导入学生基础信息</el-button>
+      <el-button type="primary" @click="downloadExcel()">导入模版下载</el-button>
+    </div> -->
+    <!-- vis关系图基础展示 -->
+
+    <el-dialog title="学生知识掌握图谱" :visible.sync="dialogVisible" width="90%" :before-close="destroyNetwork">
+      <span>
+        <!-- vis关系图基础展示 -->
+        <div>
+          <!--width,height 画布的宽度，高度。 可以是百分比或像素，一般在dom元素上设置 -->
+          <div id="network_id" class="network" style="width:100%; height:60vh;border:1px solid #ccc;"></div>
+        </div>
+      </span>
+      <span slot="footer" class="dialog-footer">
+        <!-- <el-button @click="dialogVisible = false">取 消</el-button> -->
+        <el-button type="primary" @click="dialogVisible = false;destroyNetwork()">确 定</el-button>
+      </span>
+    </el-dialog>
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master",///母版组件
+        "listpage": "/components/List/Page/Page",///通用列表组件
+        "modal": "/components/Modal/Modal"
+      },
+      "navigationBarTitleText": "学生管理",
+      "enablePullDownRefresh": true
+    }, G.modelList({///配置listpage组件
+      modelName: 'sp_students',///entity名称
+      title: '学生管理',
+      listPage(list, query) {///query为前一个页面传过来的参数
+        let type = query.type
+        list.getUrl = '/api/model/sp_students?join=unit';///列表请求API
+        if (query.type) list.getUrl += '&type=' + query.type
+        list.searchKey = 'name'///搜索字段，来源于列表数据模型
+      },
+
+      modeleditquery(edit, event, query) {///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+        if (query.type) {
+          edit.values.type = query.type
+          edit.models.type.type = ''
+        }
+        
+        // 保存 event.type 以便在 submit 函数中使用
+        var isAdd = event.type == 'add'
+        
+        // 设置字段校验规则
+        // 学号：纯数字或字母Z加数字，长度10-11位
+        if (edit.models.student_id) {
+          edit.models.student_id.rule = edit.models.student_id.rule || {}
+          edit.models.student_id.rule.NotNull = true
+          edit.models.student_id.rule.Regx = '^[0-9]{10,11}$|^Z[0-9]{10,11}$_gmi__gmi_学号格式错误：只能是纯数字（10-11位）或字母Z加数字（11-12位）'
+          edit.models.student_id.rule.MinLength = 10
+          edit.models.student_id.rule.MaxLength = 12
+        }
+        
+        // 姓名：只能输入中文姓名（英文姓名可选），不能为空
+        if (edit.models.name) {
+          edit.models.name.rule = edit.models.name.rule || {}
+          edit.models.name.rule.NotNull = true
+          // 支持中文姓名（可包含·）或英文姓名（单词间可有空格）
+          edit.models.name.rule.Regx = '^[\\u4e00-\\u9fa5]+(·[\\u4e00-\\u9fa5]+)*$|^[A-Za-z]+(\\s+[A-Za-z]+)*$_gmi__gmi_姓名格式错误：只能输入中文姓名或英文姓名'
+          edit.models.name.rule.MinLength = 1
+        }
+        
+        // 密码：不能有中文，不能有空格，允许数字、常见符号、大小写字母
+        if (edit.models.passWord && isAdd) {
+          edit.models.passWord.rule = edit.models.passWord.rule || {}
+          edit.models.passWord.rule.NotNull = true
+          edit.models.passWord.rule.Regx = '^[A-Za-z0-9!@#$%^&*()_+\\-=\\[\\]{};\':"\\\\|,.<>\\/?]+$_gmi__gmi_密码格式错误：不能包含中文和空格，只能包含数字、大小写字母和常见符号'
+        }
+        
+        // 手机号：确保有正确的格式校验
+        if (edit.models.phone) {
+          edit.models.phone.rule = edit.models.phone.rule || {}
+          edit.models.phone.rule.Phone = true
+        }
+        
+        // 添加提交前校验：确保必填字段有值且格式正确
+        var originalSubmit = edit.submit
+        edit.submit = function(data) {
+          if (!data) return false
+          
+          // 校验必填字段
+          var errors = []
+          
+          // 校验姓名（必填，只能中文或英文）
+          if (!data.name || (typeof data.name === 'string' && data.name.trim() === '')) {
+            errors.push('姓名 不能为空')
+          } else {
+            var nameStr = String(data.name).trim()
+            // 校验：只能是中文姓名（可包含·）或英文姓名（单词间可有空格）
+            var namePattern = /^[\u4e00-\u9fa5]+(·[\u4e00-\u9fa5]+)*$|^[A-Za-z]+(\s+[A-Za-z]+)*$/
+            if (!namePattern.test(nameStr)) {
+              errors.push('姓名格式错误：只能输入中文姓名或英文姓名')
+            }
+          }
+          
+          // 校验学号（必填，纯数字或字母Z加数字，长度10-11位，不能有空格）
+          if (!data.student_id || (typeof data.student_id === 'string' && data.student_id.trim() === '')) {
+            errors.push('学号 不能为空')
+          } else {
+            var studentIdStr = String(data.student_id).trim()
+            // 检查是否包含空格
+            if (/\s/.test(studentIdStr)) {
+              errors.push('学号 不能包含空格')
+            } else {
+              // 校验：纯数字（10-11位）或字母Z加数字（11-12位总长度）
+              var studentIdPattern = /^[0-9]{10,11}$|^Z[0-9]{10,11}$/
+              if (!studentIdPattern.test(studentIdStr)) {
+                errors.push('学号格式错误：只能是纯数字（10-11位）或字母Z加数字（11-12位）')
+              }
+            }
+          }
+          
+          // 新增时校验密码（必填，不能有中文和空格）
+          if (isAdd) {
+            if (!data.passWord || (typeof data.passWord === 'string' && data.passWord.trim() === '')) {
+              errors.push('登录密码 不能为空')
+            } else {
+              var pwdStr = String(data.passWord)
+              // 检查是否包含中文
+              if (/[\u4e00-\u9fa5]/.test(pwdStr)) {
+                errors.push('登录密码 不能包含中文')
+              }
+              // 检查是否包含空格
+              if (/\s/.test(pwdStr)) {
+                errors.push('登录密码 不能包含空格')
+              }
+              // 校验：只能包含数字、大小写字母和常见符号
+              var pwdPattern = /^[A-Za-z0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]+$/
+              if (!pwdPattern.test(pwdStr)) {
+                errors.push('登录密码格式错误：只能包含数字、大小写字母和常见符号')
+              }
+            }
+          }
+          
+          // 校验手机号（如果填写了）
+          if (data.phone && String(data.phone).trim() !== '') {
+            var phoneStr = String(data.phone).trim()
+            var phonePattern = /^1[3-9]\d{9}$/
+            if (!phonePattern.test(phoneStr)) {
+              errors.push('手机号码格式错误：请输入正确的11位手机号码')
+            }
+          }
+
+          // 校验身份证号（如果填写了，最后一位允许 X/x）
+          if (data.id_card && String(data.id_card).trim() !== '') {
+            var idCardStr = String(data.id_card).trim()
+            var idCardPattern = /^[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]$/
+            if (!idCardPattern.test(idCardStr)) {
+              errors.push('身份证号格式错误：请输入18位身份证号，最后一位可为X')
+            }
+          }
+          
+          // 如果有错误，显示提示并阻止提交
+          if (errors.length > 0) {
+            G.toask(errors.join('\r\n'))
+            return false
+          }
+          
+          // 调用原有的 submit 函数（如果有）
+          if (isAdd) {
+            data.passWord = G.MD5(data.passWord)
+            if (originalSubmit && typeof originalSubmit === 'function') {
+              return originalSubmit.call(this, data)
+            }
+            return data
+          } else {
+            if (originalSubmit && typeof originalSubmit === 'function') {
+              return originalSubmit.call(this, data)
+            }
+            return data
+          }
+        }
+        
+        if (isAdd) {
+          // 新增时保留密码处理逻辑（已在 submit 中处理）
+        } else {
+          edit.models.passWord.type = ''
+        }
+        // edit.models = {///编辑数据模型，默认使用后台返回的对应模型
+        //   title:{
+        //     label:'标题',
+        //     type:'input'
+        //   }
+        // }
+        ///edit.readOnly = true ///设置页面只读
+        ///edit.meth = 'PUT' ///请求方式
+        ///edit.url = '/api/model/article' ///请求地址
+      }
+    }, {
+      data: {
+        contentStyle: '',
+        show: false,
+        /* 11111111111111111111vis知识图谱1111111111111111111111 */
+        nodes: [],
+        edges: [],
+        // network:null,
+        container: null,
+        //   节点数组
+        nodesArray: [
+          {
+            id: 0,
+            name: "小明",
+            group: "1",
+          },
+          {
+            id: 1,
+            name: "大立",
+            group: "1",
+          },
+          {
+            id: 2,
+            name: "珊珊",
+            group: "1",
+          },
+          {
+            id: 3,
+            name: "旺旺",
+            group: "animal",
+          },
+          {
+            id: 4,
+            name: "咕咕",
+            group: "animal",
+          },
+        ],
+        //   关系线数组
+        edgesArray: [
+          { id: "e1", from: 0, to: 3, label: "宠物" },
+          { id: "e2", from: 1, to: 4, label: "宠物" },
+          { id: "e3", from: 0, to: 1, label: "好朋友" },
+          { id: "e4", from: 1, to: 2, label: "好朋友" },
+        ],
+
+        options: {},
+        datas: {},
+        dialogVisible: false,
+        /* 11111111111111111111vis知识图谱1111111111111111111111 */
+      },
+      methods: {
+        async downloadExcel() {
+          try {
+            await G.downFile(`${G.Storage.get('APIURL')}/toExcel/students_input_template`);
+          } catch (error) {
+            console.error('下载失败:', error);
+            // G.toask('下载失败: ' + error.message);
+          }
+        },
+        async toExcel() {
+          // 创建文件输入元素
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = '.xlsx,.xls';
+
+          input.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            try {
+              // 读取Excel文件
+              const data = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+              });
+
+              // 解析Excel
+              const workbook = XLSX.read(data, { type: 'array' });
+              const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+              const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+              // 从第3行开始处理数据
+              const students = [];
+              for (let i = 2; i < jsonData.length; i++) {
+                const row = jsonData[i];
+                if (!row) continue;
+
+                const [
+                  school_number, name, department_name,
+                  grade, major, email, phone, id_card
+                ] = row;
+
+                // 跳过缺少必要字段的行
+                if (!school_number || !name) {
+                  // console.warn(`第 ${i + 1} 行缺少必要字段，已跳过`);
+                  continue;
+                }
+
+                // 处理id_card字段，防止出现"undefined"
+                let processedIdCard = '';
+                if (id_card !== undefined && id_card !== null && id_card !== '') {
+                  processedIdCard = String(id_card).trim();
+                }
+
+                // 处理phone字段，防止出现"undefined"
+                let processedPhone = '';
+                if (phone !== undefined && phone !== null && phone !== '') {
+                  processedPhone = String(phone).trim();
+                }
+                console.log('name', String(major || '').trim());
+
+                let unitInfo = await G.get('/api/model/unit', {
+                  name: String(major || '').trim(),
+                  unitId: 'all'
+                })
+
+                students.push({
+                  school_number: String(school_number).trim(),
+                  name: String(name).trim(),
+                  department_name: String(department_name || '').trim(),
+                  grade: String(grade || '').trim(),
+                  major: String(major || '').trim(),
+                  email: String(email || '').trim(),
+                  phone: processedPhone,  // 使用处理后的phone
+                  unitId: unitInfo[0].unitId,
+                  id_card: processedIdCard  // 已经处理过的id_card
+                });
+              }
+
+              console.log('解析后的学生数据:', students);
+              await this.saveStudents(students);
+
+            } catch (error) {
+              console.error('导入失败:', error);
+              // G.toask('导入失败: ' + error.message);
+            }
+          };
+
+          input.click();
+        },
+
+        async saveStudents(students) {
+          // 校验函数 - 手机号选填但格式要正确，身份证可为空但格式要正确
+          const validateStudent = (student) => {
+            const errors = [];
+
+            // 校验手机号（选填，但如果填写必须格式正确）
+            if (student.phone && student.phone !== '' && student.phone !== 'undefined' && !/^1[3-9]\d{9}$/.test(student.phone)) {
+              errors.push(`手机号格式不正确: ${student.phone}`);
+            }
+
+            // 校验身份证（非必填，但如果填写必须格式正确）
+            if (student.id_card && !/^[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]$/.test(student.id_card)) {
+              errors.push(`身份证号格式不正确: ${student.id_card}`);
+            }
+
+            return errors.length > 0 ? errors : null;
+          };
+
+          // 生成密码函数（学号后6位，不足取全部）
+          const generatePassword = (studentId) => {
+            const idStr = String(studentId);
+            const password = idStr.length > 6 ? idStr.slice(-6) : idStr;
+            return G.MD5(password); // 返回MD5加密后的密码
+          };
+
+          try {
+            let successCount = 0;
+            let skipCount = 0;
+            let invalidCount = 0;
+            let reactivatedCount = 0;
+            const invalidStudents = [];
+
+            // 处理每个学生
+            for (const student of students) {
+              console.log('student12', student);
+
+              const { name, school_number, department_name, unitId } = student;
+
+              // 先校验数据
+              const validationErrors = validateStudent(student);
+              if (validationErrors) {
+                invalidCount++;
+                invalidStudents.push({
+                  name,
+                  school_number,
+                  errors: validationErrors
+                });
+                console.log(`❌ 校验失败跳过: ${name} (${school_number}) - ${validationErrors.join(', ')}`);
+                continue;
+              }
+
+              try {
+                // 检查学生是否存在（包括逻辑删除的记录）
+                const studentExistResponse = await G.get(`/api/model/sp_students`, {
+                  student_id: school_number,
+                  unitId: 'all',
+                  state: { $in: [0, 1] }  // 查询所有状态的记录
+                });
+                
+                let existingStudent = null;
+                if (Array.isArray(studentExistResponse) && studentExistResponse.length > 0) {
+                  existingStudent = studentExistResponse.find(s => s.student_id === school_number);
+                }
+
+                // 生成密码（学号后6位MD5）
+                const password = generatePassword(school_number);
+
+                const studentData = {
+                  student_id: school_number,
+                  name: name,
+                  unitId: unitId,
+                  college: department_name,
+                  passWord: password,
+                  state: 1, // 确保状态为激活
+                  ...(student.grade && { grade: student.grade }),
+                  ...(student.major && { major: student.major }),
+                  ...(student.email && { email: student.email }),
+                  ...(student.phone && { phone: student.phone }), // 手机号可选
+                  ...(student.id_card && { id_card: student.id_card }) // 身份证可选
+                };
+
+                if (!existingStudent) {
+                  // 学生不存在，创建新记录
+                  await G.post('/api/model/sp_students', studentData);
+                  successCount++;
+                  console.log(`✅ 成功创建学生记录: ${name} (${school_number})`);
+                } else if (existingStudent.state === 0) {
+                  // 学生存在但被逻辑删除，重新激活并更新信息
+                  await G.put('/api/model/sp_students', {
+                    id: existingStudent.id,
+                    ...studentData
+                  });
+                  reactivatedCount++;
+                  console.log(`🔄 重新激活学生记录: ${name} (${school_number})`);
+                } else {
+                  // 学生存在且状态正常，更新信息
+                  await G.put('/api/model/sp_students', {
+                    id: existingStudent.id,
+                    ...studentData
+                  });
+                  skipCount++;
+                  console.log(`🔄 更新已存在学生: ${name} (${school_number})`);
+                }
+
+              } catch (error) {
+                console.error(`⚠️ 处理学生 ${name} 时出错:`, error);
+              }
+            }
+
+            // 构建结果消息
+            let message = `导入完成：`;
+            const messageParts = [];
+            
+            if (successCount > 0) {
+              messageParts.push(`新建 ${successCount} 人`);
+            }
+            if (reactivatedCount > 0) {
+              messageParts.push(`重新激活 ${reactivatedCount} 人`);
+            }
+            if (skipCount > 0) {
+              messageParts.push(`更新 ${skipCount} 人`);
+            }
+            if (invalidCount > 0) {
+              messageParts.push(`无效数据 ${invalidCount} 人`);
+            }
+            
+            const failedCount = students.length - successCount - reactivatedCount - skipCount - invalidCount;
+            if (failedCount > 0) {
+              messageParts.push(`失败 ${failedCount} 人`);
+            }
+            
+            if (messageParts.length > 0) {
+              message += messageParts.join('，');
+            } else {
+              message = '导入完成，无有效数据';
+            }
+            
+            // 显示结果
+            if (invalidCount > 0 || failedCount > 0) {
+              this.$message.warning(message);
+            } else {
+              this.$message.success(message);
+            }
+
+            return {
+              total: students.length,
+              success: successCount,
+              reactivated: reactivatedCount,
+              skipped: skipCount,
+              failed: failedCount,
+              invalid: invalidCount,
+              invalidStudents,
+              message
+            };
+
+          } catch (error) {
+            console.error('💥 保存学生信息出错:', error);
+            throw error;
+          }
+        },
+
+
+        /* 11111111111111111111111111111111111vis知识图谱11111111111111111111111111111111111111111111 */
+        destroyNetwork(done) {
+          if (this.network) {
+            // console.log("销毁网络",this.network);
+
+            this.network.destroy();
+            // console.log("销毁网络",this.network);
+
+            this.network = null;
+            // console.log("销毁网络",this.network);
+            console.log("销毁网络", done);
+
+
+            if (done) {
+              done(); // 必须调用，才能关闭对话框
+            }
+          }
+        },
+        // 初始化network
+        init() {
+          this.$nextTick(() => {
+            // 使用 $nextTick 方法，它会在下次 DOM 更新循环结束之后执行回调函数，
+            // 确保相关的 DOM 操作在元素渲染完成后执行，常用于依赖于 DOM 状态更新后的操作
+            //1.创建一个nodes对象，用于存储网络拓扑图中的节点数据
+            this.nodes = new vis.DataSet([]);
+            //2.创建一个edges对象，用于存储网络拓扑图中的边（连线）数据
+            this.edges = new vis.DataSet([]);
+            // 3.创建一个网络拓扑图
+            // 通过 document.getElementById 方法获取页面中 id 为 "network_id" 的 DOM 元素，
+            // 这个元素将作为网络拓扑图的容器
+            this.container = document.getElementById("network_id");
+            // 4.创建datas对象
+            // 用于后续初始化网络拓扑图时传递数据
+            this.datas = {
+              nodes: this.nodes,
+              edges: this.edges,
+            };
+            // 5.全局配置
+            this.options = {
+              autoResize: true, //网络将自动检测其容器的大小调整，并相应地重绘自身，若为true，则会自动调整大小
+              locale: "cn", //语言设置：工具栏显示中文
+              //设置语言
+              locales: {
+                cn: {
+                  //工具栏中文翻译
+                  edit: "编辑",
+                  del: "删除当前节点或关系",
+                  back: "返回",
+                  addNode: "添加节点",
+                  addEdge: "添加连线",
+                  editNode: "编辑节点",
+                  editEdge: "编辑连线",
+                  addDescription: "点击空白处可添加节点",
+                  edgeDescription: "点击某个节点拖拽连线可连接另一个节点",
+                  editEdgeDescription: "可拖拽连线改变关系",
+                  createEdgeError: "无法将边连接到集群",
+                  deleteClusterError: "无法删除集群.",
+                  editClusterError: "无法编辑群集'",
+                },
+              },
+              //该配置项主要用来生成一个可视化的配置器
+              // configure 配置项相关，目前 enabled 设置为 false 表示不启用可视化配置器，
+              // filter 规定了配置器可配置的对象（节点和边），container 指定配置器所在的容器（即网络拓扑图的容器），
+              // showButton 为 true 表示显示相关操作按钮（不过目前由于 enabled 为 false 暂不生效）
+              configure: {
+                enabled: false,
+                filter: "nodes,edges",
+                container: this.container,
+                showButton: true,
+              },
+              // 组模块
+              groups: {
+                // useDefaultGroups 为 true 表示使用默认的分组设置（具体默认设置可能由库本身决定），
+                useDefaultGroups: true,
+                myGroupId: {},
+                1: {
+                  shape: "circle",
+                  color: { background: "#78e08f" },
+                  font: { color: "white" },
+                },
+                // animal: {
+                //   shape: "dot",
+                // color: { background: "#7ed6df" },
+                // },
+                2: {
+                  shape: "circle",
+                  color: { background: "#69c4ff" },
+                  font: { color: "white" },
+                },
+                3: {
+                  shape: "circle",
+                  color: { background: "#a7d3f5" },
+                  font: { color: "white" },
+                },
+                4: {
+                  shape: "circle",
+                  color: { background: "#f9c3d3" },
+                  font: { color: "white" },
+                },
+                5: {
+                  shape: "circle",
+                  color: { background: "#ff8c94" },
+                  font: { color: "white" },
+                },
+                6: {
+                  shape: "circle",
+                  color: { background: "#ff6b6b" },
+                  font: { color: "white" },
+                }
+              },
+
+              // 设置节点样式
+              nodes: {
+                shape: "ellipse", //节点的外观。为circle时label显示在节点内，为dot时label显示在节点下方
+                // size: 30, //节点的大小，
+                shadow: false, //如果为true，则节点使用默认设置投射阴影。
+                font: {
+                  //字体配置
+                  size: 20,
+                  color: "rgb(117, 218, 167)",
+                  align: "center",
+                },
+                color: {
+                  border: "transparent", //节点边框颜色
+                  background: "#fd91b7", //节点背景颜色
+                  highlight: {
+                    //节点选中时状态颜色
+                    border: "rgb(117, 218, 167)",
+                    background: "rgb(117, 218, 167)",
+                  },
+                  hover: {
+                    //节点鼠标滑过时状态颜色
+                    border: "#dff9fb",
+                    background: "#88dab1",
+                  },
+                },
+                margin: 5, //当形状设置为box、circle、database、icon、text；label的边距
+                widthConstraint: 100, //设置数字，将节点的最小和最大宽度设为该值,当值设为很小的时候，label会换行，节点会保持一个最小值，里边的内容会换行
+                borderWidth: 1, //节点边框宽度，单位为px
+                borderWidthSelected: 3, //节点被选中时边框的宽度，单位为px
+                labelHighlightBold: false, //确定选择节点时标签是否变为粗体
+              },
+              // 边线配置
+              // 对网络拓扑图中边（连线）的样式、长度、颜色、字体以及连线的平滑度、箭头等属性进行配置，
+              // 例如控制连线宽度、不同交互状态下的颜色变化、是否显示阴影、连线是否平滑（曲线还是直线）以及箭头指向等
+              edges: {
+                width: 1,
+                length: 200,// 原始的连线长度（后续会根据不同组间的设置覆盖）
+                color: {
+                  color: "#848499",
+                  highlight: "rgb(117, 218, 167)",
+                  hover: "#88dab1",
+                  inherit: "from",
+                  opacity: 1.0,
+                },
+                font: {
+                  color: "#343434",
+                  size: 18, // px
+                  face: "arial",
+                  background: "none",
+                  strokeWidth: 2, // px
+                  strokeColor: "#ffffff",
+                  align: "horizontal",
+                  multi: false,
+                  vadjust: 0,
+                  bold: {
+                    color: "#343434",
+                    size: 14, // px
+                    face: "arial",
+                    vadjust: 0,
+                    mod: "bold",
+                  },
+                  ital: {
+                    color: "#343434",
+                    size: 14, // px
+                    face: "arial",
+                    vadjust: 0,
+                    mod: "italic",
+                  },
+                  boldital: {
+                    color: "#343434",
+                    size: 14, // px
+                    face: "arial",
+                    vadjust: 0,
+                    mod: "bold italic",
+                  },
+                  mono: {
+                    color: "#343434",
+                    size: 15, // px
+                    face: "courier new",
+                    vadjust: 2,
+                    mod: "",
+                  },
+                },
+                shadow: false,
+                smooth: {
+                  //设置两个节点之前的连线的状态
+                  enabled: true, //默认是true，设置为false之后，两个节点之前的连线始终为直线，不会出现贝塞尔曲线
+                },
+                arrows: { to: true }, //箭头指向to
+              },
+              // 布局
+              layout: {
+                randomSeed: 1, //配置每次生成的节点位置都一样，参数为数字1、2等
+                // hierarchical: {
+                //   direction: "DU", //UD:上下 DU:下上 LR:左右 RL:右左
+                //   sortMethod: "directed",
+                // }, //层级结构显示}
+              },
+              //物理引擎-计算节点之前斥力，进行自动排列的属性
+              physics: {
+                enabled: true, //默认是true，设置为false后，节点将不会自动改变，拖动谁谁动。不影响其他的节点
+                // enabled属性用于控制物理引擎是否启用。当设置为true时，物理引擎生效，节点之间会基于相关物理规则（如斥力等）自动排列；
+                // 若设置为false，则节点失去自动排列的能力，只有手动拖动某个节点时，该节点才会移动，不会影响其他未被拖动的节点位置。
+
+                barnesHut: {
+                  gravitationalConstant: -12000,
+                  // 引力常量，用于控制节点之间的引力大小，值为负数表示是吸引力的作用方向，具体数值大小影响吸引力的强度，
+                  // 该值与其他参数共同作用来决定节点在布局中的相对位置关系。
+                  centralGravity: 0.3,
+                  // 中心引力系数，决定了整体布局向中心聚集的趋势强度，取值范围通常在0到1之间，
+                  // 该值越大，节点越倾向于向整个布局的中心位置聚集。
+                  springLength: 120,
+                  // 弹性长度，可理解为节点之间通过类似弹簧连接时的原始长度，当节点间距离偏离这个长度时，会基于弹簧系数产生相应的作用力，
+                  // 用于调整节点之间的间距，使其在一定程度上保持相对合理的分布。
+                  springConstant: 0.04,
+                  // 弹簧系数，决定了节点之间类似弹簧连接时的弹性强度，即当节点间距偏离弹簧长度时，该系数决定了节点受到的拉力或推力大小，
+                  // 与弹簧长度配合影响节点的动态排列效果。
+                  damping: 0.09,
+                  // 阻尼系数，用于模拟物理世界中的摩擦力等阻尼效果，控制节点在运动过程中的减速情况，避免节点无限制地来回摆动或运动，
+                  // 使节点的运动能更自然、平稳地趋于稳定状态。
+                  avoidOverlap: 0,
+                  // 避免重叠系数（具体含义可能因库的实现有所差异），通常用于控制节点之间尽量不出现重叠的程度，
+                  // 值越大越倾向于严格避免节点重叠，这里设置为0可能表示不进行相关的强力避免重叠处理或采用默认的较弱处理方式。
+                },
+              },
+              //用于所有用户与网络的交互。处理鼠标和触摸事件以及导航按钮和弹出窗口
+              interaction: {
+                hover: true,
+                // 当鼠标悬停（hover）在节点或连线上时，触发相应的交互效果（比如改变样式等），这里设置为true表示启用该交互功能。
+                dragNodes: true, //是否能拖动节点
+                // 设置为true表示允许用户通过鼠标拖动节点来改变其在网络拓扑图中的位置，若为false则禁止拖动节点操作。
+                dragView: true, //是否能拖动画布
+                // 如果设置为true，用户可以通过鼠标拖动整个网络拓扑图的视图（画布）来进行平移查看不同区域，若为false则不能进行此操作。
+                hover: true, //鼠标移过后加粗该节点和连接线
+                // 再次出现的hover属性（这里可能存在代码重复或可优化的情况，但功能上同样是控制鼠标悬停交互效果），
+                // 设置为true表示当鼠标悬停在节点或连线上时，相应的节点和连接线会以加粗等方式突出显示，便于用户识别和查看。
+                multiselect: true, //按 ctrl 多选
+                // 设置为true后，用户可以通过按住Ctrl键（在常见的操作系统交互习惯下）来实现多选节点或其他元素的操作，方便批量处理。
+                selectable: true, //是否可以点击选择
+                // 若为true，则用户可以通过鼠标点击来选中节点等元素，选中后可进行后续相关的操作（比如查看属性、删除等），若为false则禁止点击选择操作。
+                selectConnectedEdges: true, //选择节点后是否显示连接线
+                // 当用户选中某个节点时，设置为true会自动显示与该节点相连接的所有连接线，便于查看节点之间的关联关系，若为false则不显示相关连接线。
+                hoverConnectedEdges: true, //鼠标滑动节点后是否显示连接线
+                // 当鼠标悬停在某个节点上时，设置为true会显示与该节点相关的连接线，方便用户直观了解节点的连接情况，若为false则不进行此显示。
+                hideEdgesOnDrag: true, //拖动视图时不会绘制边
+                // 在拖动画布（视图）的过程中，设置为true表示暂时隐藏连接线，这样可以减少拖动过程中的视觉干扰，使视图拖动更流畅，
+                // 拖动结束后连接线会恢复显示，若为false则拖动时连接线依然正常显示。
+                zoomView: true, //是否能缩放画布
+                // 设置为true表示允许用户通过鼠标滚轮等方式对整个网络拓扑图的视图进行缩放操作，方便查看不同比例下的布局情况，若为false则禁止缩放操作。
+              },
+            };
+
+            // 6.初始化网络拓扑图
+            this.network = new vis.Network(this.container, this.datas, this.options);
+
+            this.network.moveTo({ scale: 0.2 });
+          });
+
+        },
+        //扩展节点 增加nodes和edges集合参数
+        addNetworkParams(param) {
+          let colorList = ["#78e08f", "#69c4ff", "#a7d3f5", "#f9c3d3", "#ff8c94", "#ff6b6b"]
+          //添加节点
+          // for (var i = 0; i < param.nodes.length; i++) {
+          //   var node = param.nodes[i];
+          //   // console.log("node.size", node.size);
+          //   // console.log("node.score", node.score);
+          //   if (node.score == 0) {
+          //     this.nodes.add({
+          //       label: node.name,
+          //       size: node.size,
+          //       color: "#ccc",
+          //       ...node,
+          //     });
+          //   } else if (node.score <= 60) {
+          //     this.nodes.add({
+          //       label: node.name,
+          //       size: node.size,
+          //       color: "#409EFF",
+          //       ...node,
+          //     });
+          //   }else if (node.score <= 75) {
+          //     this.nodes.add({
+          //       label: node.name,
+          //       size: node.size,
+          //       color: "#78e08f",
+          //       ...node,
+          //     });
+          //   } else if (node.score <= 90) {
+          //     this.nodes.add({
+          //       label: node.name,
+          //       size: node.size,
+          //       color: "#ff8f00",
+          //       ...node,
+          //     });
+          //   } else if (node.score <= 100) {
+          //     this.nodes.add({
+          //       label: node.name,
+          //       size: node.size,
+          //       color: "#ff6000",
+          //       ...node,
+          //     });
+          //   } else {
+          //     this.nodes.add({
+          //       label: node.name,
+          //       size: node.size,
+          //       color: "#ff6b6b",
+          //       ...node,
+          //     });
+          //   }
+          //   // console.log("nodes=", this.nodes.get());
+          // }
+
+
+          for (var i = 0; i < param.nodes.length; i++) {
+            var node = param.nodes[i];
+            let color = "#ccc"; // 默认颜色
+            if (node.score == 0) {
+              color = "#ccc";
+            } else if (node.score < 60) {
+              color = "#0E72CC";
+            } else if (node.score < 70) {
+              color = "#6CA30F";
+            } else if (node.score < 80) {
+              color = "#F59311";
+            } else if (node.score < 90) {
+              color = "#78e08f";
+            } else if (node.score <= 100) {
+              color = "#16AFCC";
+            } else {
+              color = "#ff6b6b";
+            }
+            // (node.score > 0 && node.score <= 100) {
+            //   // 根据分值动态生成绿色，分值越高绿色越深    红和蓝小于绿色，绿色大于60保证是绿色
+            //   let greenValue = Math.floor(255 - (node.score - 60) * 4.75); // 分值范围映射到绿色分量(120到225)
+            //   greenValue = Math.max(140, Math.min(greenValue, 225)); // 限制范围在140-225之间
+
+            //   // 红色和蓝色分量设置为绿色分量的一半，确保颜色显绿色
+            //   let redBlueValue = Math.floor(greenValue * 0.5);
+
+            //   color = `rgb(${redBlueValue}, ${greenValue}, ${redBlueValue})`; // 动态绿色
+            // } else {
+            //   color = "#ff6b6b"; // 超过100分的颜色
+            // }
+
+            this.nodes.add({
+              label: node.name,
+              size: node.size,
+              color: color,
+              ...node,
+            });
+          }
+
+          //添加关系
+          for (var i = 0; i < param.edges.length; i++) {
+            var edge = param.edges[i];
+            this.edges.add({
+              ...edge,
+            });
+          }
+        },
+        //获取数据
+        async getNetList(StudentId, spcourseId) {
+          // console.log("StudentId=", StudentId);
+          // const res = await G.get('/v1/students/chapter', { studentId: StudentId, courseId: courseId })
+          // console.log("res=", res);
+          const res = await G.get('{JAVAURL}/sp-chapter/list2', { courseId: spcourseId || '1313921323726012416' })
+          console.log("源数据getNetList(res)", res);
+          // SpChapter(id=1, name=数据结构, type=1, major=null, introduce=null, classHour=1, parentId=0, spCourseId=2, remark=null, status=1, createTime=null, createBy=null, createTimeString=null, updateTime=null, updateTimeString=null, state=1, updateBy=null, unitId=cqcetSpark)
+          /* 11111111111111111111111111111111111反向点亮知识图谱代码11111111111111111111111111111111111111111111 */
+          if (Array.isArray(res.data)) {
+            // 倒装 chapter 数组
+            let chapter = res.data;
+            // let chapter = res.data.reverse();
+
+            //学生得分
+            // 这里要求每个知识点学生的平均分
+            let studentGrade = await this.NetworkgetstudentGrades(StudentId, spcourseId);
+            // 这里要求每个知识点的总分
+            let chapterGrade = await this.NetworkchapterGrade(spcourseId);
+            // console.log("studentGrade", studentGrade);
+            // console.log("chapterGrade", chapterGrade);
+            if (studentGrade.data && chapterGrade.data) {
+              // 将 data 数组转换成以 spChapterId 为键的对象
+              function convertArrayToMap(dataArray) {
+                // console.log("dataArray", dataArray);
+                const resultMap = {};
+                dataArray.forEach(item => {
+                  resultMap[item.spChapterId] = { grade: parseFloat(item.grade) || 0 }; // 确保 grade 是数字类型
+                });
+                return resultMap;
+              }
+              // 转换 studentGrades 和 chapterGrades
+              // console.log("studentGrade", studentGrade);
+              // console.log("studentGrade.data", studentGrade.data);
+
+              let studentGradesMap = convertArrayToMap(studentGrade.data);
+              let chapterGradesMap = convertArrayToMap(chapterGrade.data);
+              // console.log("studentGradesMap:", studentGradesMap);
+              // console.log("chapterGradesMap:", chapterGradesMap);
+
+              let chapterObj = {}//知识点对象
+
+              for (let i = 0; i < chapter.length; i++) {
+                // 1、
+                chapter[i].index = i;           // 为每个章节节点添加索引（顺序号）
+                chapter[i].children = [];       // 初始化每个节点的 children 数组（用于存储子节点）
+                // chapterObj[chapter[i].id] = chapter[i]; // 使用章节 id 作为 key，将节点存入 chapterObj 对象
+                // // 2、
+                // if (chapterObj[chapter[i].parentId]) chapterObj[chapter[i].parentId].children.push(chapter[i]) //如果父节点存在，则将当前节点 chapter[i] 添加到父节点的 children 数组中
+                // 3、
+                // 为每个节点填充默认的总分和学生得分，方便后续计算百分比或反向更新父节点得分
+                chapter[i].totalGrade = chapterGradesMap[chapter[i].id]
+                  && chapterGradesMap[chapter[i].id].grade ? chapterGradesMap[chapter[i].id].grade : 0
+                chapter[i].grade = studentGradesMap[chapter[i].id]
+                  && studentGradesMap[chapter[i].id].grade ? studentGradesMap[chapter[i].id].grade : 0
+                // chapterGrade[chapter[i].id] && chapterGrade[chapter[i].id].grade：
+                // 如果 chapterGrade[chapter[i].id] 存在且其中的 grade 有值，则取 grade。
+                // 如果不存在（undefined），则跳过此条件。
+                // ? chapterGrade[chapter[i].id].grade : 0：
+                // 如果上面的条件成立，则取 grade 的值。
+                // 如果不成立，totalGrade 赋值为 0（默认值）。
+              }
+              // console.log("chapterObj", chapterObj);
+              console.log("准备好的数据chapter", chapter);
+
+              // 1. 构建节点哈希表
+              const nodeMap = {};
+              chapter.forEach(node => {
+                nodeMap[node.id] = { ...node, children: [], processed: false }; // 初始化
+              });
+
+              // 2. 构建父子关系
+              chapter.forEach(node => {
+                if (node.parentId && nodeMap[node.parentId]) {
+                  nodeMap[node.parentId].children.push(nodeMap[node.id]);
+                }
+              });
+
+              // 3. 递归函数：累加叶子节点的分数到父节点
+              function updateParentGrades(node) {
+                // 如果节点是叶子节点，直接返回当前的 totalGrade 和 grade
+                if (!node.children.length) {
+                  return { totalGrade: node.totalGrade, grade: node.grade };
+                }
+
+                // 累加所有子节点的分数
+                node.children.forEach(child => {
+                  const childGrades = updateParentGrades(child); // 递归更新子节
+                  // 只有当子节点的 grade 不为 0 时，才进行累加
+                  if (childGrades.grade !== 0) {
+                    node.totalGrade += childGrades.totalGrade;
+                    node.grade += childGrades.grade;
+                  }
+                });
+
+                // 返回当前节点的总分，继续向上传递
+                return { totalGrade: node.totalGrade, grade: node.grade };
+              }
+
+              // 4. 查找根节点并更新分数
+              chapter.forEach(node => {
+                // console.log("nodeMap[node.id]", nodeMap[node.id]);
+
+                if (!nodeMap[node.parentId]) {
+                  updateParentGrades(nodeMap[node.id]); // 从根节点开始递归
+                }
+              });
+
+              chapter = Object.values(nodeMap);
+
+              //计算百分比
+              for (let i = 0; i < chapter.length; i++) {
+                chapter[i].score = !chapter[i].totalGrade ? 0 : parseInt(chapter[i].grade / chapter[i].totalGrade * 100)
+                // console.log("chapter[i].grade2", chapter[i].grade);
+                // console.log("chapter[i].totalGrade2", chapter[i].totalGrade);
+                // console.log("chapter[i].score", chapter[i].score);
+              }
+              console.log("更新分值完成的数据chapter2", chapter);
+            }
+            /* 11111111111111111111111111111111111反向点亮知识图谱代码11111111111111111111111111111111111111111111 */
+            res.data = chapter
+
+            // 清空数组，避免重复添加
+            this.nodesArray = [];
+            this.edgesArray = [];
+            // 遍历数据生成节点数组
+            res.data.forEach(item => {
+              //去掉5级和6级的子节点
+              if (item.type != '5' && item.type != '6') {
+                this.nodesArray.push({
+                  id: item.id,
+                  label: item.name,
+                  group: item.type,
+                  size: item.type == 1 ? 80 :
+                    item.type == 0 ? 80 :
+                      item.type == 2 ? 70 :
+                        item.type == 3 ? 60 :
+                          item.type == 4 ? 50 :
+                            item.type == 5 ? 40 : 30, // 默认值
+                  score: item.score
+                });
+              }
+            });
+
+            // console.log("nodesArray=", this.nodesArray);
+
+            // 遍历数据生成关系数组
+            res.data.forEach(item => {
+              //去掉5级和6级的子节点
+              if (item.type != '5' && item.type != '6') {
+                if (item.parentId) { // 确保 parentId 存在
+                  this.edgesArray.push({
+                    from: item.id,
+                    to: item.parentId,
+                    // label: item.type // 可选
+                  });
+                }
+              }
+
+            });
+            // console.log("edgesArray=", this.edgesArray);
+
+            var param = { nodes: this.nodesArray, edges: this.edgesArray };
+            // console.log("param.nodes=", param.nodes);
+
+            this.addNetworkParams(param);
+
+          }
+
+
+        },
+        // 获取学生成绩数据
+        async NetworkgetstudentGrades(StudentId, spcourseId) {
+          let studentGrades = await G.get('{JAVAURL}/sp-chapter/getstudentGrade1', { studentId: StudentId || '1313554697507831808', courseId: spcourseId || '1313921323726012416' })
+          console.log("学生平均成绩studentGrades=", studentGrades);
+          return studentGrades
+        },
+        // 获取知识点总成绩
+        async NetworkchapterGrade(spcourseId) {
+          let chapterGrade = await G.get('{JAVAURL}/sp-chapter/chapterGrade', { courseId: spcourseId || '1313921323726012416' })
+          console.log("知识点总成绩chapterGrade=", chapterGrade);
+          return chapterGrade
+        },
+        /* 111111111111111111111111111111111111vis知识图谱1111111111111111111111111111111111111111111 */
+
+      },
+      mounted: function (query) {
+        _this = this
+      }
+    }));
+  })(Y)
+</script>
+<style scoped>
+
+</style>

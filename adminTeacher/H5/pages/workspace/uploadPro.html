@@ -1,0 +1,2124 @@
+<template>
+    <master title="项目解析" :active-path="'/pages/workspace/index'">
+        <!-- 加载状态 -->
+        <div class="loading-container" v-if="isLoading">
+            <div class="loading-spinner"></div>
+            <p>加载项目结构中...</p>
+        </div>
+
+        <!-- 上传区域 -->
+        <div class="upload-container" v-else-if="!isUploading && !projectStructure">
+            <!-- 项目压缩包上传 -->
+            <div class="upload-section">
+                <h3 class="upload-title">上传项目压缩包</h3>
+                <div class="upload-box" @click="triggerUpload" @dragover.prevent @drop="handleDrop">
+                    <div class="upload-icon">
+                        <svg class="icon" viewBox="0 0 1024 1024">
+                            <path
+                                d="M877.252 296.188l-173.946-173.952a70.532 70.532 0 0 0-99.756 0l-351.72 351.73 173.952 173.946a23.51 23.51 0 0 0 33.25 0l385.006-385.006a23.51 23.51 0 0 0 0-33.25zm-15.802 289.644H162.55a23.51 23.51 0 0 1-23.51-23.51V162.55a23.51 23.51 0 0 1 23.51-23.51h188.08l173.946-173.952a70.532 70.532 0 0 1 99.756 0L854.944 112.29H861.46a23.51 23.51 0 0 1 23.51 23.51v400.862a23.51 23.51 0 0 1-23.51 23.51z">
+                            </path>
+                        </svg>
+                    </div>
+                    <p class="upload-text">拖拽项目压缩包到此或点击上传</p>
+                    <p class="upload-tip">支持.zip .rar格式，大小不超过100MB</p>
+                    <input type="file" ref="fileInput" style="display: none" accept=".zip,.rar"
+                        @change="handleFileSelect">
+                </div>
+                <button class="parse-btn" @click="parseProject" :disabled="!selectedFile">解析项目</button>
+            </div>
+        </div>
+
+        <!-- 解析进度 -->
+        <div class="progress-container" v-if="isUploading">
+            <button class="parse-progress-btn">
+                <svg class="icon" viewBox="0 0 1024 1024">
+                    <path
+                        d="M877.252 296.188l-173.946-173.952a70.532 70.532 0 0 0-99.756 0l-351.72 351.73 173.952 173.946a23.51 23.51 0 0 0 33.25 0l385.006-385.006a23.51 23.51 0 0 0 0-33.25zm-15.802 289.644H162.55a23.51 23.51 0 0 1-23.51-23.51V162.55a23.51 23.51 0 0 1 23.51-23.51h188.08l173.946-173.952a70.532 70.532 0 0 1 99.756 0L854.944 112.29H861.46a23.51 23.51 0 0 1 23.51 23.51v400.862a23.51 23.51 0 0 1-23.51 23.51z">
+                    </path>
+                </svg>
+                解析项目
+            </button>
+            <div class="progress-info">
+                <span>解析进度</span>
+                <span>{{ progress }}%</span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" :style="{ width: progress + '%' }"></div>
+            </div>
+        </div>
+
+        <!-- 项目结构 -->
+        <div class="structure-container" v-if="projectStructure">
+            <div class="structure-header">
+                <h3>项目结构</h3>
+                <button class="reupload-btn" @click="resetUpload">重新上传</button>
+            </div>
+            <div class="structure-content">
+                <div class="project-tree">
+                    <!-- 项目树结构 -->
+                    <!-- 递归渲染项目树结构 -->
+                    <div v-if="projectTree && projectTree.length > 0">
+                        <div v-for="(item, index) in projectTree" :key="index">
+                            <tree-node :node="item" :level="0" @file-click="handleFileClick"
+                                @toggle="toggleTreeNode"></tree-node>
+                        </div>
+                    </div>
+                    <div v-else class="no-project-message">
+                        暂无项目结构
+                    </div>
+                </div>
+
+                <!-- 递归树节点组件已在Vue组件中定义 -->
+                <div class="method-list">
+                    <h4>{{ selectedFileName }} 方法列表</h4>
+                    <table class="method-table">
+                        <thead>
+                            <tr>
+                                <th>方法名</th>
+                                <th>返回类型</th>
+                                <th>参数列表</th>
+                                <th>访问修饰符</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-if="methodList.length === 0">
+                                <td colspan="4" style="text-align: center; color: #909399; padding: 20px;">无</td>
+                            </tr>
+                            <tr v-else v-for="(method, index) in methodList" :key="index">
+                                <td style="cursor: pointer; color: #409eff;" @click="handleMethodClick(method.name)">{{
+                                    method.name }}</td>
+                                <td>{{ method.returnType }}</td>
+                                <td>{{ method.params }}</td>
+                                <td>{{ method.modifier }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 新PDF上传框 -->
+            <div class="upload-section" style="width: 100%; margin-top: 30px;">
+                <h3 class="upload-title">PDF上传</h3>
+
+                <!-- PDF预览区域 -->
+                <div v-if="uploadedPdfId"
+                    style="margin-bottom: 20px; padding: 15px; background-color: #f5f7fa; border-radius: 4px; border: 1px solid #e4e7ed; cursor: pointer;"
+                    @click="openPdfInNewWindow">
+                    <div style="display: flex; align-items: center;">
+                        <svg class="icon" viewBox="0 0 1024 1024"
+                            style="width: 48px; height: 48px; color: #409EFF; margin-right: 15px;">
+                            <path
+                                d="M880 184H712v-64c0-4.4-3.6-8-8-8h-56c-4.4 0-8 3.6-8 8v64H384v-64c0-4.4-3.6-8-8-8h-56c-4.4 0-8 3.6-8 8v64H144c-17.7 0-32 14.3-32 32v664c0 17.7 14.3 32 32 32h736c17.7 0 32-14.3 32-32V216c0-17.7-14.3-32-32-32z m-40 656H184V460h656v380z m0-448H184V256h176v48c0 4.4 3.6 8 8 8h56c4.4 0 8-3.6 8-8v-48h256v48c0 4.4 3.6 8 8 8h56c4.4 0 8-3.6 8-8v-48h176v136z">
+                            </path>
+                        </svg>
+                        <div>
+                            <p style="font-size: 16px; font-weight: 500; margin: 0;">{{ uploadedPdfName }}</p>
+                            <p style="color: #606266; font-size: 14px; margin: 5px 0 0 0;">已上传成功 - 点击在新窗口查看</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 上传区域，仅在未上传时显示 -->
+                <div v-else>
+                    <div class="upload-box" @click="triggerNewPdfUpload" @dragover.prevent @drop="handleNewPdfDrop">
+                        <div class="upload-icon">
+                            <svg class="icon" viewBox="0 0 1024 1024">
+                                <path
+                                    d="M877.252 296.188l-173.946-173.952a70.532 70.532 0 0 0-99.756 0l-351.72 351.73 173.952 173.946a23.51 23.51 0 0 0 33.25 0l385.006-385.006a23.51 23.51 0 0 0 0-33.25zm-15.802 289.644H162.55a23.51 23.51 0 0 1-23.51-23.51V162.55a23.51 23.51 0 0 1 23.51-23.51h188.08l173.946-173.952a70.532 70.532 0 0 1 99.756 0L854.944 112.29H861.46a23.51 23.51 0 0 1 23.51 23.51v400.862a23.51 23.51 0 0 1-23.51 23.51z">
+                                </path>
+                            </svg>
+                        </div>
+                        <p class="upload-text">{{ newSelectedPdf ? newSelectedPdf.name : '拖拽PDF文件到此或点击上传' }}</p>
+                        <p class="upload-tip">支持.pdf格式，大小不超过100MB</p>
+                        <input type="file" ref="newPdfInput" style="display: none" accept=".pdf"
+                            @change="handleNewPdfSelect">
+                    </div>
+                    <button class="parse-btn" @click="uploadNewPdf" :disabled="!newSelectedPdf || isNewPdfUploading">
+                        {{ isNewPdfUploading ? '上传中...' : '上传PDF' }}
+                    </button>
+                    <div v-if="isNewPdfUploading" style="margin-top: 10px;">
+                        <div
+                            style="width: 100%; background-color: #f0f0f0; border-radius: 4px; height: 10px; overflow: hidden;">
+                            <div style="background-color: #409EFF; height: 100%; border-radius: 4px; transition: width 0.3s;"
+                                :style="{ width: newPdfUploadProgress + '%' }"></div>
+                        </div>
+                        <p style="margin-top: 5px; font-size: 14px;">{{ newPdfUploadProgress }}%</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 方法详情弹窗 -->
+            <div class="method-modal" v-if="showMethodModal">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3>{{ currentMethodDetail.method_name || '方法详情' }} 方法详情</h3>
+                        <span class="modal-close" @click="closeMethodModal">×</span>
+                    </div>
+                    <div class="modal-body">
+                        <div class="method-code">
+                            <h4>方法代码：</h4>
+                            <pre>{{ currentMethodDetail.code || '加载中...' }}</pre>
+                        </div>
+                        <div class="question-section">
+                            <h4>出题区域：</h4>
+                            <div class="question-type-select">
+                                <label>题目类型：</label>
+                                <select v-model="selectedQuestionType">
+                                    <option value="single">单选题</option>
+                                    <option value="multiple">多选题</option>
+                                    <option value="choice">选择题</option>
+                                    <option value="judge">判断题</option>
+                                    <option value="essay">简答题</option>
+                                    <option value="coding">编程题</option>
+                                </select>
+                            </div>
+                            <div class="question-form">
+                                <div class="form-item">
+                                    <label>题目内容：</label>
+                                    <textarea v-model="questionContent" rows="4" placeholder="请输入题目内容..."></textarea>
+                                </div>
+                                <div v-if="['single', 'multiple', 'choice'].includes(selectedQuestionType)"
+                                    class="options-section">
+                                    <label>选项：</label>
+                                    <div v-for="(option, i) in questionOptions" :key="i" class="option-item">
+                                        <input type="text" v-model="option.text" placeholder="选项内容" />
+                                        <input type="checkbox" v-model="option.isCorrect" />
+                                        <span>正确答案</span>
+                                    </div>
+                                    <button class="add-option-btn" @click="addOption">添加选项</button>
+                                </div>
+                                <div v-if="selectedQuestionType === 'judge'" class="judge-section">
+                                    <label>正确答案：</label>
+                                    <input type="radio" v-model="judgeAnswer" value="true" /> 正确
+                                    <input type="radio" v-model="judgeAnswer" value="false" /> 错误
+                                </div>
+                                <div v-if="selectedQuestionType === 'essay'" class="essay-section">
+                                    <label>参考答案：</label>
+                                    <textarea v-model="essayAnswer" rows="4" placeholder="请输入参考答案..."></textarea>
+                                </div>
+                                <div v-if="selectedQuestionType === 'coding'" class="coding-section">
+                                    <label>参考答案：</label>
+                                    <textarea v-model="codingAnswer" rows="8" placeholder="请输入参考答案代码..."></textarea>
+                                </div>
+                                <button class="submit-question-btn" @click="submitQuestion">生成题目</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 新视频上传框 -->
+            <div class="upload-section" style="width: 100%;">
+                <h3 class="upload-title">视频上传</h3>
+
+                <!-- 视频预览区域 -->
+                <div v-if="uploadedVideoId"
+                    style="margin-bottom: 20px;display: flex;justify-content: center;align-items: center; cursor: pointer;"
+                    @click="openVideoInNewWindow">
+                    <video :src="'/file/' + uploadedVideoId" controls
+                        style="width: 100%; max-width: 600px; height: auto; border: 1px solid #ddd; border-radius: 4px;">
+                        您的浏览器不支持视频播放
+                    </video>
+                    <div
+                        style="position: absolute; bottom: 10px; right: 10px; background: rgba(0,0,0,0.5); color: white; padding: 5px 10px; border-radius: 4px; font-size: 14px;">
+                        点击在新窗口查看
+                    </div>
+                </div>
+
+                <!-- 上传区域，仅在未上传时显示 -->
+                <div v-else>
+                    <div class="upload-box" @click="triggerNewVideoUpload" @dragover.prevent @drop="handleNewVideoDrop">
+                        <div class="upload-icon">
+                            <svg class="icon" viewBox="0 0 1024 1024">
+                                <path
+                                    d="M877.252 296.188l-173.946-173.952a70.532 70.532 0 0 0-99.756 0l-351.72 351.73 173.952 173.946a23.51 23.51 0 0 0 33.25 0l385.006-385.006a23.51 23.51 0 0 0 0-33.25zm-15.802 289.644H162.55a23.51 23.51 0 0 1-23.51-23.51V162.55a23.51 23.51 0 0 1 23.51-23.51h188.08l173.946-173.952a70.532 70.532 0 0 1 99.756 0L854.944 112.29H861.46a23.51 23.51 0 0 1 23.51 23.51v400.862a23.51 23.51 0 0 1-23.51 23.51z">
+                                </path>
+                            </svg>
+                        </div>
+                        <p class="upload-text">{{ newSelectedVideo ? newSelectedVideo.name : '拖拽视频文件到此或点击上传' }}</p>
+                        <p class="upload-tip">支持.mp4 .avi .mov .wmv格式，大小不超过1GB</p>
+                        <input type="file" ref="newVideoInput" style="display: none" accept=".mp4,.avi,.mov,.wmv"
+                            @change="handleNewVideoSelect">
+                    </div>
+                    <button class="parse-btn" @click="uploadNewVideo"
+                        :disabled="!newSelectedVideo || isNewVideoUploading">
+                        {{ isNewVideoUploading ? '上传中...' : '上传视频' }}
+                    </button>
+                    <div v-if="isNewVideoUploading" style="margin-top: 10px;">
+                        <div
+                            style="width: 100%; background-color: #f0f0f0; border-radius: 4px; height: 10px; overflow: hidden;">
+                            <div style="background-color: #409EFF; height: 100%; border-radius: 4px; transition: width 0.3s;"
+                                :style="{ width: newVideoUploadProgress + '%' }"></div>
+                        </div>
+                        <p style="margin-top: 5px; font-size: 14px;">{{ newVideoUploadProgress }}%</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 图片上传区域 -->
+            <div class="upload-section" style="width: 100%; margin-top: 30px;">
+                <h3 class="upload-title">图片上传</h3>
+
+                <!-- 已上传图片预览区域 -->
+                <div v-if="uploadedImagesInfo.length > 0" style="margin-bottom: 20px;">
+                    <h4 style="margin-bottom: 10px;">已上传图片 ({{ uploadedImagesInfo.length }})</h4>
+                    <div style="display: flex; flex-wrap: wrap; gap: 15px;">
+                        <div v-for="(image, index) in uploadedImagesInfo" :key="index"
+                            style="position: relative; width: 200px; height: 150px; border: 1px solid #ddd; border-radius: 4px; overflow: hidden;">
+                            <el-image :src="'/file/' + image.id" fit="cover" :preview-src-list="[`/file/${image.id}`]"
+                                style="width: 100%; height: 100%; cursor: pointer;">
+                                <template #error>
+                                    <div class="image-slot">
+                                        <i class="el-icon-picture-outline"></i>
+                                    </div>
+                                </template>
+                            </el-image>
+                            <div style="position: absolute; top: 5px; right: 5px; z-index: 10;">
+                                <button @click.stop="deleteUploadedImage(index)"
+                                    style="background: rgba(255,0,0,0.7); color: white; border: none; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                                    ×
+                                </button>
+                            </div>
+                            <div
+                                style="position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.5); color: white; padding: 5px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                {{ image.name }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 上传区域 -->
+                <div class="upload-box" @click="triggerImageUpload" @dragover.prevent @drop="handleImageDrop">
+                    <div class="upload-icon">
+                        <svg class="icon" viewBox="0 0 1024 1024">
+                            <path
+                                d="M877.252 296.188l-173.946-173.952a70.532 70.532 0 0 0-99.756 0l-351.72 351.73 173.952 173.946a23.51 23.51 0 0 0 33.25 0l385.006-385.006a23.51 23.51 0 0 0 0-33.25zm-15.802 289.644H162.55a23.51 23.51 0 0 1-23.51-23.51V162.55a23.51 23.51 0 0 1 23.51-23.51h188.08l173.946-173.952a70.532 70.532 0 0 1 99.756 0L854.944 112.29H861.46a23.51 23.51 0 0 1 23.51 23.51v400.862a23.51 23.51 0 0 1-23.51 23.51z">
+                            </path>
+                        </svg>
+                    </div>
+                    <p class="upload-text">{{ imageFiles.length > 0 ? `已选择 ${imageFiles.length} 个图片文件` :
+                        '拖拽图片文件到此或点击上传（支持多张）' }}</p>
+                    <p class="upload-tip">支持.jpg .jpeg .png .gif .bmp .webp格式，单张不超过10MB</p>
+                    <input type="file" ref="imageInput" style="display: none" accept=".jpg,.jpeg,.png,.gif,.bmp,.webp"
+                        multiple @change="handleImageSelect">
+                </div>
+                <button class="parse-btn" @click="uploadImages" :disabled="imageFiles.length === 0 || isImageUploading">
+                    {{ isImageUploading ? '上传中...' : `上传图片 (${imageFiles.length})` }}
+                </button>
+                <div v-if="isImageUploading" style="margin-top: 10px;">
+                    <div
+                        style="width: 100%; background-color: #f0f0f0; border-radius: 4px; height: 10px; overflow: hidden;">
+                        <div style="background-color: #409EFF; height: 100%; border-radius: 4px; transition: width 0.3s;"
+                            :style="{ width: currentImageProgress + '%' }"></div>
+                    </div>
+                    <p style="margin-top: 5px; font-size: 14px;">{{ currentImageProgress }}%</p>
+                </div>
+                <!-- 新增添加步骤按钮 -->
+                <button class="parse-btn" @click="showAddStepModal = true">
+                    添加步骤
+                </button>
+                <!-- 新增步骤弹窗 -->
+                <el-dialog :title="stepDialogTitle" :visible.sync="showAddStepModal" width="60%">
+                    <el-form :model="newStep" :rules="stepRules" ref="stepForm" label-width="120px">
+                        <el-form-item label="步骤名称" prop="name">
+                            <el-input v-model="newStep.name" placeholder="请输入步骤名称"></el-input>
+                        </el-form-item>
+                        <el-form-item label="步骤描述" prop="description">
+                            <el-input v-model="newStep.description" placeholder="请输入步骤描述"></el-input>
+                        </el-form-item>
+                        <el-form-item label="步骤校验规则" prop="validateRules">
+                            <el-input v-model="newStep.validateRules" placeholder="请输入步骤校验规则"></el-input>
+                        </el-form-item>
+                    </el-form>
+                    <div slot="footer" class="dialog-footer">
+                        <el-button @click="showAddStepModal = false">取消</el-button>
+                        <el-button type="primary" @click="addStepSubmit">{{ editStepIndex >= 0 ? '保存修改' : '添加步骤'
+                            }}</el-button>
+                    </div>
+                </el-dialog>
+                <style scoped>
+                    .validate-rules-content {
+                        max-width: 400px;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        cursor: help;
+                    }
+
+                    .validate-rules-content:hover {
+                        white-space: normal;
+                        overflow: visible;
+                        word-break: break-all;
+                    }
+
+                    .text-muted {
+                        color: #909399;
+                    }
+                </style>
+                <!-- 新增步骤列表 - ElementUI表格 -->
+                <div v-if="steps.length > 0" style="margin-top: 20px;">
+                    <el-table :data="steps" style="width: 100%" stripe border>
+                        <el-table-column prop="name" label="步骤名称" width="180"></el-table-column>
+                        <el-table-column prop="description" label="步骤描述" width="300"></el-table-column>
+                        <el-table-column prop="validateRules" label="校验规则">
+                            <template slot-scope="scope">
+                                <div v-if="scope.row.validateRules" class="validate-rules-content">
+                                    {{ scope.row.validateRules }}
+                                </div>
+                                <span v-else class="text-muted">无</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="操作" width="150" fixed="right">
+                            <template slot-scope="scope">
+                                <el-button type="primary" size="small"
+                                    @click="editProjectStep(scope.row, scope.$index)">修改</el-button>
+                                <el-button type="danger" size="small" @click="deleteStep(scope.row)">删除</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                </div>
+            </div>
+        </div>
+
+    </master>
+</template>
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "master": "/components/Master/Master"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "项目解析"
+        }, {
+            data: {
+                newStep: {
+                    name: '',
+                    description: '',
+                    validateRules: ''
+                },
+                editStepIndex: -1,
+                stepDialogTitle: '添加步骤',
+                stepRules: {
+                    name: [
+                        { required: true, message: '请输入步骤名称', trigger: 'blur' },
+                        { min: 1, max: 50, message: '步骤名称长度在1到50个字符之间', trigger: 'blur' }
+                    ],
+                    description: [
+                        { required: true, message: '请输入步骤描述', trigger: 'blur' },
+                        { min: 5, max: 200, message: '步骤描述长度在5到200个字符之间', trigger: 'blur' }
+                    ],
+                    validateRules: [
+                        { max: 500, message: '校验规则长度不能超过500个字符', trigger: 'blur' }
+                    ]
+                },
+                showAddStepModal: false,
+                project_uploadId: null,
+                selectedFile: null,
+                isUploading: false,
+                progress: 0,
+                projectStructure: false,
+                isLoading: true, // 新增loading状态
+                projectTree: [],
+                selectedFileName: "",
+                methodList: [],
+                // 方法详情弹窗相关数据
+                showMethodModal: false,
+                currentMethodDetail: {},
+                selectedQuestionType: 'single',
+                questionContent: '',
+                questionOptions: [
+                    { text: '', isCorrect: false },
+                    { text: '', isCorrect: false }
+                ],
+                judgeAnswer: 'true',
+                essayAnswer: '',
+                codingAnswer: '',
+                // 视频上传相关数据
+                selectedVideoFile: null,
+                videoUploadProgress: 0,
+                isVideoUploading: false,
+                videoFileList: [],
+                // 新视频上传相关数据
+                newSelectedVideo: null,
+                newVideoUploadProgress: 0,
+                isNewVideoUploading: false,
+                uploadedVideoId: null,
+                // PDF上传相关数据
+                selectedPdfFile: null,
+                pdfUploadProgress: 0,
+                isPdfUploading: false,
+                pdfFileList: [],
+                // 新PDF上传相关数据
+                newSelectedPdf: null,
+                newPdfUploadProgress: 0,
+                isNewPdfUploading: false,
+                uploadedPdfId: null,
+                uploadedPdfName: null,
+                // 图片上传相关数据
+                imageFiles: [], // 存储选中的图片文件
+                uploadedImageIds: [], // 存储已上传图片的ID数组
+                isImageUploading: false,
+                currentImageProgress: 0,
+                uploadedImagesInfo: [], // 存储已上传图片的信息（id和name）
+                // 上传headers
+                header: {
+                    'token': sessionStorage.getItem('token') || ''
+                },
+                // 从sessionStorage获取课程ID
+                sp_course_id: JSON.parse(sessionStorage.getItem('course'))?.id || '',
+                steps: [],
+            },
+            methods: {
+                // 触发文件选择
+                triggerUpload() {
+                    this.$refs.fileInput.click();
+                },
+
+                // 触发新视频文件选择
+                triggerNewVideoUpload() {
+                    this.$refs.newVideoInput.click();
+                },
+
+                // 处理新视频文件选择
+                handleNewVideoSelect(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        // 验证文件类型和大小
+                        const validTypes = ['.mp4', '.avi', '.mov', '.wmv'];
+                        const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+                        const maxSize = 1024 * 1024 * 1024; // 1GB
+
+                        if (!validTypes.includes(fileExt)) {
+                            this.$message.warning('请选择.mp4、.avi、.mov或.wmv格式的视频文件');
+                            return;
+                        }
+
+                        if (file.size > maxSize) {
+                            this.$message.warning('文件大小不能超过1GB');
+                            return;
+                        }
+
+                        this.newSelectedVideo = file;
+                    }
+                },
+
+                // 处理新视频拖拽
+                handleNewVideoDrop(event) {
+                    event.preventDefault();
+                    const file = event.dataTransfer.files[0];
+                    if (file) {
+                        this.handleNewVideoSelect({ target: { files: [file] } });
+                    }
+                },
+
+                // 触发新PDF上传
+                triggerNewPdfUpload() {
+                    this.$refs.newPdfInput.click();
+                },
+
+                // 处理新PDF文件选择
+                handleNewPdfSelect(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        // 验证文件类型和大小
+                        const validTypes = ['.pdf'];
+                        const fileExtension = file.name.toLowerCase().substr(file.name.lastIndexOf('.'));
+                        if (!validTypes.includes(fileExtension)) {
+                            this.$message.warning('请选择PDF格式文件');
+                            return;
+                        }
+
+                        const maxSize = 100 * 1024 * 1024; // 100MB
+                        if (file.size > maxSize) {
+                            this.$message.warning('文件大小不能超过100MB');
+                            return;
+                        }
+
+                        this.newSelectedPdf = file;
+                    }
+                },
+
+                // 处理新PDF拖拽上传
+                handleNewPdfDrop(event) {
+                    event.preventDefault();
+                    const file = event.dataTransfer.files[0];
+                    if (file) {
+                        // 验证文件类型和大小
+                        const validTypes = ['.pdf'];
+                        const fileExtension = file.name.toLowerCase().substr(file.name.lastIndexOf('.'));
+                        if (!validTypes.includes(fileExtension)) {
+                            this.$message.warning('请选择PDF格式文件');
+                            return;
+                        }
+
+                        const maxSize = 100 * 1024 * 1024; // 100MB
+                        if (file.size > maxSize) {
+                            this.$message.warning('文件大小不能超过100MB');
+                            return;
+                        }
+
+                        this.newSelectedPdf = file;
+                    }
+                },
+
+                // 上传新PDF
+                async openVideoInNewWindow() {
+                    if (this.uploadedVideoId) {
+                        window.open('/file/' + this.uploadedVideoId, '_blank');
+                    }
+                },
+
+                // 打开PDF在新窗口
+                openPdfInNewWindow() {
+                    if (this.uploadedPdfId) {
+                        window.open('/file/' + this.uploadedPdfId, '_blank');
+                    }
+                },
+
+                // 触发图片上传
+                triggerImageUpload() {
+                    this.$refs.imageInput.click();
+                },
+
+                // 处理图片选择
+                handleImageSelect(event) {
+                    const files = event.target.files;
+                    if (files && files.length > 0) {
+                        // 验证每个文件
+                        for (let i = 0; i < files.length; i++) {
+                            const file = files[i];
+                            const validTypes = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
+                            const fileExtension = file.name.toLowerCase().substr(file.name.lastIndexOf('.'));
+
+                            if (!validTypes.includes(fileExtension)) {
+                                this.$message.warning('请选择有效的图片格式文件（jpg、jpeg、png、gif、bmp、webp）');
+                                continue;
+                            }
+
+                            const maxSize = 10 * 1024 * 1024; // 10MB
+                            if (file.size > maxSize) {
+                                this.$message.warning(`文件 ${file.name} 大小不能超过10MB`);
+                                continue;
+                            }
+
+                            // 添加到图片文件列表
+                            this.imageFiles.push(file);
+                        }
+
+                        // 清空input，允许重复选择相同文件
+                        event.target.value = '';
+                    }
+                },
+
+                // 处理图片拖拽上传
+                handleImageDrop(event) {
+                    event.preventDefault();
+                    const files = event.dataTransfer.files;
+                    if (files && files.length > 0) {
+                        // 验证每个文件
+                        for (let i = 0; i < files.length; i++) {
+                            const file = files[i];
+                            const validTypes = ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp'];
+                            const fileExtension = file.name.toLowerCase().substr(file.name.lastIndexOf('.'));
+
+                            if (!validTypes.includes(fileExtension)) {
+                                this.$message.warning('请选择有效的图片格式文件（jpg、jpeg、png、gif、bmp、webp）');
+                                continue;
+                            }
+
+                            const maxSize = 10 * 1024 * 1024; // 10MB
+                            if (file.size > maxSize) {
+                                this.$message.warning(`文件 ${file.name} 大小不能超过10MB`);
+                                continue;
+                            }
+
+                            // 添加到图片文件列表
+                            this.imageFiles.push(file);
+                        }
+                    }
+                },
+
+                // 上传图片
+                async uploadImages() {
+                    if (this.imageFiles.length === 0) {
+                        this.$message.warning('请先选择图片文件');
+                        return;
+                    }
+
+                    this.isImageUploading = true;
+                    this.currentImageProgress = 0;
+
+                    try {
+                        // 逐个上传图片
+                        for (let i = 0; i < this.imageFiles.length; i++) {
+                            const file = this.imageFiles[i];
+
+                            // 更新当前上传进度
+                            this.currentImageProgress = Math.floor((i / this.imageFiles.length) * 100);
+
+                            // 创建FormData对象
+                            const formData = new FormData();
+                            formData.append('file', file);
+                            formData.append('sp_course_id', this.sp_course_id);
+
+                            // 上传图片文件
+                            const response = await G.post('/upload', formData, {
+                                onUploadProgress: (progressEvent) => {
+                                    if (progressEvent.lengthComputable) {
+                                        const percentCompleted = Math.floor((progressEvent.loaded * 100) / progressEvent.total);
+                                        const overallProgress = Math.floor((i / this.imageFiles.length) * 100 + (percentCompleted / this.imageFiles.length));
+                                        this.currentImageProgress = overallProgress;
+                                    }
+                                }
+                            });
+
+                            if (!response.errorMsg && response.id) {
+                                // 上传成功，保存图片ID和名称
+                                this.uploadedImageIds.push(response.id);
+                                this.uploadedImagesInfo.push({
+                                    id: response.id,
+                                    name: file.name
+                                });
+                            } else {
+                                this.$message.error(`图片 ${file.name} 上传失败: ${response.msg || '未知错误'}`);
+                            }
+                        }
+
+                        this.currentImageProgress = 100;
+
+                        // 将所有图片ID用逗号拼接
+                        const imageIdsStr = this.uploadedImageIds.join(',');
+
+                        // 调用接口保存到project_imgs字段
+                        try {
+                            const updateResponse = await G.put('/api/model/project_upload', {
+                                id: this.project_uploadId,
+                                project_imgs: imageIdsStr
+                            });
+
+                            if (!updateResponse.errorMsg) {
+                                this.$message.success('图片上传完成并成功保存到数据库');
+                            } else {
+                                this.$message.warning('图片上传完成，但保存到数据库失败：' + (updateResponse.msg || '未知错误'));
+                            }
+                        } catch (updateError) {
+                            console.error('保存图片ID到数据库失败:', updateError);
+                            this.$message.warning('图片上传完成，但保存到数据库失败，请手动保存');
+                        }
+
+                        // 清空选择的文件列表
+                        this.imageFiles = [];
+                    } catch (error) {
+                        console.error('图片上传错误:', error);
+                        this.$message.error('图片上传失败，请重试');
+                    } finally {
+                        this.isImageUploading = false;
+                    }
+                },
+
+                // 删除已上传的图片
+                async deleteUploadedImage(index) {
+                    // 先从本地数组中删除
+                    this.uploadedImageIds.splice(index, 1);
+                    this.uploadedImagesInfo.splice(index, 1);
+
+                    // 将剩余图片ID用逗号拼接
+                    const imageIdsStr = this.uploadedImageIds.join(',');
+
+                    // 调用接口更新project_imgs字段
+                    try {
+                        const updateResponse = await G.put('/api/model/project_upload', {
+                            id: this.project_uploadId,
+                            project_imgs: imageIdsStr
+                        });
+
+                        if (!updateResponse.errorMsg) {
+                            this.$message.success('图片删除成功并更新数据库');
+                        } else {
+                            this.$message.warning('图片已删除，但数据库更新失败：' + (updateResponse.msg || '未知错误'));
+                        }
+                    } catch (updateError) {
+                        console.error('更新数据库失败:', updateError);
+                        this.$message.warning('图片已删除，但数据库更新失败，请手动保存');
+                    }
+                },
+
+                // 打开图片在新窗口
+                openImageInNewWindow(imageId) {
+                    if (imageId) {
+                        window.open('/file/' + imageId, '_blank');
+                    }
+                },
+
+                async uploadNewPdf() {
+                    if (!this.newSelectedPdf) {
+                        this.$message.warning('请先选择PDF文件');
+                        return;
+                    }
+
+                    this.isNewPdfUploading = true;
+                    this.newPdfUploadProgress = 0;
+
+                    try {
+                        // 创建FormData对象
+                        const formData = new FormData();
+                        formData.append('file', this.newSelectedPdf);
+                        formData.append('sp_course_id', this.sp_course_id);
+
+                        // 上传PDF文件
+                        const response = await G.post('/upload', formData);
+
+                        if (response.errorMsg) {
+                            throw new Error('上传失败: ' + (response.message || '未知错误'));
+                        }
+
+                        // 获取返回的id值和文件名
+                        const pdfId = response.id;
+                        // 存储PDF ID和文件名
+                        this.uploadedPdfId = pdfId;
+                        this.uploadedPdfName = this.newSelectedPdf.name;
+
+                        G.put('/api/model/project_upload', {
+                            id: this.project_uploadId,
+                            pdf_id: pdfId,
+                            pdf_name: this.newSelectedPdf.name,
+                        })
+                        this.$message.success('PDF上传成功！');
+
+                        this.newSelectedPdf = null;
+                        this.$refs.newPdfInput.value = '';
+
+                    } catch (error) {
+                        console.error('PDF上传出错:', error);
+                        this.$message.error('PDF上传失败: ' + error.message);
+                    } finally {
+                        this.isNewPdfUploading = false;
+                    }
+                },
+
+                // 上传新视频
+                async uploadNewVideo() {
+                    if (!this.newSelectedVideo) {
+                        this.$message.warning('请先选择视频文件');
+                        return;
+                    }
+
+                    this.isNewVideoUploading = true;
+                    this.newVideoUploadProgress = 0;
+
+                    try {
+                        // 创建FormData对象
+                        const formData = new FormData();
+                        formData.append('file', this.newSelectedVideo);
+                        formData.append('sp_course_id', this.sp_course_id);
+
+                        // 上传视频文件
+                        const response = await G.post('/upload', formData);
+
+                        if (response.errorMsg) {
+                            throw new Error('上传失败: ' + (response.message || '未知错误'));
+                        }
+
+                        // 获取返回的id值
+                        const videoId = response.id;
+                        // 存储视频ID，用于显示视频预览
+                        this.uploadedVideoId = videoId;
+                        G.put('/api/model/project_upload', {
+                            id: this.project_uploadId,
+                            video_id: videoId
+                        })
+                        this.$message.success('视频上传成功！');
+
+                        this.newSelectedVideo = null;
+                        this.$refs.newVideoInput.value = '';
+
+                    } catch (error) {
+                        console.error('视频上传出错:', error);
+                        this.$message.error('视频上传失败: ' + error.message);
+                    } finally {
+                        this.isNewVideoUploading = false;
+                    }
+                },
+
+                // 处理文件选择
+                handleFileSelect(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        // 验证文件类型和大小
+                        const validTypes = ['.zip', '.rar'];
+                        const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+                        const maxSize = 100 * 1024 * 1024; // 100MB
+
+                        if (!validTypes.includes(fileExt)) {
+                            this.$message.warning('请选择.zip或.rar格式的文件');
+                            return;
+                        }
+
+                        if (file.size > maxSize) {
+                            this.$message.warning('文件大小不能超过100MB');
+                            return;
+                        }
+
+                        this.selectedFile = file;
+                    }
+                },
+
+                // 处理拖拽
+                handleDrop(event) {
+                    event.preventDefault();
+                    const file = event.dataTransfer.files[0];
+                    if (file) {
+                        this.handleFileSelect({ target: { files: [file] } });
+                    }
+                },
+
+                // 解析项目
+                async parseProject() {
+                    if (!this.selectedFile) {
+                        this.$message.warning('请先选择文件');
+                        return;
+                    }
+
+                    this.isUploading = true;
+                    this.progress = 0;
+
+                    try {
+                        // 创建FormData对象
+                        const formData = new FormData();
+                        formData.append('file', this.selectedFile);
+                        formData.append('sp_course_id', JSON.parse(sessionStorage.getItem('course')).id);
+
+                        // 上传项目文件
+                        const uploadResponse = await G.post('{PYTHONURL}/api/upload/project', formData)
+
+                        if (uploadResponse.errorMsg) {
+                            throw new Error('上传失败: ' + uploadResponse.statusText);
+                        }
+                        this.project_uploadId = uploadResponse.data.project_id
+
+                        const uploadResult = uploadResponse;
+
+                        // 根据后端实际返回的格式检查成功状态
+                        if (uploadResult.errorMsg) {
+                            throw new Error('上传失败: ' + (uploadResult.message || '未知错误'));
+                        }
+
+                        // 获取项目结构
+                        const structureResponse = await G.get('{PYTHONURL}/v1/getStructure', { sp_course_id: JSON.parse(sessionStorage.getItem('course')).id })
+                        if (structureResponse.errorMsg) {
+                            throw new Error('获取项目结构失败: ' + structureResponse.statusText);
+                        }
+
+                        const structureData = structureResponse;
+                        this.projectTree = structureData.data || [];
+
+                        // 移除自动分析第一个Java文件的逻辑，现在需要用户手动点击文件才会显示方法列表
+
+                        this.isUploading = false;
+                        this.projectStructure = true;
+                        localStorage.setItem('hasUploadedProject', 'true');
+
+                    } catch (error) {
+                        console.error('解析项目出错:', error);
+                        this.$message.error('解析项目失败: ' + error.message);
+                        this.isUploading = false;
+                        this.progress = 0;
+                    }
+                },
+
+                // 视频上传前验证
+                beforeVideoUpload(file) {
+                    // 验证文件类型和大小
+                    const validTypes = ['.mp4', '.avi', '.mov', '.wmv'];
+                    const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+                    const maxSize = 1024 * 1024 * 1024; // 1GB
+
+                    if (!validTypes.includes(fileExt)) {
+                        this.$message.error('请选择.mp4、.avi、.mov或.wmv格式的视频文件');
+                        return false;
+                    }
+
+                    if (file.size > maxSize) {
+                        this.$message.error('文件大小不能超过1GB');
+                        return false;
+                    }
+
+                    // 添加课程ID到上传数据中
+                    const formData = new FormData();
+                    formData.append('sp_course_id', this.sp_course_id);
+
+                    return true;
+                },
+
+                // 视频上传进度处理
+                videoUploadProgressHandler(event, file, fileList) {
+                    this.videoUploadProgress = Math.floor(event.percent);
+                },
+
+                // 视频上传失败
+                videoUpFail(err) {
+                    this.$message.error('视频上传失败');
+                    this.videoUploadProgress = 0;
+                    console.error('视频上传错误:', err);
+                },
+
+                // 移除视频文件
+                videoRemove(file, fileList) {
+                    this.videoFileList = fileList;
+                },
+
+                // PDF上传前验证
+                beforePdfUpload(file) {
+                    // 验证文件类型和大小
+                    const validTypes = ['.pdf'];
+                    const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+                    const maxSize = 1024 * 1024 * 1024; // 1GB
+
+                    if (!validTypes.includes(fileExt)) {
+                        this.$message.error('请选择.pdf格式的文件');
+                        return false;
+                    }
+
+                    if (file.size > maxSize) {
+                        this.$message.error('文件大小不能超过1GB');
+                        return false;
+                    }
+
+                    // 添加课程ID到上传数据中
+                    const formData = new FormData();
+                    formData.append('sp_course_id', this.sp_course_id);
+
+                    return true;
+                },
+
+                // PDF上传进度处理
+                pdfUploadProgressHandler(event, file, fileList) {
+                    this.pdfUploadProgress = Math.floor(event.percent);
+                },
+
+                // PDF上传成功
+                pdfUpOk(res) {
+                    if (res && !res.errorMsg) {
+                        // 添加到文件列表
+                        this.pdfFileList.push({
+                            name: res.fileName || 'PDF文件',
+                            url: '/file/' + res.id
+                        });
+                        this.$message.success('PDF上传成功');
+                    } else {
+                        this.$message.error('PDF上传失败: ' + (res && res.errorMsg || '未知错误'));
+                    }
+                    this.pdfUploadProgress = 0;
+                },
+
+                // PDF上传失败
+                pdfUpFail(err) {
+                    this.$message.error('PDF上传失败');
+                    this.pdfUploadProgress = 0;
+                    console.error('PDF上传错误:', err);
+                },
+
+                // 移除PDF文件
+                pdfRemove(file, fileList) {
+                    this.pdfFileList = fileList;
+                },
+
+                // 重新上传时重置所有上传状态 - 已合并到下方的resetUpload方法中
+
+                // 查找第一个Java文件
+                findFirstJavaFile(tree) {
+                    for (const item of tree) {
+                        if (item.name && item.name.endsWith('.java')) {
+                            return item.name;
+                        }
+                        if (item.children && item.children.length > 0) {
+                            const found = this.findFirstJavaFile(item.children);
+                            if (found) {
+                                return found;
+                            }
+                        }
+                    }
+                    return null;
+                },
+
+                // 分析文件
+                async analyzeFile(fileName) {
+                    try {
+                        const response = await G.get('{PYTHONURL}/api/project/analyze?fileName=' + encodeURIComponent(fileName) + '&sp_course_id=' + encodeURIComponent(this.sp_course_id));
+                        if (response.errorMsg) {
+                            throw new Error('分析文件失败: ' + (response.errorMsg || '未知错误'));
+                        }
+
+                        this.selectedFileName = fileName;
+                        this.methodList = response.data || [];
+                    } catch (error) {
+                        console.error('分析文件出错:', error);
+                        this.$message.error('分析文件失败: ' + error.message);
+                    }
+                },
+
+                // 切换树节点展开状态
+                toggleTree(index) {
+                    if (this.projectTree[index]) {
+                        this.projectTree[index].expanded = !this.projectTree[index].expanded;
+                    }
+                },
+
+                // 递归处理树节点展开状态
+                toggleTreeNode(payload) {
+                    if (payload && payload.node) {
+                        // 强制Vue进行响应式更新
+                        this.$set(payload.node, 'expanded', !payload.node.expanded);
+                    }
+                },
+
+                // 初始化递归树结构
+                initRecursiveTree() {
+                    // 确保所有节点有expanded属性
+                    const processNode = (node) => {
+                        if (!node.hasOwnProperty('expanded')) {
+                            node.expanded = false;
+                        }
+                        if (node.children && node.children.length > 0) {
+                            node.children.forEach(child => processNode(child));
+                        }
+                    };
+
+                    if (this.projectTree) {
+                        this.projectTree.forEach(node => processNode(node));
+                    }
+                },
+
+                // 初始化
+                init() {
+                    this.projectStructure = false;
+                    this.selectedFileName = '';
+                    this.methodList = [];
+                    this.projectTree = [];
+                    this.progress = 0;
+                    // 初始化header，添加token
+                    this.header = {
+                        'token': localStorage.getItem('token') || ''
+                    };
+
+                    // 注册递归树节点组件
+                    Vue.component('tree-node', {
+                        template: `<div class="tree-item" v-if="node">
+                            <div class="tree-header" v-if="hasChildren" style="cursor: pointer;">
+                                <span class="tree-icon" @click="toggleExpandDirectly">{{ node.expanded ? '▼' : '▶' }}</span>
+                                <span class="tree-name" @click="onFileClick" :class="{ 'is-file': !hasChildren }">
+                                    {{ node.name }}
+                                </span>
+                            </div>
+                            <div class="tree-header" @click="onFileClick" v-else style="cursor: pointer;">
+                                <span class="tree-icon file-icon">📄</span>
+                                <span class="tree-name is-file">{{ node.name }}</span>
+                            </div>
+                            <div class="tree-children" v-if="hasChildren && node.expanded" style="padding-left: 20px;">
+                                <tree-node v-for="(child, index) in node.children" 
+                                          :key="index"
+                                          :node="child" 
+                                          :level="level + 1" 
+                                          @file-click="$emit('file-click', $event)">
+                                </tree-node>
+                            </div>
+                        </div>`,
+                        props: ['node', 'level'],
+                        computed: {
+                            hasChildren() {
+                                return this.node && this.node.children && this.node.children.length > 0;
+                            }
+                        },
+                        methods: {
+                            toggleExpandDirectly(event) {
+                                event.stopPropagation();
+                                if (this.node) {
+                                    // 直接在组件内部切换状态，使用$set确保响应式更新
+                                    this.$set(this.node, 'expanded', !this.node.expanded);
+                                }
+                            },
+                            onFileClick(event) {
+                                event.stopPropagation();
+                                if (this.node && !this.hasChildren) {
+                                    this.$emit('file-click', this.node.name);
+                                }
+                            }
+                        },
+                        created() {
+                            // 确保节点对象存在且有expanded属性
+                            if (this.node !== undefined && this.node !== null && this.node.expanded === undefined) {
+                                this.node.expanded = false;
+                            }
+                        }
+                    });
+                },
+
+                // 点击文件名分析文件
+                handleFileClick(fileName) {
+                    if (fileName.endsWith('.java')) {
+                        this.analyzeFile(fileName);
+                    }
+                },
+
+                // 重置上传
+                async resetUpload() {
+                    this.selectedFile = null;
+                    this.selectedVideoFile = null;
+                    this.selectedPdfFile = null;
+                    this.isUploading = false;
+                    this.progress = 0;
+                    this.projectStructure = false;
+                    this.projectTree = [];
+                    this.videoUploadProgress = 0;
+                    this.pdfUploadProgress = 0;
+                    this.videoFileList = [];
+                    this.pdfFileList = [];
+                    localStorage.removeItem('hasUploadedProject');
+                    let project_uploads = await G.get('/api/model/project_upload', { sp_course_id: JSON.parse(sessionStorage.getItem('course')).id })
+                    // 提取project_uploads数组中的所有id
+                    let uploadIds = project_uploads.map(item => item.id);
+                    console.log('uploadIds:', uploadIds);
+
+                    for (let uploadId of uploadIds) {
+                        G.delete('/api/model/project_upload', { id: uploadId })
+                    }
+                },
+
+                // 处理方法点击事件
+                handleMethodClick(methodName) {
+                    if (!this.selectedFileName) {
+                        this.$message.warning('请先选择Java文件');
+                        return;
+                    }
+
+                    // 清空之前的数据
+                    this.currentMethodDetail = {};
+
+                    // 显示弹窗
+                    this.showMethodModal = true;
+
+                    // 发送请求获取方法详情
+                    G.get('{PYTHONURL}/api/project/method/code', {
+                        file_name: this.selectedFileName,
+                        method_name: methodName
+                    }).then(res => {
+                        if (!res.errorMsg) {
+                            this.currentMethodDetail = res.data || {};
+                        } else {
+                            this.$message.error('获取方法详情失败：' + (res.errorMsg || '未知错误'));
+                        }
+                    }).catch(err => {
+                        console.error('获取方法详情失败:', err);
+                        this.$message.error('获取方法详情失败，请稍后重试');
+                    });
+                },
+
+                // 关闭弹窗
+                closeMethodModal() {
+                    this.showMethodModal = false;
+                    this.resetQuestionForm();
+                },
+
+                // 重置题目表单
+                resetQuestionForm() {
+                    this.selectedQuestionType = 'single';
+                    this.questionContent = '';
+                    this.questionOptions = [
+                        { text: '', isCorrect: false },
+                        { text: '', isCorrect: false }
+                    ];
+                    this.judgeAnswer = 'true';
+                    this.essayAnswer = '';
+                    this.codingAnswer = '';
+                },
+
+                // 添加选项
+                addOption() {
+                    this.questionOptions.push({ text: '', isCorrect: false });
+                },
+
+                // 提交题目
+                submitQuestion() {
+                    if (!this.questionContent.trim()) {
+                        this.$message.warning('请输入题目内容');
+                        return;
+                    }
+
+                    // 验证选项（如果是选择题）
+                    if (['single', 'multiple', 'choice'].includes(this.selectedQuestionType)) {
+                        const hasContent = this.questionOptions.some(opt => opt.text.trim());
+                        const hasCorrect = this.questionOptions.some(opt => opt.isCorrect);
+
+                        if (!hasContent) {
+                            this.$message.warning('请至少输入一个有效选项');
+                            return;
+                        }
+
+                        if (!hasCorrect) {
+                            this.$message.warning('请至少选择一个正确答案');
+                            return;
+                        }
+                    }
+
+                    // 收集题目数据
+                    const questionData = {
+                        type: this.selectedQuestionType,
+                        content: this.questionContent,
+                        method_name: this.currentMethodDetail.method_name,
+                        file_name: this.selectedFileName
+                    };
+
+                    // 根据题目类型添加不同的答案数据
+                    if (['single', 'multiple', 'choice'].includes(this.selectedQuestionType)) {
+                        questionData.options = this.questionOptions.filter(opt => opt.text.trim());
+                    } else if (this.selectedQuestionType === 'judge') {
+                        questionData.answer = this.judgeAnswer === 'true';
+                    } else if (this.selectedQuestionType === 'essay') {
+                        questionData.answer = this.essayAnswer;
+                    } else if (this.selectedQuestionType === 'coding') {
+                        questionData.answer = this.codingAnswer;
+                    }
+
+                    // 这里可以发送请求保存题目
+                    console.log('生成的题目数据:', questionData);
+                    this.$message.success('题目生成成功！');
+
+                    // 关闭弹窗并重置表单
+                    this.closeMethodModal();
+                },
+                // 添加或编辑步骤
+                addStepSubmit() {
+                    // 验证表单
+                    if (!this.newStep.name || !this.newStep.description) {
+                        this.$message.warning('请填写必要的步骤信息');
+                        return;
+                    }
+
+                    // 添加模式：发送请求到服务器
+                    this.newStep.sp_course_id = this.sp_course_id;
+                    this.newStep.project_upload_id = this.project_uploadId;
+                    if (this.newStep.oldId) {
+                        this.newStep.id = this.newStep.oldId
+                        G.put('/api/model/project_install_steps', this.newStep).then(res => {
+                            if (!res.errorMsg) {
+                                this.$message.success('添加步骤成功');
+                                this.getSteps();
+                            } else {
+                                this.$message.error(res.errorMsg || '添加步骤失败');
+                            }
+                        });
+                    } else {
+                        G.post('/api/model/project_install_steps', this.newStep).then(res => {
+                            if (!res.errorMsg) {
+                                this.$message.success('添加步骤成功');
+                                this.getSteps();
+                            } else {
+                                this.$message.error(res.errorMsg || '添加步骤失败');
+                            }
+                        });
+                    }
+
+                    // 关闭弹窗并重置
+                    this.showAddStepModal = false;
+                    this.newStep = {
+                        name: '',
+                        description: '',
+                        validateRules: ''
+                    };
+                    // 恢复默认标题
+                    this.stepDialogTitle = '添加步骤';
+                },
+                editProjectStep(step, index) {
+                    // 复制步骤数据到newStep
+                    this.newStep = {
+                        oldId: step.id,
+                        name: step.name,
+                        description: step.description,
+                        validateRules: step.validateRules
+                    };
+
+                    // 保存当前编辑的索引
+                    this.editStepIndex = index;
+
+                    // 显示编辑弹窗
+                    this.showAddStepModal = true;
+
+                    // 修改弹窗标题
+                    this.stepDialogTitle = '编辑步骤';
+                },
+                deleteStep(row) {
+                    this.$confirm('确定要删除该步骤吗？', '提示', {
+                        confirmButtonText: '确定',
+                        cancelButtonText: '取消',
+                        type: 'warning'
+                    }).then(() => {
+                        // 调用服务器接口删除数据
+                        G.delete('/api/model/project_install_steps', { id: row.oldId }).then(res => {
+                            if (!res.errorMsg) {
+                                // 从本地列表中删除
+                                this.$message.success('步骤删除成功');
+                                // 刷新步骤列表
+                                this.getSteps();
+                            } else {
+                                this.$message.error(res.errorMsg || '步骤删除失败');
+                            }
+                        }).catch(err => {
+                            console.error('删除步骤失败:', err);
+                            this.$message.error('删除步骤失败，请稍后重试');
+                        });
+                    }).catch(() => {
+                        // 取消删除
+                    });
+                },
+                getSteps() {
+                    G.get('/api/model/project_install_steps', {
+                        sp_course_id: this.sp_course_id,
+                        project_upload_id: this.project_uploadId
+                    }).then(res => {
+                        if (!res.errorMsg) {
+                            // 根据createTime进行升序排序，时间越早排前面
+                            this.steps = (res || []).sort((a, b) => {
+                                return a.createTime - b.createTime ;
+                            });
+                        } else {
+                            this.$message.error('获取项目安装步骤失败：' + (res.errorMsg || '未知错误'));
+                        }
+                    }).catch(err => {
+                        console.error('获取项目安装步骤失败:', err);
+                        this.$message.error('获取项目安装步骤失败，请稍后重试');
+                    }).finally(() => {
+                        this.newStep = {
+                            name: '',
+                            description: '',
+                            validateRules: ''
+                        }
+                    })
+                },
+            },
+            async mounted(query) {
+                // 初始化
+                this.init();
+                this.isLoading = true; // 设置loading状态为true
+
+                try {
+                    // 获取sp_course_id（从查询参数或localStorage中获取）
+                    const spCourseId = JSON.parse(sessionStorage.getItem('course')).id
+
+                    if (!spCourseId) {
+                        console.warn('未找到课程ID');
+                        this.isLoading = false;
+                        return;
+                    }
+
+                    // 调用API检查项目是否上传
+                    const uploadStatusResponse = await G.get('/api/model/project_upload', { sp_course_id: spCourseId });
+                    console.log('uploadStatusResponse', uploadStatusResponse);
+
+                    if (!uploadStatusResponse.errorMsg) {
+                        // 判断项目是否已上传（如果返回数组且长度>0，则代表已上传）
+                        const hasUploaded = uploadStatusResponse.length > 0;
+
+                        if (hasUploaded) {
+                            this.project_uploadId = uploadStatusResponse[0].id
+                            this.uploadedVideoId = uploadStatusResponse[0].video_id
+                            this.uploadedPdfId = uploadStatusResponse[0].pdf_id
+                            this.uploadedPdfName = uploadStatusResponse[0].pdf_name
+
+                            // 处理project_imgs字段，显示已有的图片
+                            const projectImgs = uploadStatusResponse[0].project_imgs;
+                            if (projectImgs) {
+                                // 将逗号分隔的图片ID拆分为数组
+                                const imgIds = projectImgs.split(',').filter(id => id.trim() !== '');
+                                this.uploadedImageIds = imgIds;
+                                // 创建图片信息数组
+                                this.uploadedImagesInfo = imgIds.map(id => ({
+                                    id: id,
+                                    name: `项目图片_${id.substring(0, 8)}...`
+                                }));
+                            }
+                            // 获取项目结构
+                            const structureResponse = await G.get('{PYTHONURL}/v1/getStructure', { sp_course_id: spCourseId });
+                            console.log('structureResponse', structureResponse);
+                            if (structureResponse.errorMsg) {
+                                console.error('获取项目结构失败:', structureResponse.errorMsg);
+                                this.isLoading = false;
+                                return;
+                            }
+                            this.projectTree = structureResponse.data || [];
+                            // 初始化递归树结构，确保所有节点有expanded属性
+                            this.getSteps();
+                            this.initRecursiveTree();
+                        }
+                    } else {
+                        console.error('检查项目上传状态失败:', uploadStatusResponse.errorMsg);
+                    }
+                } catch (error) {
+                    console.error('处理项目信息时出错:', error);
+                } finally {
+                    // 在finally块中同步更新两个状态，避免闪烁
+                    if (this.projectTree && this.projectTree.length > 0) {
+                        this.projectStructure = true;
+                    }
+                    this.isLoading = false;
+                }
+            }
+        });
+    })(Y)
+</script>
+<style scoped>
+    .upload-container {
+        margin-top: 40px;
+    }
+
+    /* 加载状态样式 */
+    .loading-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 400px;
+        color: #333;
+    }
+
+    .loading-spinner {
+        width: 40px;
+        height: 40px;
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #3498db;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin-bottom: 20px;
+    }
+
+    @keyframes spin {
+        0% {
+            transform: rotate(0deg);
+        }
+
+        100% {
+            transform: rotate(360deg);
+        }
+    }
+
+    .upload-container,
+    .progress-container,
+    .structure-container {
+        padding: 20px;
+        margin-top: 65px;
+    }
+
+    /* 上传部分样式 */
+    .upload-section {
+        margin-bottom: 30px;
+    }
+
+    .upload-title {
+        margin-bottom: 15px;
+        color: #333;
+        font-size: 18px;
+    }
+
+    /* 上传进度条样式 */
+    .upload-progress {
+        margin-top: 15px;
+    }
+
+    .progress-info {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: #666;
+        font-size: 14px;
+    }
+
+    .progress-bar {
+        width: 100%;
+        height: 8px;
+        background-color: #e9ecef;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .progress-fill {
+        height: 100%;
+        background-color: #007bff;
+        transition: width 0.3s ease;
+    }
+
+    /* 上传区域样式 */
+    .upload-box {
+        border: 2px dashed #dcdfe6;
+        border-radius: 4px;
+        padding: 40px 20px;
+        text-align: center;
+        cursor: pointer;
+        transition: border-color 0.3s;
+    }
+
+    .upload-box:hover {
+        border-color: #409eff;
+    }
+
+    .upload-icon {
+        margin-bottom: 16px;
+    }
+
+    .upload-icon .icon {
+        width: 60px;
+        height: 60px;
+        fill: #909399;
+    }
+
+    .upload-text {
+        font-size: 16px;
+        color: #303133;
+        margin-bottom: 8px;
+    }
+
+    .upload-tip {
+        font-size: 14px;
+        color: #909399;
+    }
+
+    .parse-btn {
+        width: 100%;
+        height: 44px;
+        background-color: #409eff;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        font-size: 16px;
+        cursor: pointer;
+        margin-top: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .parse-btn:disabled {
+        background-color: #a0cfff;
+        cursor: not-allowed;
+    }
+
+    /* 进度区域样式 */
+    .parse-progress-btn {
+        width: 100%;
+        height: 44px;
+        background-color: #409eff;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        font-size: 16px;
+        cursor: pointer;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .parse-progress-btn .icon {
+        width: 20px;
+        height: 20px;
+        fill: white;
+        margin-right: 8px;
+    }
+
+    .progress-info {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+        font-size: 14px;
+        color: #606266;
+    }
+
+    .progress-bar {
+        height: 8px;
+        background-color: #ebeef5;
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .progress-fill {
+        height: 100%;
+        background-color: #409eff;
+        transition: width 0.3s;
+    }
+
+    /* 项目结构样式 */
+    .structure-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .structure-header h3 {
+        margin: 0;
+        font-size: 18px;
+        color: #303133;
+    }
+
+    .reupload-btn {
+        padding: 6px 16px;
+        background-color: #409eff;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+
+    .structure-content {
+        display: flex;
+        gap: 20px;
+    }
+
+    .project-tree {
+        flex: 1;
+        max-height: 400px;
+        overflow-y: auto;
+        border: 1px solid #ebeef5;
+        border-radius: 4px;
+        padding: 10px;
+    }
+
+    .tree-item {
+        margin: 4px 0;
+    }
+
+    .tree-header {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        padding: 4px 0;
+    }
+
+    .tree-icon {
+        width: 20px;
+        font-size: 12px;
+        color: #909399;
+        text-align: center;
+    }
+
+    .tree-name {
+        font-size: 14px;
+        color: #606266;
+    }
+
+    .tree-children {
+        padding-left: 20px;
+    }
+
+    .method-list {
+        flex: 2;
+        border: 1px solid #ebeef5;
+        border-radius: 4px;
+        padding: 10px;
+    }
+
+    .method-list h4 {
+        margin-top: 0;
+        margin-bottom: 16px;
+        font-size: 16px;
+        color: #303133;
+    }
+
+    .method-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .method-table th,
+    .method-table td {
+        padding: 10px;
+        text-align: left;
+        border-bottom: 1px solid #ebeef5;
+    }
+
+    .method-table th {
+        background-color: #f5f7fa;
+        font-weight: 500;
+        color: #606266;
+    }
+
+    .method-table td {
+        color: #303133;
+    }
+</style>
+<style>
+    /* 优化项目结构显示的样式 */
+    .structure-content {
+        display: flex;
+        gap: 20px;
+        height: 600px;
+    }
+
+    .project-tree {
+        flex: 1;
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 16px;
+        overflow-y: auto;
+        border: 1px solid #dee2e6;
+    }
+
+    .tree-item {
+        margin-bottom: 4px;
+    }
+
+    .tree-header {
+        display: flex;
+        align-items: center;
+        padding: 8px 4px;
+        cursor: pointer;
+        border-radius: 4px;
+        transition: background-color 0.2s;
+    }
+
+    .tree-header:hover {
+        background-color: #e9ecef;
+    }
+
+    .tree-icon {
+        width: 20px;
+        text-align: center;
+        font-size: 12px;
+        margin-right: 8px;
+        display: inline-block;
+    }
+
+    .file-icon {
+        font-size: 14px;
+    }
+
+    .tree-name {
+        flex: 1;
+        font-size: 14px;
+        color: #333;
+    }
+
+    .tree-name.is-file {
+        color: #007bff;
+    }
+
+    .tree-name.is-file:hover {
+        text-decoration: underline;
+    }
+
+    .tree-children {
+        margin-left: 20px;
+        padding-left: 12px;
+        border-left: 2px solid #dee2e6;
+    }
+
+    .method-list {
+        flex: 1;
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 16px;
+        overflow-y: auto;
+        border: 1px solid #dee2e6;
+    }
+
+    .method-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+        border-radius: 4px;
+        overflow: hidden;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .method-table th,
+    .method-table td {
+        padding: 12px;
+        text-align: left;
+        border-bottom: 1px solid #dee2e6;
+    }
+
+    .method-table th {
+        background-color: #007bff;
+        color: white;
+        font-weight: 600;
+    }
+
+    .method-table tr:hover {
+        background-color: #f8f9fa;
+    }
+
+    .structure-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 2px solid #007bff;
+    }
+
+    .structure-header h3 {
+        margin: 0;
+        color: #333;
+    }
+
+    .reupload-btn {
+        padding: 8px 16px;
+        background: #6c757d;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+
+    .reupload-btn:hover {
+        background: #5a6268;
+    }
+
+    /* 优化滚动条样式 */
+    .project-tree::-webkit-scrollbar,
+    .method-list::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    .project-tree::-webkit-scrollbar-track,
+    .method-list::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 3px;
+    }
+
+    .project-tree::-webkit-scrollbar-thumb,
+    .method-list::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 3px;
+    }
+
+    .project-tree::-webkit-scrollbar-thumb:hover,
+    .method-list::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+    }
+
+    /* 方法详情弹窗样式 */
+    .method-modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: rgba(0, 0, 0, 0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 10000;
+    }
+
+    .modal-content {
+        background-color: white;
+        border-radius: 6px;
+        width: 90%;
+        max-width: 800px;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+    }
+
+    .modal-header {
+        padding: 20px;
+        border-bottom: 1px solid #ebeef5;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 18px;
+        font-weight: 500;
+        color: #303133;
+    }
+
+    .modal-close {
+        font-size: 24px;
+        color: #909399;
+        cursor: pointer;
+        transition: color 0.3s;
+    }
+
+    .modal-close:hover {
+        color: #606266;
+    }
+
+    .modal-body {
+        padding: 20px;
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .method-code {
+        background-color: #f5f7fa;
+        border: 1px solid #ebeef5;
+        border-radius: 4px;
+        padding: 15px;
+    }
+
+    .method-code h4 {
+        margin: 0 0 10px 0;
+        color: #303133;
+        font-size: 16px;
+    }
+
+    .method-code pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+        font-size: 14px;
+        line-height: 1.5;
+        color: #303133;
+    }
+
+    .question-section {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+
+    .question-section h4 {
+        margin: 0;
+        color: #303133;
+        font-size: 16px;
+    }
+
+    .question-type-select {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .question-type-select label {
+        color: #606266;
+        font-weight: 500;
+    }
+
+    .question-type-select select {
+        padding: 8px 12px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        font-size: 14px;
+        color: #606266;
+        outline: none;
+        transition: border-color 0.3s;
+    }
+
+    .question-type-select select:focus {
+        border-color: #409eff;
+    }
+
+    .question-form {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+
+    .form-item {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .form-item label {
+        color: #606266;
+        font-weight: 500;
+    }
+
+    .form-item textarea {
+        padding: 8px 12px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        font-size: 14px;
+        color: #606266;
+        outline: none;
+        resize: vertical;
+        transition: border-color 0.3s;
+    }
+
+    .form-item textarea:focus {
+        border-color: #409eff;
+    }
+
+    .options-section {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .option-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .option-item input[type="text"] {
+        flex: 1;
+        padding: 8px 12px;
+        border: 1px solid #dcdfe6;
+        border-radius: 4px;
+        font-size: 14px;
+        color: #606266;
+        outline: none;
+        transition: border-color 0.3s;
+    }
+
+    .option-item input[type="text"]:focus {
+        border-color: #409eff;
+    }
+
+    .add-option-btn {
+        align-self: flex-start;
+        padding: 6px 12px;
+        background-color: #ecf5ff;
+        color: #409eff;
+        border: 1px solid #d9ecff;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 12px;
+        transition: all 0.3s;
+    }
+
+    .add-option-btn:hover {
+        background-color: #409eff;
+        color: white;
+    }
+
+    .judge-section,
+    .essay-section,
+    .coding-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .judge-section label {
+        color: #606266;
+        font-weight: 500;
+    }
+
+    .judge-section input[type="radio"] {
+        margin-right: 5px;
+    }
+
+    .submit-question-btn {
+        align-self: flex-end;
+        padding: 10px 20px;
+        background-color: #409eff;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: background-color 0.3s;
+    }
+
+    .submit-question-btn:hover {
+        background-color: #66b1ff;
+    }
+</style>

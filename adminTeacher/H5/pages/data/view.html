@@ -1,0 +1,54 @@
+<template>
+  <master :title="title">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "enablePullDownRefresh": true
+},G.modelList({
+  	modelName:'dataview',
+    title:'数据视图',
+    listPage(list,query){
+      list.searchKey = 'id,name,pjectId,createTimeString'
+      list.actions.copy = {
+        name:'复制编号',
+        async action(event){
+          try{
+            await navigator.clipboard.writeText(event.detail.id)
+            G.toask('已复制')
+          }catch(e){
+            G.alert('请手动复制以下编号:<br/>' + event.detail.id)
+          }
+        }
+      }
+      list.actions.test = {
+        name:'预览',
+        action(event){
+          window.open(`/dataview?id=${event.detail.id}&token=${G.Storage.get('userInfo').token}`,'_blank')
+        }
+      }
+    },
+    modeleditquery(edit,event,query){
+      edit.models.id.type = 'input'
+    }
+  },{
+    data:{
+      
+    },
+    mounted:function(query){
+      // _this = this
+    }
+  }));
+})(Y)
+</script>
+<style scoped>
+  
+</style>

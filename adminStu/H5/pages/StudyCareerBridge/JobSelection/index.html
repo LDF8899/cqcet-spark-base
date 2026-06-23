@@ -1,0 +1,1178 @@
+<template>
+    <div class="job-selection-page">
+        <navbar></navbar>
+        <div class="job-selection-container">
+            <!-- AI分析中弹窗 -->
+            <div class="ai-loading-modal" v-if="showAiModal">
+                <div class="ai-loading-content">
+                    <div class="ai-brain-icon">
+                        <i class="el-icon-magic-stick"></i>
+                    </div>
+                    <h3>AI正在分析中...</h3>
+                    <p>正在根据您的专业信息生成岗位推荐</p>
+                    <div class="loading-dots">
+                        <span></span><span></span><span></span>
+                    </div>
+                </div>
+            </div>
+            <!-- AI分析中弹窗 -->
+            <div class="ai-loading-modal" v-if="showAiModal">
+                <div class="ai-loading-content">
+                    <div class="ai-brain-icon">
+                        <i class="el-icon-magic-stick"></i>
+                    </div>
+                    <h3>AI正在分析中...</h3>
+                    <p>正在根据您的专业信息生成岗位推荐</p>
+                    <div class="loading-dots">
+                        <span></span><span></span><span></span>
+                    </div>
+                </div>
+            </div>
+            <!-- 头部区域 -->
+            <div class="page-header">
+                <div class="header-left">
+                    <div class="back-btn" @click="goBack">
+                        <i class="el-icon-arrow-left"></i>
+                    </div>
+                    <div class="header-title">
+                        <h2>岗位推荐</h2>
+                        <span class="subtitle">基于您的专业为您推荐合适岗位</span>
+                    </div>
+                </div>
+                <div class="student-info" v-if="studentInfo">
+                    <div class="info-tag">
+                        <i class="el-icon-user"></i>
+                        <span>{{ studentInfo.name }}</span>
+                    </div>
+                    <div class="info-tag major-tag" v-if="studentInfo">
+                        <i class="el-icon-school"></i>
+                        <span>{{ studentInfo.major || studentInfo.college }}</span>
+                    </div>
+                    <el-button 
+                        type="primary" 
+                        size="small" 
+                        @click="refreshRecommendations"
+                        :loading="refreshing"
+                        class="refresh-btn"
+                    >
+                        <i class="el-icon-refresh"></i>
+                        刷新推荐
+                    </el-button>
+                </div>
+            </div>
+
+            <!-- 加载状态 -->
+            <div class="loading-container" v-if="loading">
+                <div class="loading-content">
+                    <i class="el-icon-loading"></i>
+                    <p>AI正在分析您的专业并推荐岗位...</p>
+                    <span class="loading-tip">根据您的专业特点匹配最适合的职业方向</span>
+                </div>
+            </div>
+
+            <!-- 错误状态 -->
+            <div class="error-container" v-else-if="error">
+                <div class="error-content">
+                    <i class="el-icon-warning-outline"></i>
+                    <p>{{ error }}</p>
+                    <el-button type="primary" @click="fetchJobRecommendations">重新获取</el-button>
+                </div>
+            </div>
+
+            <!-- 岗位列表 -->
+            <div class="job-list-container" v-else>
+                <div class="search-section">
+                    <div class="search-box">
+                        <i class="el-icon-search"></i>
+                        <input 
+                            type="text" 
+                            v-model="searchKeyword" 
+                            @input="onSearchInput"
+                            placeholder="搜索更多岗位（如：Java开发、数据分析、产品经理）"
+                            class="search-input"
+                        />
+                        <el-button 
+                            type="primary" 
+                            @click="searchJobs" 
+                            :loading="searching"
+                            class="search-btn"
+                        >
+                            搜索
+                        </el-button>
+                    </div>
+                    <div class="search-tips">
+                        <span class="tip-item">热门搜索：</span>
+                        <span class="tip-tag" @click="quickSearch('前端开发')">前端开发</span>
+                        <span class="tip-tag" @click="quickSearch('Java开发')">Java开发</span>
+                        <span class="tip-tag" @click="quickSearch('数据分析')">数据分析</span>
+                        <span class="tip-tag" @click="quickSearch('产品经理')">产品经理</span>
+                        <span class="tip-tag" @click="quickSearch('测试工程师')">测试工程师</span>
+                        <span class="tip-tag" @click="quickSearch('运维工程师')">运维工程师</span>
+                    </div>
+                </div>
+                
+                <div class="section-title">
+                    <i class="el-icon-suitcase"></i>
+                    <span v-if="!isSearchMode">推荐岗位</span>
+                    <span v-else>搜索结果：{{ searchKeyword }}</span>
+                    <span class="job-count">{{ jobList.length }}个岗位</span>
+                </div>
+                
+                <div class="job-grid" v-if="jobList.length > 0">
+                    <div v-for="(job, index) in jobList" :key="index" class="job-card" @click="goToJobDetail(job)">
+                        <div class="job-card-header">
+                            <div class="job-icon" :style="{ backgroundColor: getJobColor(index) }">
+                                <i :class="job.icon || 'el-icon-suitcase'"></i>
+                            </div>
+                            <div class="job-match" v-if="job.matchScore">
+                                <span class="match-score">{{ job.matchScore }}%</span>
+                                <span class="match-label">匹配度</span>
+                            </div>
+                        </div>
+                        <div class="job-card-body">
+                            <h3 class="job-name">{{ job.name }}</h3>
+                            <p class="job-description">{{ job.description }}</p>
+                            <div class="job-tags" v-if="job.tags && job.tags.length">
+                                <span v-for="(tag, idx) in job.tags" :key="idx" class="job-tag">{{ tag }}</span>
+                            </div>
+                        </div>
+                        <div class="job-card-footer">
+                            <span class="salary-range" v-if="job.salary">{{ job.salary }}</span>
+                            <span class="view-detail">查看详情 <i class="el-icon-arrow-right"></i></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="empty-state" v-else>
+                    <i class="el-icon-suitcase"></i>
+                    <p v-if="!isSearchMode">暂无岗位推荐</p>
+                    <p v-else>未找到"{{ searchKeyword }}"相关岗位</p>
+                    <span v-if="!isSearchMode">请稍后重试或联系管理员</span>
+                    <span v-else>请尝试其他关键词或返回推荐岗位</span>
+                    <el-button 
+                        v-if="isSearchMode" 
+                        type="primary" 
+                        @click="clearSearch"
+                        class="back-btn"
+                    >
+                        <i class="el-icon-arrow-left"></i> 返回推荐岗位
+                    </el-button>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "navigationBarTitleText": "岗位推荐",
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar",
+            },
+        }, {
+            data: {
+                loading: true,
+                error: null,
+                studentInfo: null,
+                jobList: [],
+                searchKeyword: '',
+                searching: false,
+                isSearchMode: false,
+                originalJobs: [],
+                refreshing: false,
+                showAiModal: false
+            },
+            methods: {
+                goBack() {
+                    G.$go('/pages/StudyCareerBridge/CourseSelection/index');
+                },
+                
+                async fetchStudentInfo() {
+                    try {
+                        const user = sessionStorage.getItem('user') ? JSON.parse(sessionStorage.getItem('user')) : null;
+                        if (!user || !user.stu) {
+                            this.error = '未找到学生信息，请重新登录';
+                            return;
+                        }
+                        this.studentInfo = user.stu;
+                    } catch (e) {
+                        console.error('获取学生信息失败:', e);
+                        this.error = '获取学生信息失败';
+                    }
+                },
+
+                async fetchJobRecommendations() {
+                    this.loading = true;
+                    this.error = null;
+
+                    try {
+                        // 获取学生专业信息
+                        await this.fetchStudentInfo();
+                        if (this.error) {
+                            this.loading = false;
+                            return;
+                        }
+
+                        const studentId = this.studentInfo.student_id;
+                        // 优先使用 major 字段，为空则使用 college
+                        const major = this.studentInfo.major || this.studentInfo.college || '';
+
+                        // 调用岗位推荐API
+                        const res = await G.get('/api/job-recommendation/recommend', {
+                            studentId: studentId,
+                            major: major
+                        });
+
+                        if (res.errorMsg) {
+                            this.error = res.errorMsg;
+                        } else if (res.jobs && res.jobs.length > 0) {
+                            this.jobList = res.jobs;
+                            this.originalJobs = [...res.jobs]; // 保存原始数据
+                        } else {
+                            // 如果API返回空，使用默认推荐
+                            this.jobList = this.getDefaultJobs(major);
+                            this.originalJobs = [...this.jobList]; // 保存原始数据
+                        }
+                    } catch (e) {
+                        console.error('获取岗位推荐失败:', e);
+                        // 使用默认推荐
+                        this.jobList = this.getDefaultJobs(this.studentInfo?.major || this.studentInfo?.college || '');
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                getDefaultJobs(major) {
+                    // 根据专业返回默认岗位推荐 - 增加到6个岗位
+                    const majorLower = (major || '').toLowerCase();
+                    
+                    if (majorLower.includes('软件') || majorLower.includes('计算机') || majorLower.includes('程序')) {
+                        return [
+                            {
+                                name: '软件开发工程师',
+                                description: '负责软件系统的设计、开发、测试和维护工作',
+                                icon: 'el-icon-monitor',
+                                matchScore: 92,
+                                tags: ['Java', 'Python', 'Spring Boot', 'MySQL'],
+                                salary: '8K-18K',
+                                keySkills: ['编程基础扎实', '熟悉常用框架', '数据库设计能力']
+                            },
+                            {
+                                name: '前端开发工程师',
+                                description: '负责Web应用的前端开发和用户体验优化',
+                                icon: 'el-icon-s-platform',
+                                matchScore: 88,
+                                tags: ['HTML/CSS', 'JavaScript', 'Vue.js', 'React'],
+                                salary: '7K-16K',
+                                keySkills: ['前端框架熟练', 'UI/UX理解', '响应式开发']
+                            },
+                            {
+                                name: '全栈开发工程师',
+                                description: '能够独立完成前后端开发，具备完整的项目开发能力',
+                                icon: 'el-icon-cpu',
+                                matchScore: 85,
+                                tags: ['全栈开发', 'Node.js', 'Vue', '数据库'],
+                                salary: '10K-20K',
+                                keySkills: ['前后端技术栈', '系统架构设计', '独立开发能力']
+                            },
+                            {
+                                name: '测试工程师',
+                                description: '负责软件质量保证，设计测试用例，执行自动化测试',
+                                icon: 'el-icon-check',
+                                matchScore: 78,
+                                tags: ['自动化测试', 'Selenium', '性能测试', '缺陷管理'],
+                                salary: '6K-14K',
+                                keySkills: ['测试方法论', '自动化工具', '质量意识']
+                            },
+                            {
+                                name: '运维工程师',
+                                description: '负责系统部署、监控、维护和性能优化',
+                                icon: 'el-icon-setting',
+                                matchScore: 72,
+                                tags: ['Linux', 'Docker', 'Kubernetes', 'CI/CD'],
+                                salary: '7K-15K',
+                                keySkills: ['系统管理', '容器技术', '自动化运维']
+                            },
+                            {
+                                name: '技术支持工程师',
+                                description: '为客户提供技术支持和解决方案，解决技术问题',
+                                icon: 'el-icon-service',
+                                matchScore: 65,
+                                tags: ['沟通', '问题解决', '客户服务', '技术文档'],
+                                salary: '5K-12K',
+                                keySkills: ['技术基础', '沟通能力', '服务意识']
+                            }
+                        ];
+                    } else if (majorLower.includes('数据') || majorLower.includes('大数据')) {
+                        return [
+                            {
+                                name: '数据分析师',
+                                description: '运用数据分析工具和技术，从数据中发现价值，支持业务决策',
+                                icon: 'el-icon-data-line',
+                                matchScore: 90,
+                                tags: ['Python', 'SQL', '数据可视化', '统计分析'],
+                                salary: '8K-18K',
+                                keySkills: ['数据分析能力', '统计学基础', '业务理解']
+                            },
+                            {
+                                name: '大数据开发工程师',
+                                description: '负责大数据平台的开发和数据处理，构建数据仓库',
+                                icon: 'el-icon-coin',
+                                matchScore: 88,
+                                tags: ['Hadoop', 'Spark', 'Kafka', 'Hive'],
+                                salary: '10K-22K',
+                                keySkills: ['分布式系统', '数据仓库', 'ETL开发']
+                            },
+                            {
+                                name: '算法工程师',
+                                description: '开发和优化机器学习算法，解决实际业务问题',
+                                icon: 'el-icon-magic-stick',
+                                matchScore: 85,
+                                tags: ['机器学习', '深度学习', 'Python', 'TensorFlow'],
+                                salary: '12K-25K',
+                                keySkills: ['算法基础', '模型优化', '数学功底']
+                            },
+                            {
+                                name: '数据产品经理',
+                                description: '负责数据产品的规划、设计和落地，推动数据驱动决策',
+                                icon: 'el-icon-s-management',
+                                matchScore: 80,
+                                tags: ['产品设计', '数据分析', '用户研究', '项目管理'],
+                                salary: '9K-18K',
+                                keySkills: ['产品思维', '数据分析', '沟通协调']
+                            },
+                            {
+                                name: '数据仓库工程师',
+                                description: '负责数据仓库的设计、构建和维护，支持数据分析和报表',
+                                icon: 'el-icon-office-building',
+                                matchScore: 75,
+                                tags: ['ETL', '数据建模', 'SQL', '数据治理'],
+                                salary: '8K-16K',
+                                keySkills: ['数据建模', 'SQL优化', 'ETL开发']
+                            },
+                            {
+                                name: '商业智能分析师',
+                                description: '通过数据分析提供商业洞察，支持业务决策和战略规划',
+                                icon: 'el-icon-trend-charts',
+                                matchScore: 70,
+                                tags: ['商业分析', '数据可视化', '报表开发', '业务理解'],
+                                salary: '7K-15K',
+                                keySkills: ['业务分析', '数据可视化', '沟通能力']
+                            }
+                        ];
+                    } else {
+                        // 通用推荐 - 6个多样化岗位
+                        return [
+                            {
+                                name: '软件开发工程师',
+                                description: '负责软件系统的设计、开发、测试和维护工作',
+                                icon: 'el-icon-monitor',
+                                matchScore: 85,
+                                tags: ['Java', 'Python', 'Vue', 'MySQL'],
+                                salary: '8K-16K',
+                                keySkills: ['编程基础', '逻辑思维', '学习能力']
+                            },
+                            {
+                                name: '前端开发工程师',
+                                description: '负责Web应用的前端开发和用户体验优化',
+                                icon: 'el-icon-s-platform',
+                                matchScore: 82,
+                                tags: ['HTML/CSS', 'JavaScript', 'Vue/React', '响应式'],
+                                salary: '7K-15K',
+                                keySkills: ['前端框架', 'UI设计', '响应式开发']
+                            },
+                            {
+                                name: '测试工程师',
+                                description: '负责软件质量保证和测试工作',
+                                icon: 'el-icon-check',
+                                matchScore: 75,
+                                tags: ['自动化测试', '性能测试', '缺陷管理', '测试用例'],
+                                salary: '6K-13K',
+                                keySkills: ['测试方法', '自动化工具', '质量意识']
+                            },
+                            {
+                                name: '运维工程师',
+                                description: '负责系统部署、监控和维护',
+                                icon: 'el-icon-setting',
+                                matchScore: 70,
+                                tags: ['Linux', 'Docker', 'K8s', 'CI/CD'],
+                                salary: '7K-14K',
+                                keySkills: ['系统管理', '容器技术', '自动化运维']
+                            },
+                            {
+                                name: '产品经理助理',
+                                description: '协助产品经理进行需求分析、产品设计和项目管理',
+                                icon: 'el-icon-s-management',
+                                matchScore: 65,
+                                tags: ['需求分析', '产品设计', '用户研究', '项目管理'],
+                                salary: '6K-12K',
+                                keySkills: ['逻辑思维', '沟通能力', '文档能力']
+                            },
+                            {
+                                name: '技术支持工程师',
+                                description: '为客户提供技术支持和解决方案',
+                                icon: 'el-icon-service',
+                                matchScore: 60,
+                                tags: ['沟通', '问题解决', '客户服务', '技术文档'],
+                                salary: '5K-11K',
+                                keySkills: ['技术基础', '沟通能力', '服务意识']
+                            }
+                        ];
+                    }
+                },
+
+                getJobColor(index) {
+                    const colors = ['#667eea', '#764ba2', '#f093fb', '#f5576c', '#4facfe', '#00f2fe'];
+                    return colors[index % colors.length];
+                },
+
+                goToJobDetail(job) {
+                    // 保存选中的岗位信息
+                    sessionStorage.setItem('selectedJob', JSON.stringify(job));
+                    G.$go('/pages/StudyCareerBridge/JobSelection/detail');
+                },
+
+                // 搜索相关方法
+                onSearchInput() {
+                    // 防抖处理，300ms后自动搜索
+                    clearTimeout(this.searchTimer);
+                    this.searchTimer = setTimeout(() => {
+                        if (this.searchKeyword.trim()) {
+                            this.searchJobs();
+                        }
+                    }, 300);
+                },
+
+                async searchJobs() {
+                    const keyword = this.searchKeyword.trim();
+                    if (!keyword) {
+                        this.clearSearch();
+                        return;
+                    }
+
+                    this.searching = true;
+                    this.isSearchMode = true;
+
+                    try {
+                        // 保存原始数据
+                        if (this.originalJobs.length === 0) {
+                            this.originalJobs = [...this.jobList];
+                        }
+
+                        // 调用搜索API
+                        const studentId = this.studentInfo?.student_id || '';
+                        const res = await G.get('/api/job-recommendation/search', {
+                            keyword: keyword,
+                            studentId: studentId
+                        });
+
+                        if (res.errorMsg) {
+                            throw new Error(res.errorMsg);
+                        }
+
+                        if (res.jobs && res.jobs.length > 0) {
+                            this.jobList = res.jobs;
+                        } else {
+                            // 如果没有搜索结果，使用本地搜索库
+                            this.jobList = this.getSearchResults(keyword);
+                        }
+                    } catch (e) {
+                        console.error('搜索失败:', e);
+                        // 降级到本地搜索
+                        this.jobList = this.getSearchResults(keyword);
+                    } finally {
+                        this.searching = false;
+                    }
+                },
+
+                quickSearch(keyword) {
+                    this.searchKeyword = keyword;
+                    this.searchJobs();
+                },
+
+                clearSearch() {
+                    this.searchKeyword = '';
+                    this.isSearchMode = false;
+                    if (this.originalJobs.length > 0) {
+                        this.jobList = [...this.originalJobs];
+                    } else {
+                        // 重新获取推荐岗位
+                        this.fetchJobRecommendations();
+                    }
+                },
+
+                getSearchResults(keyword) {
+                    // 根据关键词返回更多岗位选择
+                    const searchLower = keyword.toLowerCase();
+                    
+                    // 定义岗位库
+                    const jobLibrary = [
+                        {
+                            name: 'Java开发工程师',
+                            description: '使用Java语言进行企业级应用开发，熟悉Spring全家桶',
+                            icon: 'el-icon-coffee-cup',
+                            matchScore: 85,
+                            tags: ['Java', 'Spring Boot', 'MySQL', 'Redis'],
+                            salary: '9K-18K',
+                            keySkills: ['Java基础扎实', 'Spring框架', '数据库设计']
+                        },
+                        {
+                            name: 'Python开发工程师',
+                            description: '使用Python进行Web开发、数据分析或人工智能项目',
+                            icon: 'el-icon-snake',
+                            matchScore: 82,
+                            tags: ['Python', 'Django', 'Flask', '数据分析'],
+                            salary: '8K-16K',
+                            keySkills: ['Python熟练', 'Web框架', '数据处理']
+                        },
+                        {
+                            name: 'Go开发工程师',
+                            description: '使用Go语言进行高并发、高性能的后端服务开发',
+                            icon: 'el-icon-go',
+                            matchScore: 80,
+                            tags: ['Go', 'Gin', '微服务', '高并发'],
+                            salary: '10K-20K',
+                            keySkills: ['Go语言', '并发编程', '微服务架构']
+                        },
+                        {
+                            name: '移动端开发工程师',
+                            description: '负责iOS或Android移动应用开发',
+                            icon: 'el-icon-mobile-phone',
+                            matchScore: 78,
+                            tags: ['iOS', 'Android', 'Flutter', 'React Native'],
+                            salary: '8K-17K',
+                            keySkills: ['移动开发', 'UI适配', '性能优化']
+                        },
+                        {
+                            name: 'UI设计师',
+                            description: '负责产品界面设计，提升用户体验',
+                            icon: 'el-icon-picture',
+                            matchScore: 75,
+                            tags: ['UI设计', '用户体验', 'Figma', 'Sketch'],
+                            salary: '7K-14K',
+                            keySkills: ['设计软件', '审美能力', '用户体验']
+                        },
+                        {
+                            name: '产品经理',
+                            description: '负责产品规划、需求分析和项目管理',
+                            icon: 'el-icon-s-management',
+                            matchScore: 72,
+                            tags: ['产品设计', '需求分析', '项目管理', '用户研究'],
+                            salary: '8K-16K',
+                            keySkills: ['产品思维', '沟通能力', '项目管理']
+                        },
+                        {
+                            name: '项目经理',
+                            description: '负责项目计划、进度控制和团队协调',
+                            icon: 'el-icon-timer',
+                            matchScore: 70,
+                            tags: ['项目管理', '团队协作', '进度控制', '风险管理'],
+                            salary: '9K-18K',
+                            keySkills: ['项目管理', '沟通协调', '风险控制']
+                        },
+                        {
+                            name: '网络安全工程师',
+                            description: '负责系统安全防护、漏洞检测和安全加固',
+                            icon: 'el-icon-lock',
+                            matchScore: 68,
+                            tags: ['网络安全', '渗透测试', '安全防护', '漏洞扫描'],
+                            salary: '10K-20K',
+                            keySkills: ['安全知识', '渗透测试', '安全加固']
+                        },
+                        {
+                            name: '云计算工程师',
+                            description: '负责云平台部署、运维和优化',
+                            icon: 'el-icon-cloudy',
+                            matchScore: 65,
+                            tags: ['AWS', '阿里云', 'Docker', 'K8s'],
+                            salary: '9K-19K',
+                            keySkills: ['云平台', '容器技术', '自动化运维']
+                        },
+                        {
+                            name: '区块链开发工程师',
+                            description: '负责区块链应用开发和智能合约编写',
+                            icon: 'el-icon-link',
+                            matchScore: 62,
+                            tags: ['区块链', '智能合约', 'Solidity', 'Web3'],
+                            salary: '12K-25K',
+                            keySkills: ['区块链原理', '智能合约', '密码学']
+                        }
+                    ];
+
+                    // 根据关键词过滤
+                    return jobLibrary.filter(job => {
+                        const searchText = searchLower;
+                        return (
+                            job.name.toLowerCase().includes(searchText) ||
+                            job.description.toLowerCase().includes(searchText) ||
+                            job.tags.some(tag => tag.toLowerCase().includes(searchText)) ||
+                            job.keySkills.some(skill => skill.toLowerCase().includes(searchText))
+                        );
+                    });
+                },
+
+                // 刷新推荐
+                async refreshRecommendations() {
+                    this.refreshing = true;
+                    this.isSearchMode = false;
+                    this.searchKeyword = '';
+                    this.showAiModal = true;
+
+                    try {
+                        // 清除本地缓存
+                        this.originalJobs = [];
+
+                        // 调用刷新API，强制重新生成推荐
+                        const studentId = this.studentInfo?.student_id || '';
+                        const major = this.studentInfo?.major || this.studentInfo?.college || '';
+
+                        const res = await G.get('/api/job-recommendation/recommend', {
+                            studentId: studentId,
+                            major: major,
+                            forceRefresh: true
+                        });
+
+                        if (res.errorMsg) {
+                            throw new Error(res.errorMsg);
+                        }
+
+                        if (res.jobs && res.jobs.length > 0) {
+                            this.jobList = res.jobs;
+                            this.originalJobs = [...res.jobs];
+                        } else {
+                            // 如果API返回空，重新获取默认推荐
+                            await this.fetchJobRecommendations();
+                        }
+                    } catch (e) {
+                        console.error('刷新推荐失败:', e);
+                        // 降级到重新获取推荐
+                        await this.fetchJobRecommendations();
+                    } finally {
+                        this.refreshing = false;
+                        this.showAiModal = false;
+                    }
+                }
+            },
+            mounted() {
+                this.fetchJobRecommendations();
+            }
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    .job-selection-page {
+        min-height: 100vh;
+        background-color: #F5F7FA;
+    }
+
+    .job-selection-container {
+        padding: 44px 20px 20px 20px;
+        max-width: 1200px;
+        margin: 0 auto;
+    }
+
+    /* 头部样式 */
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 32px;
+        padding: 20px 24px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 16px;
+        color: white;
+    }
+
+    .header-left {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .back-btn {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .back-btn:hover {
+        background: rgba(255, 255, 255, 0.3);
+        transform: translateX(-2px);
+    }
+
+    .header-title h2 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+    }
+
+    .header-title .subtitle {
+        font-size: 14px;
+        opacity: 0.9;
+        margin-top: 4px;
+        display: block;
+    }
+
+    .student-info {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .info-tag {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 20px;
+        font-size: 14px;
+    }
+
+    .major-tag {
+        background: rgba(255, 255, 255, 0.3);
+    }
+
+    .refresh-btn {
+        background: rgba(255, 255, 255, 0.25) !important;
+        border: 1px solid rgba(255, 255, 255, 0.4) !important;
+        color: white !important;
+        font-weight: 500;
+        transition: all 0.3s ease;
+    }
+
+    .refresh-btn:hover {
+        background: rgba(255, 255, 255, 0.35) !important;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .refresh-btn i {
+        margin-right: 4px;
+    }
+
+    /* 加载状态 */
+    .loading-container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 400px;
+    }
+
+    .loading-content {
+        text-align: center;
+        color: #6b7280;
+    }
+
+    .loading-content i {
+        font-size: 48px;
+        color: #667eea;
+        margin-bottom: 16px;
+    }
+
+    .loading-content p {
+        font-size: 18px;
+        margin-bottom: 8px;
+        color: #374151;
+    }
+
+    .loading-tip {
+        font-size: 14px;
+        color: #9ca3af;
+    }
+
+    /* 错误状态 */
+    .error-container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 400px;
+    }
+
+    .error-content {
+        text-align: center;
+        color: #6b7280;
+    }
+
+    .error-content i {
+        font-size: 48px;
+        color: #ef4444;
+        margin-bottom: 16px;
+    }
+
+    .error-content p {
+        font-size: 16px;
+        margin-bottom: 20px;
+    }
+
+    /* 搜索区域 */
+    .search-section {
+        margin-bottom: 24px;
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    .search-box {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+
+    .search-box i {
+        color: #9ca3af;
+        font-size: 18px;
+    }
+
+    .search-input {
+        flex: 1;
+        padding: 12px 16px;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        font-size: 14px;
+        transition: all 0.3s ease;
+    }
+
+    .search-input:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+
+    .search-btn {
+        padding: 12px 24px;
+        border-radius: 8px;
+    }
+
+    .search-tips {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .tip-item {
+        font-size: 14px;
+        color: #6b7280;
+    }
+
+    .tip-tag {
+        padding: 4px 12px;
+        background: #f3f4f6;
+        border-radius: 16px;
+        font-size: 13px;
+        color: #4b5563;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .tip-tag:hover {
+        background: #667eea;
+        color: white;
+    }
+
+    /* 岗位列表 */
+    .section-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 20px;
+        font-weight: 600;
+        color: #111827;
+        margin-bottom: 20px;
+    }
+
+    .section-title i {
+        color: #667eea;
+    }
+
+    .job-count {
+        font-size: 14px;
+        font-weight: normal;
+        color: #6b7280;
+    }
+
+    .job-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 20px;
+    }
+
+    .job-card {
+        background: white;
+        border-radius: 16px;
+        padding: 24px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        border: 1px solid #e5e7eb;
+    }
+
+    .job-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 12px 24px rgba(0, 0, 0, 0.1);
+        border-color: #667eea;
+    }
+
+    .job-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 16px;
+    }
+
+    .job-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 24px;
+    }
+
+    .job-match {
+        text-align: center;
+    }
+
+    .match-score {
+        display: block;
+        font-size: 24px;
+        font-weight: 700;
+        color: #667eea;
+    }
+
+    .match-label {
+        font-size: 12px;
+        color: #9ca3af;
+    }
+
+    .job-card-body {
+        margin-bottom: 16px;
+    }
+
+    .job-name {
+        font-size: 18px;
+        font-weight: 600;
+        color: #111827;
+        margin: 0 0 8px 0;
+    }
+
+    .job-description {
+        font-size: 14px;
+        color: #6b7280;
+        line-height: 1.5;
+        margin: 0 0 12px 0;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .job-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .job-tag {
+        padding: 4px 10px;
+        background: #f3f4f6;
+        border-radius: 6px;
+        font-size: 12px;
+        color: #4b5563;
+    }
+
+    .job-card-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-top: 16px;
+        border-top: 1px solid #f3f4f6;
+    }
+
+    .salary-range {
+        font-size: 16px;
+        font-weight: 600;
+        color: #f59e0b;
+    }
+
+    .view-detail {
+        font-size: 14px;
+        color: #667eea;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    /* 空状态 */
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: #9ca3af;
+    }
+
+    .empty-state i {
+        font-size: 64px;
+        margin-bottom: 16px;
+        color: #d1d5db;
+    }
+
+    .empty-state p {
+        font-size: 18px;
+        color: #6b7280;
+        margin-bottom: 8px;
+    }
+
+    .empty-state .back-btn {
+        margin-top: 16px;
+    }
+
+    /* 响应式 */
+    @media (max-width: 768px) {
+        .search-box {
+            flex-direction: column;
+        }
+        
+        .search-input {
+            width: 100%;
+        }
+        
+        .search-btn {
+            width: 100%;
+        }
+        
+        .search-tips {
+            justify-content: center;
+        }
+        
+        .section-title {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+        }
+        
+        .job-count {
+            align-self: flex-start;
+        }
+    }
+
+    /* AI分析弹窗样式 */
+    .ai-loading-modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        backdrop-filter: blur(4px);
+    }
+
+    .ai-loading-content {
+        background: white;
+        border-radius: 20px;
+        padding: 40px 50px;
+        text-align: center;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        max-width: 320px;
+    }
+
+    .ai-brain-icon {
+        width: 80px;
+        height: 80px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 20px;
+        animation: pulse 2s infinite;
+    }
+
+    .ai-brain-icon i {
+        font-size: 36px;
+        color: white;
+    }
+
+    .ai-loading-content h3 {
+        margin: 0 0 10px 0;
+        font-size: 20px;
+        color: #333;
+        font-weight: 600;
+    }
+
+    .ai-loading-content p {
+        margin: 0 0 20px 0;
+        font-size: 14px;
+        color: #666;
+    }
+
+    .loading-dots {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    .loading-dots span {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #667eea;
+        animation: bounce 1.4s infinite ease-in-out both;
+    }
+
+    .loading-dots span:nth-child(1) { animation-delay: -0.32s; }
+    .loading-dots span:nth-child(2) { animation-delay: -0.16s; }
+    .loading-dots span:nth-child(3) { animation-delay: 0s; }
+
+    @keyframes pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); }
+    }
+
+    @keyframes bounce {
+        0%, 80%, 100% { transform: scale(0); }
+        40% { transform: scale(1); }
+    }
+
+    /* 响应式 */
+    @media (max-width: 768px) {
+        .page-header {
+            flex-direction: column;
+            gap: 16px;
+            text-align: center;
+        }
+
+        .header-left {
+            flex-direction: column;
+        }
+
+        .student-info {
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .job-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .ai-loading-content {
+            margin: 0 20px;
+            padding: 30px;
+        }
+    }
+</style>

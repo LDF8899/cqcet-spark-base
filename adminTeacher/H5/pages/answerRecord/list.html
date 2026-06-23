@@ -1,0 +1,260 @@
+<template>
+  <master title="答题记录" :active-path="'/pages/practice/list'">
+    <div class="searchForm">
+      <div class="searchFormInputs">
+        <el-input class="searchFormInput" v-model="params.stuName" placeholder="按姓名查找"></el-input>
+      </div>
+      <el-button type="primary" icon="el-icon-search" @click="searchList">查询</el-button>
+    </div>
+    <div class="el-table">
+      <el-table :data="rows" stripe style="width: 100%" v-loading="loading">
+        <el-table-column prop="sp_students_id" label="学号"></el-table-column>
+        <el-table-column label="姓名">
+          <template slot-scope="scope">
+            {{ scope.row.stuName }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="createTimeString" label="提交时间"></el-table-column>
+        <el-table-column label="操作" width="320">
+          <template slot-scope="scope">
+            <el-button type="primary" size="mini" @click="toAnswerInfo(scope.row)">查看</el-button>
+            <el-button type="primary" size="mini" @click="ResultStudent(scope.row)">总结</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+    <div class="el-pagination">
+      <el-pagination v-if="total > 0" @size-change="sizeChange" @current-change="currentChange"
+        :current-page="params.pageNum" :page-sizes="[10, 20, 50, 100]" :page-size="params.pageSize"
+        layout="total, sizes, prev, pager, next, jumper" :total="total">
+      </el-pagination>
+      <!-- <div v-else class="no-data-pagination">暂无数据</div> -->
+    </div>
+
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master"///母版组件
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "答题记录"
+    }, {
+      data: {
+        loading: false,
+        params: {
+          pageSize: 10,
+          pageNum: 1,
+          practiceId: '',
+          stuName: '',
+          title: ""
+        },
+        total: 0, // 总记录数
+        rows: [],
+        visible: false,
+        editForm: {},
+        enterprise: []
+      },
+      methods: {
+
+        sizeChange(pageSize) {
+          console.log('每页数量改变:', pageSize);
+          this.params.pageSize = pageSize;
+          this.params.pageNum = 1; // 重置到第一页
+          this.getList();
+        },
+        currentChange(pageNum) {
+          console.log('页码改变:', pageNum);
+          this.params.pageNum = pageNum;
+          this.getList();
+        },
+        searchList() {
+          this.params.pageNum = 1;
+          this.getList();
+        },
+
+        toAnswerInfo(row) {
+          // 确保学生信息存在
+          const studentName = row.stuName
+          const studentsId = row.sp_students_id || '';
+
+          console.log('跳转到答题详情，学生信息:', { id: row.id, studentsId, studentName });
+
+          G.$go('/pages/answerRecord/info?id=' + row.id + '&studentsNo=' + studentsId + '&name=' + encodeURIComponent(studentName));
+        },
+
+        getToken() {
+          let ajaxHeader = G.Storage.get('ajaxHeader') || []
+          ajaxHeader = ajaxHeader.filter(header => header.key == "token")
+          console.log('token: ', ajaxHeader[0].value);
+          return ajaxHeader[0].value
+        },
+        ResultStudent(row) {
+
+          let practiceId = this.params.practiceId;
+          // 构造请求 URL
+          let PYTHONURL = G.Storage.get('PYTHONURL')
+          const url = new URL(PYTHONURL + '/v1/createWordStudent');
+
+          this.$message({
+            type: 'success',
+            message: '正在生成报告请耐心等待'
+          });
+          // 发送 GET 请求
+          fetch(url.toString(), {
+            method: 'POST', // 使用 GET 请求
+            headers: {
+              'Content-Type': 'application/json', // 可选，GET 请求通常不需要
+              'token': this.getToken()
+            },
+            body: JSON.stringify({
+              practiceId: practiceId,
+              id: row.id,
+              spStudentsId: row.sp_students_id,
+              studentName: row.stuName
+            }), // 将对象转为 JSON 字符串
+          })
+            .then(response => {
+              if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+              }
+              return response.blob(); // 获取文件数据
+            })
+            .then(blob => {
+              // 创建 Blob 对象的 URL
+              const url = window.URL.createObjectURL(blob);
+              // 创建一个 <a> 元素用于下载
+              const a = document.createElement('a');
+              a.href = url;
+              // 设置文件名（可以根据后端返回的文件名动态设置）
+              a.download = `${row.stuName}成绩总结.docx`; // 自定义文件名
+              document.body.appendChild(a);
+              // 触发下载
+              a.click();
+              // 移除临时的 <a> 元素
+              document.body.removeChild(a);
+              // 释放 Blob URL
+              window.URL.revokeObjectURL(url);
+              console.log('文件下载成功');
+            })
+            .catch(error => {
+              console.error('发送失败:', error);
+            });
+
+        },
+        async getList() {
+          // try {
+          this.loading = true;
+
+          const response = await G.get('/api/model/sp_practice_record', {
+            pageSize: this.params.pageSize,
+            pageNum: this.params.pageNum,
+            sp_practice_id: this.params.practiceId,
+            sql: {
+              join: {
+                sp_students_id: {
+                  type: 'LEFT',
+                  name: 'sp_students',
+                  key: 'student_id',
+                  projection: {
+                    name: 'stuName'
+                  }
+                }
+              }
+            }
+          })
+
+          if (!response.errorMsg) {
+            console.log('1111111');
+
+            rows = response.rows || response;
+            // 修复：检查stuName是否存在且有搜索关键词时才过滤
+            if (this.params.stuName && this.params.stuName.trim()) {
+              this.rows = rows.filter(row => row.stuName && row.stuName.includes(this.params.stuName.trim()));
+            } else {
+              this.rows = rows;
+            }
+            this.total = parseInt(response.total);
+            this.loading = false;
+            console.log('this.rows', this.rows);
+
+          }
+        }
+      },
+      mounted(query) {
+        // try {
+        // 获取并验证practiceId参数
+        if (!query.practiceId) {
+          console.error('缺少必要参数practiceId');
+          this.$message.error('缺少必要参数');
+          return;
+        }
+
+        this.params.practiceId = query.practiceId;
+        console.log('初始化答题记录页面，练习ID:', this.params.practiceId);
+
+        // 重置分页参数
+        this.params.pageNum = 1;
+        this.params.pageSize = 10;
+        this.params.title = '';
+
+        // 加载数据
+        this.getList();
+        // } catch (error) {
+        //   console.error('页面初始化错误:', error);
+        //   this.$message.error('页面初始化失败: ' + (error.message || '未知错误'));
+        // }
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  .searchForm {
+    display: flex;
+    align-items: center;
+    margin-bottom: 15px;
+  }
+
+  .searchFormInputs {
+    display: flex;
+    margin-right: 10px;
+  }
+
+  .searchFormInput {
+    width: 200px;
+    margin-right: 10px;
+  }
+
+  .searchFormBtn {
+    margin-left: 10px;
+  }
+
+  .el-pagination {
+    margin-top: 20px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .no-data-pagination {
+    text-align: center;
+    color: #909399;
+    font-size: 14px;
+    padding: 15px 0;
+  }
+
+  /* 修复分页控件的样式问题 */
+  :deep(.el-pagination .el-pager li) {
+    cursor: pointer;
+  }
+
+  :deep(.el-pagination .btn-prev),
+  :deep(.el-pagination .btn-next) {
+    cursor: pointer;
+  }
+
+  :deep(.el-pagination .el-select .el-input) {
+    width: 110px;
+  }
+</style>

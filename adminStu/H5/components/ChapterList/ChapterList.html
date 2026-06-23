@@ -1,0 +1,66 @@
+<template>
+  <div class="components_ChapterList_ChapterList">
+    <div class="course-info">
+      <slot name="course-info"></slot>
+    </div>
+    <!-- 章节列表（可展开/收起） -->
+    <div class="chapter-list-section">
+      <div class="cls-header">
+        <h2>章节列表</h2>
+        
+        <button class="cls-toggle-all" @click="toggleAll()">
+          <span class="collapse-arrow" :class="{ 'expanded': showChapterList }">
+
+        </span>{{ showChapterList ? '收起全部' : '展开全部' }}</button>
+      </div>
+
+      <transition name="chapter-list">
+        <div v-if="showChapterList" class="chapter-blocks-wrapper">
+          <div class="chapter-block" v-for="(chapter, chapterIndex) in chapters" :key="chapterIndex">
+              <div class="chapter-header" @click="toggleChapter(chapterIndex)">
+              <div class="chapter-header-left">
+                <div class="chapter-icon">
+                  <img src="images/version2/SelfStudy/chapter-icon.png" alt="章节图标">
+                </div>
+                <h3 class="chapter-title">{{ chapter.title }}</h3>
+              </div>
+              <div class="chapter-header-right">
+                <span>{{ chapter.points }}个知识点</span>
+                <div class="small-progress-track">
+                  <div class="small-progress-bar" :style="{ width: chapter.progress + '%' }"></div>
+                </div>
+                <span class="progress-percent" :class="getProgressClass(chapter.progress)">{{ chapter.progress }}%</span>
+                <span class="arrow-icon css-arrow" :class="{ 'expanded': chapter.expanded }"></span>
+              </div>
+            </div>
+            <!-- 子章节容器，移出 chapter-header，保持原先视觉样式 -->
+            <transition name="chapter-lessons">
+              <div class="chapter-lessons" v-show="chapter.expanded" @click.stop>
+                <div class="lesson-item" v-for="(lesson, lessonIndex) in chapter.lessons" :key="lessonIndex" @click="selectLesson(chapterIndex, lessonIndex)">
+                  <div class="lesson-item-content">
+                    <div class="lesson-left">
+                      <span class="lesson-status-icon" :class="statusIconClass(lesson.status)">
+                        <img v-if="lesson.status === 'done'" src="images/version2/SelfStudy/arrow.png" alt="已完成">
+                        <!-- <img v-else src="images/version2/SelfStudy/play.png" alt="未完成"> -->
+                      </span>
+                      <div class="lesson-text">
+                        <sapn>{{ lesson.title }}</sapn>
+                        <p>{{ lesson.desc }}</p>
+                      </div>
+                    </div>
+                    <span class="status-badge" :class="lesson.status === 'done' ? 'status-done' : 'status-pending'">
+                      <img v-if="lesson.status === 'done'" src="images/version2/SelfStudy/arrow.png" alt="已完成">
+                      <img v-else src="images/version2/SelfStudy/play.png" alt="未完成">
+                      <span>{{ lesson.status === 'done' ? '已完成' : '未完成' }}</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </transition>
+          </div>
+        </div>
+      </transition>
+    </div>
+  </div>
+</template>
+

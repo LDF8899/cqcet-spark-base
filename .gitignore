@@ -1,0 +1,15 @@
+/logs
+.idea
+node_modules
+/uploads
+/qrcode
+package-lock.json
+.DS_Store
+/java
+/dart
+*/exports
+.cache.command.sh
+nohup.out
+*/js/config.js
+config.development.js
+config.js

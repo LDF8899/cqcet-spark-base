@@ -1,0 +1,805 @@
+<template>
+  <div class="project-detail-page">
+    <navbar title="项目成果详情" showBack="true" :show-float-a-i-button="false" ></navbar>
+    <div class="project-detail-main">
+      <!-- 返回按钮 -->
+      <div class="back-button" @click="goBack" title="返回">
+        <img src="images/version2/SelfStudy/back.png" alt="返回" class="back-icon">
+      </div>
+      
+      <section class="detail-state" v-if="loading">
+        <i class="el-icon-loading"></i>
+        <span>数据加载中...</span>
+      </section>
+      <section class="detail-state error" v-else-if="loadError">
+        <i class="el-icon-warning-outline"></i>
+        <span>{{ loadError }}</span>
+        <button class="retry-btn" @click="load">重新加载</button>
+      </section>
+      <template v-else>
+        <section class="summary-card">
+          <div class="summary-main">
+            <div class="summary-meta">
+              <span class="status-tag" :class="projectStatus.className">{{ projectStatus.text }}</span>
+              <span v-if="hasSubmission" class="status-tag status-submitted">已提交</span>
+              <span v-else class="status-tag status-unsubmitted">未提交</span>
+            </div>
+            <h1>{{ project.name || '项目名称' }}</h1>
+            <p class="project-desc">{{ project.remark || project.content || '该项目暂无详细说明' }}</p>
+            <ul class="project-time">
+              <li>
+                <label>开放时间</label>
+                <span>{{ project.startTimeView || '待定' }}</span>
+              </li>
+              <li>
+                <label>截止时间</label>
+                <span>{{ project.endTimeView || '待定' }}</span>
+              </li>
+              <li>
+                <label>剩余时间</label>
+                <span :class="projectStatus.daysClass">{{ projectStatus.daysText }}</span>
+              </li>
+            </ul>
+          </div>
+          <div class="summary-score">
+            <div class="score-label">最终成绩</div>
+            <div class="score-value">{{ finalScoreDisplay }}</div>
+            <p class="score-tip" v-if="submittedAt">提交时间：{{ submittedAt }}</p>
+            <p class="score-tip" v-else>基于各评分项计算</p>
+            <ul class="score-breakdown" v-if="finalScoreParts.length">
+              <li v-for="(text, idx) in finalScoreParts" :key="idx">{{ text }}</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="module-list" v-if="moduleList.length">
+          <article class="module-card" v-for="module in moduleList" :key="module.id">
+            <header class="module-card-header">
+              <div class="title">
+                <span class="icon">{{ module.icon }}</span>
+                <div class="title-text">
+                  <span>{{ module.name }}</span>
+                  <small v-if="module.ratioText">{{ module.ratioText }}</small>
+                </div>
+              </div>
+              <div class="module-score" :class="{ 'score-empty': module.scoreValue === null }">
+                <span class="label">模块得分</span>
+                <span class="value">{{ module.scoreValue !== null ? module.scoreValue : '--' }} 分</span>
+              </div>
+            </header>
+
+            <p class="module-desc">{{ module.description }}</p>
+
+            <div class="module-files" v-if="module.files && module.files.length">
+              <div class="file-label">已提交文件</div>
+              <div class="file-item" v-for="(file, index) in module.files" :key="index">
+                <span class="file-name">{{ file.filename || file.originalname || ('附件' + (index + 1)) }}</span>
+                <a class="file-link" :href="safeFileUrl(file)" target="_blank" rel="noopener">下载</a>
+              </div>
+            </div>
+
+            <div class="module-note" v-if="module.score && module.score.content">
+              <label>教师评语</label>
+              <p>{{ module.score.content }}</p>
+            </div>
+
+            <div class="score-display" v-if="module.scoreValue !== null">
+              <div class="score-value">{{ module.scoreValue }} 分</div>
+              <p class="score-breakdown-title">得分明细</p>
+              <div class="score-item" v-for="(score, idx) in module.score.get_point" :key="'get_' + idx">
+                <div class="score-label">
+                  <span>{{ score.content }}</span>
+                  <span>+{{ score.grade }}</span>
+                </div>
+                <div class="score-bar-container">
+                  <div class="score-bar positive" :style="{ width: getScoreWidth(score.grade) }"></div>
+                </div>
+              </div>
+              <div class="score-item" v-for="(score, idx) in module.score.loss_point" :key="'loss_' + idx">
+                <div class="score-label">
+                  <span>{{ score.content }}</span>
+                  <span>-{{ score.grade }}</span>
+                </div>
+                <div class="score-bar-container">
+                  <div class="score-bar negative" :style="{ width: getScoreWidth(score.grade) }"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="score-display score-pending" v-else-if="module.files && module.files.length">
+              <div class="score-value">-</div>
+              <p class="score-breakdown-title">教师尚未完成评分</p>
+            </div>
+
+            <div class="score-display score-empty" v-else>
+              <div class="score-value">-</div>
+              <p class="score-breakdown-title">暂无提交记录</p>
+            </div>
+          </article>
+        </section>
+
+        <section class="module-empty" v-else>
+          <div>该项目暂无评分模块</div>
+        </section>
+      </template>
+    </div>
+  </div>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {
+        "navbar": "/components/Navbar/Navbar"
+      },
+      "navigationBarTitleText": "项目成果详情"
+    }, {
+      data: {
+        projectId: '',
+        sp_students_id: '',
+        APIURL: G.Storage.get("APIURL"),
+        project: {},
+        projectStatus: {
+          text: '加载中',
+          className: '',
+          daysText: '--',
+          daysClass: ''
+        },
+        hasSubmission: false,
+        moduleList: [],
+        finalScore: 0,
+        finalScoreParts: [],
+        submittedAt: '',
+        loadError: '',
+        loading: false
+      },
+      computed: {
+        finalScoreDisplay() {
+          if (this.finalScore === null || this.finalScore === undefined) return '--';
+          return this.finalScore.toFixed(this.finalScore % 1 === 0 ? 0 : 2);
+        }
+      },
+      methods: {
+        normalizeListResponse(response) {
+          if (Array.isArray(response)) return response;
+          if (response && Array.isArray(response.list)) return response.list;
+          return [];
+        },
+        normalizeScoreRecord(record) {
+          if (!record) return null;
+          const normalized = Object.assign({}, record);
+          normalized.files = G.string(normalized.files).parse([]);
+          normalized.get_point = G.string(normalized.get_point).parse([]);
+          normalized.loss_point = G.string(normalized.loss_point).parse([]);
+          if (normalized.score === undefined || normalized.score === null || normalized.score === '') {
+            normalized.score = null;
+          } else {
+            normalized.score = Number(normalized.score);
+          }
+          return normalized;
+        },
+        normalizeRatioValue(value) {
+          const num = Number(value);
+          if (isNaN(num) || !isFinite(num)) return 0;
+          if (num <= 0) return 0;
+          return num > 1 ? num / 100 : num;
+        },
+        scoreRatioText(ratio) {
+          const normalized = this.normalizeRatioValue(ratio);
+          if (!normalized) return '';
+          return `占比 ${(normalized * 100).toFixed(0)}%`;
+        },
+        safeFileUrl(file) {
+          if (!file || !file.url) return 'javascript:void(0)';
+          if (/^https?:/i.test(file.url)) return file.url;
+          return (this.APIURL || '') + file.url;
+        },
+        getScoreWidth(grade) {
+          const value = Math.max(0, Math.min(100, Number(grade) || 0));
+          return value + '%';
+        },
+        formatTime(value) {
+          if (!value) return '';
+          let timestamp = Number(value);
+          if (!isNaN(timestamp)) {
+            if (String(value).length === 10) {
+              timestamp = timestamp * 1000;
+            }
+            const date = new Date(timestamp);
+            if (!isNaN(date.getTime())) {
+              return this.formatDate(date);
+            }
+          }
+          const date = new Date(value);
+          if (!isNaN(date.getTime())) {
+            return this.formatDate(date);
+          }
+          return '';
+        },
+        formatDate(date) {
+          const pad = (n) => (n < 10 ? '0' + n : n);
+          return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        },
+        extractSubmitTime(record) {
+          if (!record) return '';
+          const timeValue = record.updateTime || record.createTime || record.create_time || record.updated_at || record.created_at;
+          return this.formatTime(timeValue);
+        },
+        getDefaultDescription(type, name) {
+          if (type === 'video/impl') {
+            return '请上传项目演示视频，展示系统主要功能操作逻辑';
+          } else if (/code$/.test(type || '')) {
+            if (name && (name.indexOf('后端') !== -1 || name.indexOf('后端代码') !== -1)) {
+              return '该模块包含后端源码压缩包';
+            } else if (name && (name.indexOf('前端') !== -1 || name.indexOf('前端代码') !== -1)) {
+              return '该模块包含前端源码压缩包';
+            }
+            return '该模块包含项目源码压缩包';
+          } else if (type === 'image/impl') {
+            return '该模块包含项目截图或设计稿';
+          }
+          return '该模块包含项目相关资料';
+        },
+        getIcon(type) {
+          if (type === 'video/impl') return '🎥';
+          if (/code$/.test(type || '')) return '💻';
+          if (type === 'image/impl') return '🖼️';
+          return '📄';
+        },
+        getProjectStatus(nowTime, startTime, endTime) {
+          const now = nowTime || Date.now();
+          const start = Number(startTime) || 0;
+          const end = Number(endTime) || 0;
+          let text = '未开始';
+          let className = 'status-upcoming';
+          if (start && now >= start && (!end || now <= end)) {
+            text = '进行中';
+            className = 'status-running';
+          } else if (end && now > end) {
+            text = '已结束';
+            className = 'status-finished';
+          }
+          const daysInfo = this.getDaysLeftInfo(now, end);
+          return {
+            text,
+            className,
+            daysText: daysInfo.text,
+            daysClass: daysInfo.className
+          };
+        },
+        getDaysLeftInfo(nowTime, endTime) {
+          if (!endTime) {
+            return { text: '未设置截止', className: 'days-left-unknown' };
+          }
+          const diff = endTime - nowTime;
+          if (diff <= 0) {
+            return { text: '已截止', className: 'days-left-expired' };
+          }
+          const days = Math.ceil(diff / (24 * 60 * 60 * 1000));
+          return {
+            text: `还剩 ${days} 天截止`,
+            className: days <= 3 ? 'days-left-warning' : 'days-left-safe'
+          };
+        },
+        async load() {
+          if (!this.projectId || !this.sp_students_id) return;
+          this.loading = true;
+          this.loadError = '';
+          try {
+            const [projectRes, scoreRes, studentScoreRes, submissionRes] = await Promise.all([
+              G.get('/api/model/project', { id: this.projectId }),
+              G.get('/api/model/project_score', { projectId: this.projectId }),
+              G.get('/api/model/project_student_score', {
+                projectId: this.projectId,
+                sp_students_id: this.sp_students_id
+              }),
+              G.get('/api/model/project_student', {
+                projectId: this.projectId,
+                sp_students_id: this.sp_students_id
+              })
+            ]);
+
+            this.project = Object.assign({}, projectRes || {});
+            this.project.startTimeView = this.formatTime(this.project.startTime);
+            this.project.endTimeView = this.formatTime(this.project.endTime);
+            this.projectStatus = this.getProjectStatus(Date.now(), this.project.startTime, this.project.endTime);
+
+            const scoreItems = this.normalizeListResponse(scoreRes);
+            const studentScoreList = this.normalizeListResponse(studentScoreRes);
+            const submissionList = this.normalizeListResponse(submissionRes);
+
+            const submissionRecord = submissionList.length ? submissionList[submissionList.length - 1] : null;
+            this.submittedAt = this.extractSubmitTime(submissionRecord);
+            this.hasSubmission = !!submissionRecord;
+
+            const scoreMap = studentScoreList.reduce((map, record) => {
+              const key = record.project_score_id || record.projectScoreId || record.projectScore_id || record.project_scoreId;
+              if (!key) return map;
+              map[String(key)] = this.normalizeScoreRecord(record);
+              return map;
+            }, {});
+
+            const modules = [];
+            let totalScore = 0;
+            const parts = [];
+
+            scoreItems.forEach(item => {
+              const moduleScore = scoreMap[String(item.id)] || null;
+              const ratio = this.normalizeRatioValue(item.ratio);
+              const ratioPercent = ratio * 100;
+              const scoreValue = moduleScore ? moduleScore.score : null;
+              if (scoreValue !== null && ratio) {
+                totalScore += ratio * scoreValue;
+                parts.push(`${item.name} · ${ratioPercent.toFixed(0)}% · ${scoreValue}分`);
+              }
+              modules.push({
+                id: item.id,
+                name: item.name,
+                ratio,
+                ratioPercent: Math.round(ratioPercent * 100) / 100,
+                ratioText: this.scoreRatioText(ratio),
+                description: item.content || this.getDefaultDescription(item.type, item.name),
+                icon: this.getIcon(item.type),
+                scoreValue,
+                score: moduleScore,
+                files: moduleScore && moduleScore.files ? moduleScore.files : []
+              });
+            });
+
+            this.moduleList = modules;
+            this.finalScore = Math.round(totalScore * 100) / 100;
+            this.finalScoreParts = parts;
+          } catch (error) {
+            console.error('加载项目详情失败：', error);
+            this.loadError = '加载项目详情失败，请稍后重试';
+          } finally {
+            this.loading = false;
+          }
+        },
+        // 返回上一级
+        goBack() {
+          // 根据项目类型返回对应的列表页面
+          // type=2 为课程项目，type=1 或其他为实验项目
+          const projectType = this.project.type || this.project.projectType;
+          // 将字符串类型转换为数字进行比较
+          const listPath = (Number(projectType) === 2) 
+            ? '/pages/StudyCareerBridge/project/projectList'
+            : '/pages/StudyCareerBridge/project/list';
+          G.$go(listPath);
+        }
+      },
+      async mounted(query) {
+        _this = this;
+        this.projectId = query.projectId;
+        this.sp_students_id = query.sp_students_id;
+        if (!this.projectId || !this.sp_students_id) {
+          this.loadError = '参数错误，请从项目列表重新进入';
+          return;
+        }
+        await this.load();
+      }
+    });
+  })(Y)
+</script>
+
+<style scoped>
+  .project-detail-page {
+    min-height: 100vh;
+    background: #f8f9fb;
+  }
+
+  .project-detail-main {
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 32px 16px 48px;
+    box-sizing: border-box;
+    position: relative;
+  }
+
+  .project-detail-main .back-button {
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 50px;
+    height: 50px;
+    cursor: pointer;
+    border-radius: 4px;
+    margin-bottom: 24px;
+    transition: background-color 0.2s;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+  }
+
+  .project-detail-main .back-button:hover {
+    background-color: #f5f5f5;
+  }
+
+  .project-detail-main .back-button:active {
+    background-color: #e8e8e8;
+  }
+
+  .project-detail-main .back-icon {
+    width: 20px;
+    height: 20px;
+    display: block;
+  }
+
+  .detail-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 200px;
+    color: #5f6680;
+    font-size: 15px;
+  }
+
+  .detail-state.error {
+    flex-direction: column;
+    color: #d93025;
+  }
+
+  .retry-btn {
+    margin-top: 12px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1px solid #165dff;
+    background: #fff;
+    color: #165dff;
+    cursor: pointer;
+  }
+
+  .summary-card {
+    display: flex;
+    gap: 24px;
+    padding: 28px;
+    background: #fff;
+    border-radius: 18px;
+    box-shadow: 0 12px 30px rgba(20, 46, 110, 0.08);
+    margin-bottom: 32px;
+  }
+
+  .summary-main {
+    flex: 1;
+  }
+
+  .summary-meta {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .status-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #eef2ff;
+    color: #3b5bff;
+  }
+
+  .status-submitted {
+    background: #e6f7ef;
+    color: #1f9d55;
+  }
+  .status-unsubmitted {
+    background: #fff5e6;
+    color: #ff8c00;
+  }
+
+  .status-upcoming {
+    background: #fff4e5;
+    color: #ff9d2b;
+  }
+
+  .status-running {
+    background: #e9f5ff;
+    color: #1585ff;
+  }
+
+  .status-finished {
+    background: #f0f3f8;
+    color: #98a0b8;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    color: #1b2344;
+  }
+
+  .project-desc {
+    margin: 12px 0 20px;
+    color: #5f6680;
+    line-height: 1.6;
+  }
+
+  .project-time {
+    display: flex;
+    gap: 24px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    color: #5f6680;
+    font-size: 13px;
+  }
+
+  .project-time label {
+    display: block;
+    color: #a0a7bd;
+    margin-bottom: 2px;
+  }
+
+  .days-left-safe {
+    color: #28a745;
+    font-weight: 600;
+  }
+
+  .days-left-warning {
+    color: #f0ad4e;
+    font-weight: 600;
+  }
+
+  .days-left-expired {
+    color: #dc3545;
+    font-weight: 600;
+  }
+
+  .days-left-unknown {
+    color: #8a93a6;
+    font-weight: 600;
+  }
+
+  .summary-score {
+    width: 260px;
+    min-width: 220px;
+    border-left: 1px solid #eef1fb;
+    padding-left: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .summary-score .score-label {
+    font-size: 14px;
+    color: #8a93a6;
+  }
+
+  .summary-score .score-value {
+    font-size: 48px;
+    font-weight: 700;
+    color: #165dff;
+  }
+
+  .score-tip {
+    margin: 0;
+    font-size: 12px;
+    color: #8a93a6;
+  }
+
+  .score-breakdown {
+    line-height: 1.2;
+    margin: 8px 0 0;
+    padding-left: 16px;
+    color: #5f6680;
+    font-size: 12px;
+  }
+
+  .module-list {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .module-card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    border: 1px solid #eef1fb;
+  }
+
+  .module-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .module-card-header .title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .module-card-header .icon {
+    font-size: 24px;
+  }
+
+  .module-card-header .title-text span {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1b2344;
+  }
+
+  .module-card-header .title-text small {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #8a93a6;
+  }
+
+  .module-score {
+    text-align: right;
+  }
+
+  .module-score .label {
+    display: block;
+    font-size: 12px;
+    color: #8a93a6;
+  }
+
+  .module-score .value {
+    font-size: 24px;
+    font-weight: 700;
+    color: #1b2344;
+  }
+
+  .module-score.score-empty .value {
+    color: #a0a7bd;
+  }
+
+  .module-desc {
+    margin: 16px 0;
+    color: #5f6680;
+    line-height: 1.6;
+  }
+
+  .module-files {
+    margin-bottom: 16px;
+    padding: 16px;
+    background: #f9faff;
+    border-radius: 12px;
+  }
+
+  .file-label {
+    font-size: 13px;
+    color: #8a93a6;
+    margin-bottom: 12px;
+  }
+
+  .file-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px dashed #e4e6f1;
+    font-size: 14px;
+    color: #1b2344;
+  }
+
+  .file-item:last-child {
+    border-bottom: none;
+  }
+
+  .file-link {
+    color: #165dff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .module-note {
+    margin-bottom: 16px;
+    padding: 16px;
+    border-radius: 12px;
+    background: #fff9e6;
+    color: #aa7b07;
+    line-height: 1.5;
+  }
+
+  .module-note label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .score-display {
+    border-top: 1px solid #f0f2fc;
+    padding-top: 16px;
+    margin-top: 12px;
+  }
+
+  .score-display .score-value {
+    font-size: 32px;
+    font-weight: 700;
+    color: #165dff;
+  }
+
+  .score-breakdown-title {
+    margin: 6px 0 14px;
+    color: #8a93a6;
+    font-size: 13px;
+  }
+
+  .score-item {
+    margin-bottom: 14px;
+  }
+
+  .score-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #5f6680;
+    margin-bottom: 6px;
+  }
+
+  .score-bar-container {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: #eef1fb;
+    overflow: hidden;
+  }
+
+  .score-bar {
+    height: 100%;
+  }
+
+  .score-bar.positive {
+    background: #36d399;
+  }
+
+  .score-bar.negative {
+    background: #f87272;
+  }
+
+  .score-display.score-pending .score-value,
+  .score-display.score-empty .score-value {
+    color: #a0a7bd;
+  }
+
+  .score-display.score-pending {
+    background: #fff9eb;
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .score-display.score-empty {
+    background: #f5f6fb;
+    border-radius: 12px;
+    padding: 16px;
+  }
+
+  .module-empty {
+    margin-top: 40px;
+    text-align: center;
+    color: #8a93a6;
+    font-size: 14px;
+  }
+
+  @media (max-width: 960px) {
+    .summary-card {
+      flex-direction: column;
+    }
+
+    .summary-score {
+      width: 100%;
+      border-left: none;
+      border-top: 1px solid #eef1fb;
+      padding-left: 0;
+      padding-top: 20px;
+      align-items: center;
+      text-align: center;
+    }
+
+    .module-card-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+</style>
+

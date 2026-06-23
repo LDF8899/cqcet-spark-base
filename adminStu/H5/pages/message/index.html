@@ -1,0 +1,63 @@
+<template>
+  <div class="message-page">
+    <private-message-dialog
+      :visible="true"
+      :page-mode="true"
+      :initial-target="targetOptions">
+    </private-message-dialog>
+  </div>
+</template>
+
+<script>
+(function (G) {
+  G.vue({
+    usingComponents: {
+      "private-message-dialog": "/components/PrivateMessageDialog/PrivateMessageDialog"
+    },
+    navigationBarTitleText: "私信问答"
+  }, {
+    data: {
+      targetOptions: null
+    },
+    mounted(options) {
+      this.targetOptions = this.getRouteOptions(options || {});
+    },
+    methods: {
+      getRouteOptions(options) {
+        let merged = Object.assign({}, options || {});
+        let url = String(location.href || '');
+        let queryString = '';
+        let hashIndex = url.indexOf('?');
+        if (hashIndex >= 0) queryString = url.slice(hashIndex + 1);
+        if (queryString) {
+          queryString.split('&').forEach((pair) => {
+            if (!pair) return;
+            let parts = pair.split('=');
+            let key = decodeURIComponent(parts[0] || '');
+            let value = decodeURIComponent(parts.slice(1).join('=') || '');
+            if (key && typeof merged[key] === 'undefined') merged[key] = value;
+          });
+        }
+        let targetUserId = merged.targetUserId;
+        let targetType = merged.targetType;
+        if (!targetUserId || !targetType) return null;
+        return {
+          targetUserId: targetUserId,
+          targetType: targetType,
+          targetName: merged.targetName ? decodeURIComponent(merged.targetName) : '',
+          courseId: merged.courseId || '',
+          courseName: merged.courseName ? decodeURIComponent(merged.courseName) : ''
+        };
+      }
+    }
+  });
+})(Y);
+</script>
+
+<style scoped>
+.message-page {
+  width: 100%;
+  height: calc(100vh - 96px);
+  min-height: 560px;
+}
+</style>

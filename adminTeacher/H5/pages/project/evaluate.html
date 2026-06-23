@@ -1,0 +1,3153 @@
+<template>
+  <div class="project-page">
+    <master :active-path="'/pages/project/evaluate'">
+      <div class="project-page-content">
+        <!-- 返回按钮 -->
+        <!-- <div class="back-button" @click="goBack" title="返回">
+        <img src="images/back.png" alt="返回" class="back-icon">
+      </div> -->
+
+        <!-- 顶部项目封面卡片 -->
+        <div class="project-header-card">
+          <div class="left-cover">
+            <img v-if="projectCover" :src="projectCover" class="cover-img" alt="项目封面" />
+            <div v-else class="cover-img cover-placeholder"
+              :style="{ backgroundImage: 'url(' + defaultCoverImage + ')' }">
+              <span>项目封面</span>
+            </div>
+          </div>
+          <div class="content">
+            <span class="project-title">{{ project.name || '项目名称' }}</span>
+            <div class="student-info" v-if="studentName || studentNumber || sp_students_id">
+              <span class="student-label">学生：</span>
+              <span class="student-name">{{ studentName || '-' }}</span>
+              <span class="student-sep">|</span>
+              <span class="student-id">{{ studentNumber || sp_students_id }}</span>
+            </div>
+            <div class="tags">
+              <span class="tag red">{{ projectTypeLabel }}</span>
+              <span class="tag blue" v-for="tag in projectTags" :key="tag">{{ tag }}</span>
+            </div>
+            <p class="desc">{{ project.content || '项目描述内容...' }}</p>
+
+            <!-- 附件下载区域 -->
+            <div v-if="project.files && project.files.length > 0" class="attachments-section">
+              <div class="attachments-title">项目附件</div>
+              <div class="attachments-list">
+                <div v-for="(file, index) in project.files" :key="index" class="attachment-item">
+                  <span class="attachment-name">{{ file.originalname || file.filename || '附件文件' }}</span>
+                  <a :href="APIURL + file.url" target="_blank" class="attachment-download" title="下载附件">
+                    <i class="el-icon-download"></i> 下载
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <!-- <button class="detail-btn" @click="viewProjectDetail">查看详情</button> -->
+          </div>
+        </div>
+
+
+
+        <!-- 统计信息：两栏布局 -->
+        <!-- <div class="project-stats">
+        <div class="stats-item">
+          <span class="stats-title">提交进度</span>
+          <span class="stats-value">{{ uploadCompletedCount }}/{{ uploadTotal }}</span>
+          <span class="stats-hint" v-if="uploadTotal">{{ uploadProgressHint }}</span>
+          <span class="stats-hint" v-else>暂无提交任务</span>
+        </div>
+        <div class="stats-item">
+          <span class="stats-title">打分进度</span>
+          <span class="stats-value" v-if="uploadCompletedCount === 0">暂无可打分内容</span>
+          <span class="stats-value" v-else-if="pendingScoreCount > 0">待打分 {{ pendingScoreCount }} 项</span>
+          <span class="stats-value" v-else>全部打分完成</span>
+          <span class="stats-hint">统计已上传但尚未打分的项</span>
+        </div>
+      </div> -->
+
+        <!-- 上传模块 - 每个评分项 -->
+        <div class="upload-card" v-for="item in uploadItems" :key="item.id">
+          <div class="card-header1">
+            <span class="icon-emoji">{{ item.icon }}</span>
+            <span class="project-title">{{ item.name }}</span>
+            <span class="ratio-tag" v-if="item.ratioPercent">占比 {{ item.ratioPercent }}%</span>
+          </div>
+
+          <!-- 评分项附件下载区域 -->
+          <div v-if="item.files && item.files.length > 0" class="item-attachments-section">
+            <div class="attachments-title">参考模板</div>
+            <div class="attachments-list">
+              <div v-for="(file, index) in item.files" :key="index" class="attachment-item">
+                <span class="attachment-name">{{ file.originalname || file.filename || '参考文件' }}</span>
+                <a :href="APIURL + file.url" target="_blank" class="attachment-download" title="下载参考模板">
+                  <i class="el-icon-download"></i> 下载
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <p class="desc">{{ item.description }}</p>
+
+          <!-- 已上传文件显示 -->
+          <div v-if="item.score && item.score.files && item.score.files.length" class="uploaded-files">
+            <div v-for="(file, index) in item.score.files" :key="index" class="file-item">
+              <span class="project-file-name">{{ file.originalname || file.filename || '文件' + (index + 1) }}</span>
+              <a :href="getFileViewUrl(file)" target="_blank" class="file-link">查看</a>
+              <span v-if="!projectEnded" class="file-remove" @click="removeFile(item, index)">删除</span>
+            </div>
+          </div>
+
+          <!-- 上传区域 -->
+          <div class="upload-area" v-if="!projectEnded" @click="openUpload(item)">
+            <div class="upload-placeholder">
+              <i class="el-icon-upload2"></i>
+              <p>点击上传文件</p>
+              <p class="upload-tip">{{ item.uploadTip }}</p>
+            </div>
+          </div>
+
+          <!-- 提交说明 -->
+          <div v-if="item.score && item.score.content" class="submit-note">
+            <div class="note-label">提交说明：</div>
+            <div class="note-content">{{ isRequirementReview(item) ? (getRequirementSourceDisplay(item) || '无') :
+              item.score.content }}</div>
+          </div>
+
+          <!-- 评分显示区域 -->
+          <div v-if="item.score && hasScoreForDisplay(item.score)" class="score-display">
+            <template v-if="isRequirementReview(item) && isRequirementReviewMode(item.score)">
+              <div class="score-value">{{ formatScoreValue(getRequirementReviewTotal(item.score)) }} 分</div>
+              <div class="requirement-overview">
+                <span>需求数：{{ getRequirementCount(item.score) }}</span>
+              </div>
+              <div class="requirement-result-card" v-for="(req, reqIndex) in getRequirementResults(item.score)"
+                :key="(req.id || 'req') + '_' + (req.index || reqIndex)">
+                <div class="requirement-result-header">
+                  <div class="requirement-result-title">需求{{ req.index || (reqIndex + 1) }} {{ req.name || '-' }}</div>
+                  <span class="requirement-status-tag"
+                    :style="{ color: getStatusColor(req.statusColorKey), borderColor: getStatusColor(req.statusColorKey) }">
+                    {{ req.displayStatus || req.status || '-' }}
+                  </span>
+                </div>
+                <div class="requirement-description" v-if="req.description">
+                  {{ req.description }}
+                </div>
+                <div class="requirement-hints" v-if="getRequirementSearchHints(req).length">
+                  <div class="requirement-hints-title">功能要点</div>
+                  <div class="requirement-hints-content">{{ getRequirementSearchHints(req).join('；') }}</div>
+                </div>
+                <div class="requirement-result-score">
+                  得分 {{ formatScoreValue(req.score) }} / {{ formatScoreValue(req.fullScore) }}
+                </div>
+                <div class="requirement-sub-scores">
+                  <span>需求实现 {{ formatScoreValue(req.requirementScore) }} / {{
+                    formatScoreValue(req.requirementFullScore) }}</span>
+                  <span>代码质量 {{ formatScoreValue(req.qualityScore) }} / {{ formatScoreValue(req.qualityFullScore)
+                    }}</span>
+                </div>
+                <div class="requirement-deduction" v-if="getDeductionReasons(req).length">
+                  <div class="requirement-deduction-title">扣分原因</div>
+                  <div class="requirement-deduction-item" v-for="(reason, reasonIndex) in getDeductionReasons(req)"
+                    :key="'reason_' + reasonIndex">
+                    <span>{{ reason.type === 'implementation' ? '实现问题' : '代码质量问题' }}</span>
+                    <span>扣 {{ formatScoreValue(reason.score) }}：{{ reason.content }}</span>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <template v-else>
+              <div class="score-value">{{ item.score.score }} 分</div>
+              <p class="score-breakdown-title">得分明细</p>
+
+              <div class="score-item" v-for="(score, _index) in item.score.get_point" :key="'get_' + _index">
+                <div class="score-label">
+                  <span>{{ score.content }}</span>
+                  <span>+{{ score.grade }}</span>
+                </div>
+                <div class="score-bar-container">
+                  <div class="score-bar positive" :style="{width: score.grade + '%'}"></div>
+                </div>
+              </div>
+
+              <div class="score-item" v-for="(score, _index) in item.score.loss_point" :key="'loss_' + _index">
+                <div class="score-label">
+                  <span>{{ score.content }}</span>
+                  <span>-{{ score.grade }}</span>
+                </div>
+                <div class="score-bar-container">
+                  <div class="score-bar negative" :style="{width: score.grade + '%'}"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- 未上传文件时，显示上传文件按钮 -->
+          <div v-if="!projectEnded && (!item.score || !item.score.files || !item.score.files.length)"
+            class="action-row">
+            <button class="btn-primary" @click="openUpload(item)">上传文件</button>
+          </div>
+
+          <!-- 已上传文件时，显示重新上传和重新打分按钮 -->
+          <div v-else-if="!projectEnded" class="action-row">
+            <button class="btn-primary" @click="toInterview(item)"
+              v-if="canShowInterviewEntry && item.type === 'resume/doc' && item.score && item.score.files && item.score.files.length && fileValidationConfigs && fileValidationConfigs['resume/doc'] && fileValidationConfigs['resume/doc'].name === '简历'">去面试</button>
+            <button class="btn-secondary" @click="openUpload(item)">重新上传</button>
+            <button class="btn-secondary" @click="rebuildRequirementSpec(item)"
+              v-if="isRequirementReview(item) && item.score && item.score.files && item.score.files.length"
+              :disabled="item.rebuilding">
+              {{ item.rebuilding ? '需求拆解中...' : '需求拆解' }}
+            </button>
+            <button class="btn-primary" @click="evaluate(item)" :disabled="item.scoreing">
+              {{ item.scoreing ? 'AI正在打分...' : (item.score && item.score.score !== undefined && item.score.score !==
+              null
+              ? '重新打分' : '去打分') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- 项目总结 -->
+        <!-- <div class="summary-card">
+        <span class="title">项目总结与反思</span>
+        <textarea class="summary-input" v-model="projectSummary"
+          placeholder="请填写项目总结内容，包括项目完成情况、遇到的问题、解决方案、收获与反思等..."></textarea>
+        <div class="summary-actions">
+          <button class="btn-secondary" @click="saveSummary">保存草稿</button>
+          <button class="btn-primary" @click="submitSummary">提交总结</button>
+        </div>
+      </div> -->
+        <!-- 最终得分卡片 -->
+        <div class="final-score-card">
+          <div class="final-score-header-row">
+            <span class="project-title">最终得分</span>
+            <span v-if="hasSubmittedFinal" class="final-score-tag">已提交</span>
+          </div>
+          <div class="final-score-content">
+            <div class="final-score-wrapper">
+              <div class="final-score">{{ finallyScore.score }} 分</div>
+              <p class="final-score-desc" v-if="finallyScore.content.length">{{ finallyScore.content.join(' + ') }}</p>
+              <p class="final-score-desc" v-else>各打分项目提交后请点击打分按钮进行打分，可重复打分</p>
+            </div>
+
+          </div>
+          <!-- <p class="final-score-tip"><el-link type="danger">各打分项目提交后请点击打分按钮进行打分，可重复打分</el-link></p> -->
+          <div v-if="finallyScore.score > 0 && !projectEnded" class="final-score-actions">
+            <button class="btn-primary" @click="submitProject">提交分数</button>
+          </div>
+        </div>
+      </div>
+
+      <uploadModal ref="uploadModal" :visible="uploadModalVisible" :title="uploadModalTitle"
+        :file-tip="uploadModalFileTip" :file-limit="uploadModalFileLimit" :accept-types="uploadModalAcceptTypes"
+        :max-size="uploadModalMaxSize" :strict-extension="uploadModalStrictExtension"
+        :auto-overwrite="uploadModalAutoOverwrite" @close="uploadModalVisible = false" @open="uploadModalVisible = true"
+        @submit-success="handleUploadSubmitSuccess" :project_score_name="project_score_name">
+      </uploadModal>
+    </master>
+  </div>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    const ALLOWED_INTERVIEW_TEACHER_IDS = ['1907634849028640768', '1907634849028640768', '137804807044993024'];
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master",
+        "uploadModal": "/components/UploadModal/UploadModal"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "项目成果上传"
+    }, {
+      data: {
+        courseId: '',
+        project_score_name: '',
+        user: (() => {
+          try {
+            const u = sessionStorage.getItem('user');
+            return u ? JSON.parse(u).userId : '';
+          } catch (e) {
+            return '';
+          }
+        })(),
+        project: {},
+        projectId: '',
+        sp_students_id: '',
+        returnPath: '',
+        studentName: '',
+        studentNumber: '',
+        APIURL: G.Storage.get("APIURL"),
+        PYTHONURL: G.Storage.get("PYTHONURL") || '',
+        projectCover: 'images/project_img.png', // 项目封面图，可以从项目信息中获取
+        defaultCoverImage: 'images/project_img.png',
+        projectTags: [],
+        projectTypeLabel: '课程实验', // 项目类型标签：课程项目或课程实验
+        studyHours: 0,
+        submitCount: 0,
+        uploadItems: [],
+        hasSubmittedFinal: false,
+        submittedFinalScore: null,
+        projectSummary: '',
+        scores: [], // 所有评分项
+        finallyScore: { score: 0, content: [] }, // 最终得分
+        projectEnded: false,
+        uploadModalVisible: false,
+        uploadModalTitle: '上传文件',
+        uploadModalFileTip: '',
+        uploadModalFileLimit: 1,
+        uploadModalAcceptTypes: '',
+        uploadModalMaxSize: null,
+        uploadModalStrictExtension: '',
+        uploadModalAutoOverwrite: true,
+        evaluationPollingTimers: {},
+        evaluationSockets: {},
+        fileValidationConfigs: {}, // 统一的文件校验配置
+        canShowInterviewEntry: false,
+      },
+      computed: {
+        uploadTotal() {
+          return this.uploadItems.length || 0;
+        },
+        uploadCompletedCount() {
+          if (!this.uploadItems || !this.uploadItems.length) return 0;
+          return this.uploadItems.filter(item => item.score && Array.isArray(item.score.files) && item.score.files.length > 0).length;
+        },
+        pendingScoreCount() {
+          if (!this.uploadItems || !this.uploadItems.length) return 0;
+          return this.uploadItems.filter(item => {
+            if (!item.score || !Array.isArray(item.score.files) || !item.score.files.length) {
+              return false;
+            }
+            const scoreValue = item.score.score;
+            return scoreValue === undefined || scoreValue === null || scoreValue === '';
+          }).length;
+        },
+        uploadProgressHint() {
+          if (!this.uploadTotal) {
+            return '暂无提交任务';
+          }
+          const remaining = Math.max(this.uploadTotal - this.uploadCompletedCount, 0);
+          if (remaining === 0) {
+            return '全部提交完成，等待老师评分';
+          }
+          return `已完成 ${this.uploadCompletedCount} 项，还需上传 ${remaining} 项`;
+        }
+      },
+      methods: {
+        parseMaybeJSON(value, fallback) {
+          if (Array.isArray(fallback)) {
+            if (Array.isArray(value)) return value;
+            if (typeof value === 'string') {
+              const text = value.trim();
+              if (!text) return fallback;
+              try {
+                const parsed = JSON.parse(text);
+                return Array.isArray(parsed) ? parsed : fallback;
+              } catch (e) {
+                return G.string(value).parse(fallback);
+              }
+            }
+            return fallback;
+          }
+          if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+          if (typeof value === 'string') {
+            const text = value.trim();
+            if (!text) return fallback;
+            try {
+              const parsed = JSON.parse(text);
+              return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : fallback;
+            } catch (e) {
+              return G.string(value).parse(fallback);
+            }
+          }
+          return fallback;
+        },
+        parseReviewResult(value) {
+          if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+          if (typeof value !== 'string') return {};
+          const text = value.trim();
+          if (!text) return {};
+          try {
+            return JSON.parse(text);
+          } catch (e) {
+            try {
+              const sanitized = text
+                .replace(/\r\n/g, '\\n')
+                .replace(/\n/g, '\\n')
+                .replace(/\t/g, '\\t');
+              return JSON.parse(sanitized);
+            } catch (e2) {
+              return this.parseMaybeJSON(value, {});
+            }
+          }
+        },
+        formatScoreValue(value) {
+          const num = Number(value);
+          if (!isFinite(num)) return '0';
+          return (Math.round(num * 100) / 100).toString();
+        },
+        hasScoreForDisplay(score) {
+          if (!score) return false;
+          const reviewPayload = this.getRequirementReviewPayload(score);
+          return score.score !== undefined && score.score !== null || score.grade !== undefined && score.grade !== null || reviewPayload.grade !== undefined && reviewPayload.grade !== null;
+        },
+        getRequirementReviewPayload(score) {
+          const payload = this.parseReviewResult(score && score.review_result);
+          if (payload && typeof payload === 'object') return payload;
+          return {};
+        },
+        getRequirementMeta(score) {
+          const reviewPayload = this.getRequirementReviewPayload(score);
+          return this.parseMaybeJSON(reviewPayload.meta || (score && score.meta), {});
+        },
+        getRequirementResults(score) {
+          const reviewPayload = this.getRequirementReviewPayload(score);
+          return this.parseMaybeJSON(reviewPayload.requirementResults || (score && score.requirementResults), []);
+        },
+        isRequirementReviewMode(score) {
+          const reviewPayload = this.getRequirementReviewPayload(score);
+          const meta = this.getRequirementMeta(score);
+          return !!(score && score.review_result) || reviewPayload.reviewKind === 'requirement_review' || meta.reviewKind === 'requirement_review' || this.getRequirementResults(score).length > 0;
+        },
+        getRequirementReviewTotal(score) {
+          const reviewPayload = this.getRequirementReviewPayload(score);
+          const grade = reviewPayload.grade !== undefined && reviewPayload.grade !== null
+            ? reviewPayload.grade
+            : (score && (score.grade !== undefined && score.grade !== null ? score.grade : score.score));
+          return Number(grade || 0);
+        },
+        getRequirementCount(score) {
+          const meta = this.getRequirementMeta(score);
+          const count = Number(meta.requirementCount);
+          if (isFinite(count) && count > 0) return count;
+          return this.getRequirementResults(score).length;
+        },
+        getStatusColor(statusColorKey) {
+          const statusColorMap = {
+            green: '#16a34a',
+            yellow: '#ca8a04',
+            red: '#dc2626',
+            gray: '#6b7280'
+          };
+          return statusColorMap[statusColorKey] || statusColorMap.gray;
+        },
+        getDeductionReasons(req) {
+          const merged = this.parseMaybeJSON(req && req.deductionReasons, []);
+          if (merged.length) return merged;
+          const implementation = this.parseMaybeJSON(req && req.implementationDeductions, []);
+          const quality = this.parseMaybeJSON(req && req.qualityDeductions, []);
+          return implementation.concat(quality);
+        },
+        getRequirementSubRequirements(req) {
+          const subRequirements = this.parseMaybeJSON(req && req.subRequirements, []);
+          if (Array.isArray(subRequirements) && subRequirements.length) {
+            return subRequirements.map((sub, index) => ({
+              id: sub && (sub.id || sub.key) || ('sub_' + index),
+              name: sub && (sub.name || sub.title || sub.content) || ''
+            })).filter(sub => sub.name);
+          }
+          const subCapabilities = this.parseMaybeJSON(req && req.subCapabilities, []);
+          if (Array.isArray(subCapabilities) && subCapabilities.length) {
+            return subCapabilities.map((name, index) => ({
+              id: 'cap_' + index,
+              name: String(name || '').trim()
+            })).filter(sub => sub.name);
+          }
+          return [];
+        },
+        getRequirementSearchHints(req) {
+          const hints = this.parseMaybeJSON(req && req.searchHints, []);
+          return Array.isArray(hints)
+            ? hints.map(item => String(item || '').trim()).filter(Boolean)
+            : [];
+        },
+        // 跳转去面试页面
+        async toInterview(item) {
+          const stuScoreId = item && item.score && item.score.id;
+          if (!stuScoreId) {
+            this.$message?.error?.('初始化面试数据失败，请尝试重新提交简历');
+            return;
+          }
+          try {
+            let interview = await G.get('/api/model/project_resume_interview', { stu_score_id: stuScoreId });
+            if (Array.isArray(interview)) {
+              interview = interview[0] || null;
+            }
+            if (!interview) {
+              this.$message?.error?.('未查询到面试数据，请尝试重新提交简历！');
+              return;
+            }
+            const resumeText = interview.resume_text;
+            const normalizedResumeText = String(resumeText == null ? '' : resumeText).trim();
+            if (!normalizedResumeText || normalizedResumeText === 'null' || normalizedResumeText === 'undefined') {
+              this.$message?.warning?.('正在初始化面试数据中，请稍后再试');
+              return;
+            }
+            const interviewStatus = String(interview.status == null ? '' : interview.status).trim();
+            if (interviewStatus === '1') {
+              this.$message?.warning?.('已结束面试，等待报告中');
+              return;
+            }
+            if (interviewStatus === '2') {
+              this.$message?.warning?.('面试已生成报告，请去面试记录页面查看');
+              return;
+            }
+            if (interviewStatus !== '0') {
+              this.$message?.warning?.('当前面试状态暂不可进入面试');
+              return;
+            }
+            G.$go(`pages/project/interview?project_stu_score_Id=${stuScoreId}`)
+          } catch (error) {
+            console.error('查询面试数据失败:', error);
+            this.$message?.error?.('初始化面试数据失败，请尝试重新提交简历');
+          }
+        },
+        isAllowedInterviewTeacher(teacherId) {
+          const normalizedId = String(teacherId || '').trim();
+          if (!normalizedId) return false;
+          return ALLOWED_INTERVIEW_TEACHER_IDS.indexOf(normalizedId) !== -1;
+        },
+        getCourseIdForInterviewPermission() {
+          if (this.project && (this.project.sp_course_id || this.project.courseId)) {
+            return this.project.sp_course_id || this.project.courseId;
+          }
+          if (this.courseId) return this.courseId;
+          const storageCourseId = sessionStorage.getItem('courseId');
+          if (storageCourseId) return storageCourseId;
+          try {
+            const courseStr = sessionStorage.getItem('course');
+            if (courseStr) {
+              const course = JSON.parse(courseStr);
+              if (course && (course.sp_course_id || course.id)) {
+                return course.sp_course_id || course.id;
+              }
+            }
+          } catch (err) { }
+          return '';
+        },
+        async loadInterviewPermission() {
+          const courseId = this.getCourseIdForInterviewPermission();
+          if (!courseId) {
+            this.canShowInterviewEntry = false;
+            return;
+          }
+          try {
+            let courseRes = await G.get('/api/model/sp_course', { id: courseId });
+            if (Array.isArray(courseRes)) {
+              courseRes = courseRes[0] || null;
+            } else if (courseRes && Array.isArray(courseRes.list)) {
+              courseRes = courseRes.list[0] || null;
+            }
+            const teacherId = courseRes && (courseRes.sp_teacher_id || courseRes.teacherId || courseRes.teacher_id);
+            this.canShowInterviewEntry = this.isAllowedInterviewTeacher(teacherId);
+          } catch (err) {
+            console.warn('加载面试权限失败:', err);
+            this.canShowInterviewEntry = false;
+          }
+        },
+        // 获取文件校验配置
+        async loadFileValidationConfigs() {
+          try {
+            // 通过现有的 model 接口获取配置
+            const response = await G.get('/model/project_score');
+            if (response && response.type && response.type.attr && response.type.attr.actions) {
+              // 从 type.attr.actions 中提取校验配置
+              const actions = response.type.attr.actions;
+              this.fileValidationConfigs = {};
+
+              actions.forEach(action => {
+                const normalizedExtensions = this.normalizeUploadExtensions(action.extensions || [], action.category);
+                const normalizedAccept = this.normalizeUploadAccept(action.accept || '', normalizedExtensions, action.category);
+                this.fileValidationConfigs[action.value] = {
+                  name: action.name,
+                  accept: normalizedAccept,
+                  maxSize: action.maxSize || 100 * 1024 * 1024, // 默认100MB
+                  minSize: action.minSize || 1024, // 默认1KB
+                  limit: action.limit || 1, // 默认1个文件
+                  extensions: normalizedExtensions,
+                  mimeTypes: action.mimeTypes || [],
+                  category: action.category || 'mixed',
+                  typeString: this.generateTypeString({
+                    ...action,
+                    accept: normalizedAccept,
+                    extensions: normalizedExtensions
+                  })
+                };
+              });
+
+              console.log('文件校验配置加载成功:', this.fileValidationConfigs);
+            } else {
+              console.warn('获取文件校验配置失败: 响应格式不正确');
+              this.fileValidationConfigs = {};
+            }
+          } catch (error) {
+            console.error('加载文件校验配置失败:', error);
+            this.fileValidationConfigs = {};
+          }
+        },
+
+        // 生成类型描述字符串
+        generateTypeString(action) {
+          const limit = action.limit || 1;
+          const maxSizeMB = Math.round((action.maxSize || 100 * 1024 * 1024) / (1024 * 1024));
+
+          if (action.category === 'image' && limit > 1) {
+            return `只支持 ${action.extensions?.join('、')} 格式的图片，最多 ${limit} 张，每张最大 ${maxSizeMB}MB`;
+          } else if (action.category === 'video') {
+            return `支持 ${action.extensions?.join('/')} 视频格式，大小不超过 ${maxSizeMB}MB`;
+          } else if (action.category === 'archive') {
+            return `仅支持 .${action.extensions?.join('/.')} 压缩包，最大 ${maxSizeMB}MB`;
+          } else if (action.category === 'document') {
+            return `支持 .${action.extensions?.join('/.')} 格式，最大 ${maxSizeMB}MB`;
+          } else {
+            // 显示具体的支持格式
+            if (action.extensions && action.extensions.length > 0) {
+              const formatList = action.extensions.map(ext => ext.startsWith('.') ? ext : '.' + ext).join('、');
+              return `支持 ${formatList} 格式，最大 ${maxSizeMB}MB`;
+            } else {
+              return `支持多种格式，最大 ${maxSizeMB}MB`;
+            }
+          }
+        },
+
+        normalizeUploadExtensions(extensions, category) {
+          const normalized = (Array.isArray(extensions) ? extensions : [])
+            .map(ext => String(ext || '').trim().toLowerCase().replace(/^\./, ''))
+            .filter(Boolean)
+            .filter(ext => ext !== 'sql');
+          return normalized;
+        },
+
+        normalizeUploadAccept(accept, extensions, category) {
+          const acceptList = String(accept || '')
+            .split(',')
+            .map(item => item.trim())
+            .filter(Boolean)
+            .filter(item => !/\.?sql$/i.test(item) && !/sql/i.test(item));
+          const merged = [...acceptList];
+          (Array.isArray(extensions) ? extensions : []).forEach(ext => {
+            const token = ext.startsWith('.') ? ext.toLowerCase() : `.${ext.toLowerCase()}`;
+            if (!merged.includes(token)) merged.push(token);
+          });
+          return merged.join(',');
+        },
+
+        // 获取指定类型的文件校验配置
+        getFileValidationConfig(typeValue) {
+          const config = this.fileValidationConfigs[typeValue];
+          if (!config) {
+            console.warn(`未找到评分类型 "${typeValue}" 的校验配置`);
+            // 返回默认配置
+            return {
+              accept: '*/*',
+              maxSize: 100 * 1024 * 1024, // 100MB
+              minSize: 1024, // 1KB
+              limit: 1,
+              extensions: [],
+              mimeTypes: [],
+              typeString: '请上传相关文件',
+              category: 'mixed'
+            };
+          }
+          return config;
+        },
+
+        // 前端文件校验工具函数
+        validateFile(file, config) {
+          const errors = [];
+
+          // 检查文件大小
+          if (config.minSize && file.size < config.minSize) {
+            const minSizeKB = Math.round(config.minSize / 1024);
+            errors.push(`文件过小，最小要求 ${minSizeKB}KB`);
+          }
+
+          if (file.size > config.maxSize) {
+            const maxSizeMB = Math.round(config.maxSize / (1024 * 1024));
+            errors.push(`文件过大，最大允许 ${maxSizeMB}MB`);
+          }
+
+          // 检查文件扩展名
+          const fileName = file.name || '';
+          const fileExt = fileName.split('.').pop()?.toLowerCase();
+          if (config.extensions && config.extensions.length > 0 && !config.extensions.includes(fileExt)) {
+            errors.push(`文件格式不支持，支持的格式：${config.extensions.join('、')}`);
+          }
+
+          // 检查MIME类型
+          if (file.type && config.mimeTypes && config.mimeTypes.length > 0) {
+            const mimeTypeMatch = config.mimeTypes.some(mimeType => {
+              if (mimeType.includes('*')) {
+                return file.type.startsWith(mimeType.split('/')[0] + '/');
+              }
+              return file.type === mimeType;
+            });
+
+            if (!mimeTypeMatch) {
+              errors.push(`文件类型不匹配，支持的MIME类型：${config.mimeTypes.join('、')}`);
+            }
+          }
+
+          // 检查文件名安全性
+          if (fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
+            errors.push('文件名包含非法字符');
+          }
+
+          if (fileName.length > 255) {
+            errors.push('文件名过长（最多255个字符）');
+          }
+
+          return {
+            valid: errors.length === 0,
+            errors: errors,
+            message: errors.length > 0 ? errors.join('；') : ''
+          };
+        },
+
+        // 批量校验文件
+        validateFiles(files, config) {
+          const results = [];
+
+          // 检查文件数量
+          if (files.length > config.limit) {
+            return [{
+              valid: false,
+              errors: [`文件数量超过限制，最多允许 ${config.limit} 个文件`],
+              message: `文件数量超过限制，最多允许 ${config.limit} 个文件`
+            }];
+          }
+
+          files.forEach((file, index) => {
+            const result = this.validateFile(file, config);
+            result.fileIndex = index;
+            result.fileName = file.name;
+            results.push(result);
+          });
+
+          return results;
+        },
+        isRequirementReview(item) {
+          return !!(item && item.type === 'requirement/review');
+        },
+        isDocFile(file) {
+          const fileName = String((file && (file.originalname || file.filename || file.name || file.url)) || '').toLowerCase();
+          return /\.(pdf|docx?)$/.test(fileName);
+        },
+        normalizeFiles(files) {
+          if (Array.isArray(files)) return files;
+          if (!files) return [];
+          if (typeof files === 'string') return G.string(files).parse([]);
+          if (typeof files === 'object') {
+            if (Array.isArray(files.list)) return files.list;
+            return [files];
+          }
+          return [];
+        },
+        extractFileId(file) {
+          if (file && file.id) return String(file.id);
+          const rawUrl = String((file && file.url) || '');
+          const cleanUrl = rawUrl.split('?')[0].replace(/\/+$/, '');
+          const parts = cleanUrl.split('/').filter(Boolean);
+          return parts.length ? parts[parts.length - 1] : '';
+        },
+        getFileViewUrl(file) {
+          const base = String(this.APIURL || '').replace(/\/+$/, '');
+          const rawUrl = String((file && file.url) || '').trim();
+          const fileId = this.extractFileId(file);
+          if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+          if (rawUrl) {
+            if (rawUrl.indexOf('/file/') === 0) return base + rawUrl;
+            if (rawUrl.indexOf('/') === 0) return base + rawUrl;
+            if (fileId && rawUrl === fileId) return base + '/file/' + fileId;
+            return base + '/' + rawUrl.replace(/^\/+/, '');
+          }
+          if (fileId) return base + '/file/' + fileId;
+          return '#';
+        },
+        normalizeRequirementSourceFiles(files) {
+          return this.normalizeFiles(files).map(file => {
+            const id = this.extractFileId(file);
+            const filename = file && (file.filename || file.originalname || file.name) || '';
+            const originalname = file && (file.originalname || file.filename || file.name) || '';
+            const rawUrl = String((file && file.url) || '').trim();
+            const url = id
+              ? '/file/' + id
+              : (rawUrl ? rawUrl.replace(/^https?:\/\/[^/]+/i, '') : '');
+            return {
+              ...file,
+              id,
+              filename,
+              originalname,
+              url
+            };
+          }).filter(file => file.id || file.url);
+        },
+        async enrichRequirementSourceFiles(files) {
+          const normalized = this.normalizeRequirementSourceFiles(files);
+          if (!normalized.length) return [];
+          const enriched = await Promise.all(normalized.map(async (file) => {
+            if (!file.id) return file;
+            try {
+              let fileRecord = await G.get('/api/model/file', { id: file.id });
+              if (Array.isArray(fileRecord)) fileRecord = fileRecord[0] || {};
+              fileRecord = fileRecord || {};
+              return {
+                ...fileRecord,
+                ...file,
+                id: file.id || fileRecord.id || '',
+                filename: fileRecord.filename || file.filename || '',
+                originalname: file.originalname || fileRecord.originalname || fileRecord.filename || '',
+                mimetype: fileRecord.mimetype || file.mimetype || '',
+                size: fileRecord.size || file.size || 0,
+                authorization: fileRecord.authorization !== undefined ? fileRecord.authorization : file.authorization,
+                state: fileRecord.state !== undefined ? fileRecord.state : file.state,
+                unitId: fileRecord.unitId || file.unitId || this.project.unitId || '',
+                createTime: fileRecord.createTime || file.createTime || null,
+                createTimeString: fileRecord.createTimeString || file.createTimeString || '',
+                url: '/file/' + file.id
+              };
+            } catch (e) {
+              return {
+                ...file,
+                url: file.id ? '/file/' + file.id : file.url
+              };
+            }
+          }));
+          return enriched;
+        },
+        getProjectDocFiles() {
+          const projectFiles = this.normalizeFiles(this.project && this.project.files);
+          return projectFiles.filter(file => this.isDocFile(file));
+        },
+        getStudentReportFiles(currentItem) {
+          const reportItem = (this.uploadItems || []).find(item => {
+            if (!item || item.id === (currentItem && currentItem.id) || item.type !== 'other/doc' || !item.score) return false;
+            const files = this.normalizeFiles(item.score.files);
+            return files.length > 0;
+          });
+          if (!reportItem) return [];
+          return this.normalizeFiles(reportItem.score.files).filter(file => this.isDocFile(file));
+        },
+        getRequirementSourceOptions(item) {
+          const options = [];
+          const reportFiles = this.getStudentReportFiles(item);
+          const projectFiles = this.getProjectDocFiles();
+          console.log('[requirement/review][adminTeacher/project/evaluate] source-candidates', {
+            itemId: item && item.id,
+            itemType: item && item.type,
+            reportFiles,
+            projectFiles
+          });
+          if (reportFiles.length) options.push({ name: '学生报告', label: '学生报告', value: 'report' });
+          if (projectFiles.length) options.push({ name: '教师上传需求文档', label: '教师上传需求文档', value: 'project' });
+          options.push({ name: '学生上传需求文档', label: '学生上传需求文档', value: 'self' });
+          console.log('[requirement/review][adminTeacher/project/evaluate] source-options', options);
+          return options;
+        },
+        parseRequirementMeta(content) {
+          if (!content) return null;
+          try {
+            const parsed = JSON.parse(content);
+            if (parsed && parsed.sourceType) return parsed;
+          } catch (e) { }
+          return null;
+        },
+        getSourceFilesByType(item, sourceType) {
+          if (sourceType === 'report') return this.getStudentReportFiles(item);
+          if (sourceType === 'project') return this.getProjectDocFiles();
+          return [];
+        },
+        getRequirementSourceDisplay(item) {
+          const meta = this.parseRequirementMeta(item && item.score && item.score.content);
+          if (!meta || !meta.sourceLabel) return '';
+          return meta.sourceFileName ? `${meta.sourceLabel}：${meta.sourceFileName}` : meta.sourceLabel;
+        },
+        collectRequirementReviewRelatedFiles(currentItem) {
+          const result = {
+            frontFiles: [],
+            backFiles: [],
+            databaseFiles: [],
+            allFiles: []
+          };
+          (this.uploadItems || []).forEach(item => {
+            if (!item || item.id === (currentItem && currentItem.id) || !item.score) return;
+            const files = this.normalizeFiles(item.score.files);
+            if (!files.length) return;
+            const normalizedFiles = files.map(file => ({
+              id: file.id || '',
+              filename: file.filename || '',
+              originalname: file.originalname || file.filename || file.name || '',
+              url: file.url || '',
+              mimetype: file.mimetype || '',
+              size: file.size || 0
+            }));
+            if (item.type === 'front/code') result.frontFiles = normalizedFiles;
+            if (item.type === 'back/code') result.backFiles = normalizedFiles;
+            if (item.type === 'create/sql') result.databaseFiles = normalizedFiles;
+          });
+          result.allFiles = [...result.frontFiles, ...result.backFiles, ...result.databaseFiles];
+          return result;
+        },
+        async pickRequirementSourceType(sourceOptions, defaultSourceType) {
+          const options = Array.isArray(sourceOptions) ? sourceOptions : [];
+          if (!options.length) return '';
+          if (options.length === 1) return options[0].value;
+          const selected = await new Promise((resolve) => {
+            const initial = options.some(opt => opt.value === defaultSourceType) ? defaultSourceType : options[0].value;
+            const optionHtml = options
+              .map(opt => `<option value="${opt.value}" ${opt.value === initial ? 'selected' : ''}>${opt.label || opt.name || opt.value}</option>`)
+              .join('');
+            this.$msgbox({
+              title: '选择需求来源',
+              message: `<div style="margin:8px 0;"><select id="requirement-source-select" style="width:100%;height:36px;border:1px solid #dcdfe6;border-radius:4px;padding:0 8px;">${optionHtml}</select></div>`,
+              dangerouslyUseHTMLString: true,
+              showCancelButton: true,
+              confirmButtonText: '确定',
+              cancelButtonText: '取消',
+              callback: (action) => {
+                if (action !== 'confirm') {
+                  resolve('');
+                  return;
+                }
+                const el = document.getElementById('requirement-source-select');
+                resolve(el ? el.value : initial);
+              }
+            });
+          });
+          return selected || '';
+        },
+        async submitRequirementSourceSelection(item, sourceType, existingScoreId) {
+          const sourceLabelMap = { report: '学生报告', project: '教师上传需求文档', self: '学生上传需求文档' };
+          const sourceFiles = await this.enrichRequirementSourceFiles(this.getSourceFilesByType(item, sourceType));
+          if (!sourceFiles.length) {
+            G.toask('所选来源暂无可用文件，请重新选择');
+            return false;
+          }
+          const sourceFile = sourceFiles[0] || {};
+          if (existingScoreId) {
+            await this.deletePreviousScoreRecord(existingScoreId);
+          }
+          await G.post('/api/model/project_student_score', {
+            projectId: this.projectId,
+            sp_students_id: this.sp_students_id,
+            project_score_id: item.id,
+            content: JSON.stringify({
+              sourceType: sourceType,
+              sourceLabel: sourceLabelMap[sourceType] || '',
+              sourceFileName: sourceFile.originalname || sourceFile.filename || ''
+            }),
+            files: JSON.stringify(sourceFiles)
+          });
+          this.updateUploadItem(item.id);
+          this.$message && this.$message.success('需求来源已保存');
+          return true;
+        },
+
+        // 查看项目详情
+        viewProjectDetail() {
+          // 可以跳转到项目详情页或显示详情弹窗
+          this.$alert('项目详情功能待开发', '提示', {
+            confirmButtonText: '确定',
+            callback: () => { }
+          });
+        },
+        // 打开上传弹窗
+        async openUpload(item, droppedFiles = null) {
+          const requirementReview = this.isRequirementReview(item);
+          const sourceOptions = requirementReview ? this.getRequirementSourceOptions(item) : [];
+          const existingRequirementMeta = requirementReview ? (this.parseRequirementMeta(item.score && item.score.content) || {}) : null;
+          const defaultSourceType = requirementReview
+            ? ((existingRequirementMeta && sourceOptions.some(opt => opt.value === existingRequirementMeta.sourceType))
+              ? existingRequirementMeta.sourceType
+              : (sourceOptions[0] && sourceOptions[0].value) || 'self')
+            : '';
+          if (requirementReview) {
+            console.log('[requirement/review][adminTeacher/project/evaluate] openUpload', {
+              itemId: item && item.id,
+              requirementReview,
+              sourceOptions,
+              projectFilesRaw: this.project && this.project.files,
+              uploadItemsSnapshot: (this.uploadItems || []).filter(Boolean).map(it => ({
+                id: it.id,
+                type: it.type,
+                scoreFiles: it.score && it.score.files
+              }))
+            });
+          }
+          const existingScoreId = item.score && item.score.id;
+          if (requirementReview) {
+            const selectedSourceType = await this.pickRequirementSourceType(sourceOptions, defaultSourceType);
+            if (!selectedSourceType) return;
+            if (selectedSourceType !== 'self') {
+              await this.submitRequirementSourceSelection(item, selectedSourceType, existingScoreId);
+              return;
+            }
+          }
+          // 获取统一的文件校验配置
+          const config = this.getFileValidationConfig(item.type);
+
+          const typeString = requirementReview ? '需求来源为学生上传需求文档时，仅支持 PDF/DOCX，且仅可上传 1 个文件' : config.typeString;
+          const limit = requirementReview ? 1 : config.limit;
+          const acceptTypes = requirementReview ? '.pdf,.docx' : config.accept;
+          const maxSize = requirementReview ? (config.maxSize || 50 * 1024 * 1024) : config.maxSize;
+          const strictExtension = requirementReview ? ['pdf', 'docx'] : (config.extensions || []);
+
+          let uploadQuery = {
+            values: {
+              id: '',
+              projectId: this.projectId,
+              sp_students_id: this.sp_students_id,
+              project_score_id: item.id,
+              content: requirementReview ? '' : (item.score ? item.score.content : ''),
+              files: item.score ? item.score.files : ''
+            },
+            title: '提交 ' + item.name,
+            meth: 'POST',
+            refresh: () => this.updateUploadItem(item.id),
+            models: {
+              files: {
+                attr: {
+                  placeholder: typeString,
+                  limit: limit
+                }
+              }
+            },
+            url: '/api/model/project_student_score'
+          };
+
+          uploadQuery.submit = async (payload) => {
+            if (existingScoreId) {
+              await this.deletePreviousScoreRecord(existingScoreId);
+            }
+            if (requirementReview) {
+              const uploadFiles = this.normalizeFiles(payload.files);
+              if (!uploadFiles.length) {
+                G.toask('请上传 PDF 或 DOCX 作为需求来源文件');
+                return false;
+              }
+              payload.content = JSON.stringify({
+                sourceType: 'self',
+                sourceLabel: '学生上传需求文档',
+                sourceFileName: (uploadFiles[0] && (uploadFiles[0].originalname || uploadFiles[0].filename)) || ''
+              });
+            }
+            payload.id = '';
+            return true;
+          };
+
+          // 设置弹窗属性
+          this.uploadModalTitle = '提交 ' + item.name;
+          this.uploadModalFileTip = typeString;
+          this.uploadModalFileLimit = limit;
+          this.uploadModalAcceptTypes = acceptTypes;
+          this.uploadModalMaxSize = maxSize;
+          this.uploadModalStrictExtension = strictExtension;
+          this.uploadModalAutoOverwrite = limit === 1;
+
+          // 打开弹窗
+          this.$refs.uploadModal.open(uploadQuery);
+
+          if (droppedFiles && droppedFiles.length) {
+            const files = Array.from(droppedFiles);
+            this.$nextTick(() => {
+              this.$refs.uploadModal.setPendingFiles(files);
+            });
+          }
+        },
+        async deletePreviousScoreRecord(scoreId) {
+          if (!scoreId) return;
+          try {
+            await G.delete('/api/model/project_student_score', { id: scoreId, args: { real: 1 } });
+          } catch (error) {
+            console.error('删除历史打分记录失败:', error);
+          }
+        },
+        handleCardDrop(item, event) {
+          if (this.projectEnded) return;
+          const files = event && event.dataTransfer && event.dataTransfer.files;
+          if (!files || !files.length) return;
+          this.openUpload(item, files);
+        },
+        // 创建project_student_score记录成功后，触发事件：面试数据准备
+        async handleUploadSubmitSuccess(ret) {
+          const detail = ret?.detail || {};
+          const projectScoreId = detail.project_score_id;
+          if (!projectScoreId) {
+            return;
+          }
+          if (!this.projectId) {
+            return;
+          }
+          try {
+            let projectScore = await G.get('/api/model/project_score', { id: projectScoreId });
+            if (Array.isArray(projectScore)) {
+              projectScore = projectScore[0] || null;
+            }
+            if (!projectScore || projectScore.name !== '简历') {
+              return;
+            }
+            if (!this.canShowInterviewEntry) {
+              return;
+            }
+            const files = this.parseFiles(detail.files);
+            if (!files.length) {
+              this.$message?.warning?.('简历文件为空，无法初始化面试数据！');
+              return;
+            }
+            await G.delete('/api/model/project_resume_interview', {
+              student_id: detail.sp_students_id,
+              name: this.studentName,
+              project_id: this.projectId,
+              course_id: this.courseId,
+              args: { real: 1 }
+            });
+            const interview = {
+              resume_file_id: files[0].id,
+              stu_score_id: detail.id,
+              student_id: detail.sp_students_id,
+              name: this.studentName,
+              project_id: this.projectId,
+              course_id: this.courseId,
+              status: 0
+            }
+            const response = await G.post('/api/model/project_resume_interview', interview);
+            if (response?.errorMsg) {
+              console.error('创建面试数据失败:', response);
+              this.$message?.error?.('创建面试数据失败！');
+            } else {
+              const token = G.Storage.get('token', 1);
+              await G.post('{PYTHONURL}/v1/analyzeResume', {
+                interview_id: response.id,
+                token: token,
+              });
+              this.$message?.success?.('创建面试数据成功！正在初始化面试数据');
+            }
+          } catch (error) {
+            console.error('获取 project_score 失败:', error);
+          }
+        },
+        parseFiles(files) {
+          if (Array.isArray(files)) {
+            return files;
+          }
+          if (typeof files === 'string') {
+            try {
+              const parsed = JSON.parse(files);
+              return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+              console.error('解析 files 失败:', e);
+              return [];
+            }
+          }
+          return [];
+        },
+        // 删除文件
+        async removeFile(item, index) {
+          console.log("item", item);
+          if (!item.score || !item.score.files) return;
+          const isResume = item && item.name === '简历';
+          const shouldSyncInterview = !!(isResume && this.canShowInterviewEntry);
+          try {
+            await this.$confirm(
+              shouldSyncInterview ? '确定删除该文件吗？删除此文件会同步删除面试记录' : '确定删除该文件吗？',
+              '提示',
+              {
+                confirmButtonText: '确定',
+                cancelButtonText: '取消',
+                type: 'warning'
+              }
+            );
+          } catch {
+            return;
+          }
+
+          // 保存删除前的文件状态，用于出错时恢复
+          const originalFiles = [...item.score.files];
+          const originalScore = item.score.score;
+          const originalGetPoint = [...(item.score.get_point || [])];
+          const originalLossPoint = [...(item.score.loss_point || [])];
+
+          if (shouldSyncInterview) {
+            try {
+              const interviewRes = await G.put('/def/project_resume_interview/invalidateByStuScoreId', {
+                stu_score_id: item.score.id
+              });
+              if (interviewRes && interviewRes.errorMsg) {
+                this.$message?.error?.(interviewRes.errorMsg || '同步删除面试记录失败');
+                return;
+              }
+            } catch (error) {
+              console.error('同步删除面试记录失败:', error);
+              this.$message?.error?.('同步删除面试记录失败');
+              return;
+            }
+          }
+
+          // 从文件数组中移除指定文件
+          const removedFile = item.score.files.splice(index, 1)[0];
+
+          try {
+            // 如果还有其他文件，更新记录；如果没有文件了，删除整个记录
+            if (item.score.files.length > 0) {
+              // 还有其他文件，更新记录，同时清空评分（因为文件改变后评分应重新评估）
+              await G.put('/api/model/project_student_score', {
+                id: item.score.id,
+                files: JSON.stringify(item.score.files),
+                score: '',
+                get_point: '',
+                loss_point: ''
+              });
+              // 清除评分数据但保留文件记录
+              item.score.score = null;
+              item.score.get_point = [];
+              item.score.loss_point = [];
+            } else {
+              // 没有文件了，删除整个记录
+              await G.delete('/api/model/project_student_score', {
+                id: item.score.id,
+                args: { real: 1 }
+              });
+              // 清除本地评分项数据
+              item.score = null;
+            }
+
+            // 更新最终得分
+            this.updateFinalScore();
+
+            // 显示成功提示
+            this.$message && this.$message.success('文件删除成功');
+          } catch (error) {
+            console.error('删除文件失败:', error);
+
+            // 恢复原始状态
+            item.score.files.splice(index, 0, removedFile);
+            if (item.score) {
+              item.score.score = originalScore;
+              item.score.get_point = originalGetPoint;
+              item.score.loss_point = originalLossPoint;
+            }
+
+            // 显示错误提示
+            this.$alert('删除文件失败，请重试', '错误', {
+              confirmButtonText: '确定',
+              type: 'error'
+            });
+          }
+        },
+        // 确认提交
+        async confirmSubmit(item) {
+          if (!item.score || !item.score.files || !item.score.files.length) {
+            this.$alert('请先上传文件', '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+            return;
+          }
+          try {
+            await this.$confirm('确定提交吗？提交后可以重新上传修改', '提示', {
+              confirmButtonText: '确定',
+              cancelButtonText: '取消',
+              type: 'info'
+            });
+          } catch {
+            return;
+          }
+
+          // 这里可以添加提交逻辑，比如标记为已提交状态
+          this.$alert('提交成功', '提示', {
+            confirmButtonText: '确定',
+            callback: () => { }
+          });
+        },
+        async getRequirementDocParam() {
+          const projectFiles = this.normalizeFiles(this.project && this.project.files);
+          const requirementFile = projectFiles.find(file => {
+            const fileName = String((file && (file.originalname || file.filename)) || '').toLowerCase();
+            return /\.(pdf|docx?)$/.test(fileName);
+          });
+          if (!requirementFile) return '';
+
+          const rawUrl = String(requirementFile.url || '');
+          const cleanUrl = rawUrl.split('?')[0].replace(/\/+$/, '');
+          const fileId = cleanUrl.split('/').filter(Boolean).pop();
+          if (!fileId) return '';
+
+          try {
+            const fileRecord = await G.get('/api/model/file', { id: fileId });
+            if (Array.isArray(fileRecord)) {
+              return String((fileRecord[0] && fileRecord[0].filename) || '');
+            }
+            return String((fileRecord && fileRecord.filename) || '');
+          } catch (error) {
+            console.warn('获取需求文档文件名失败:', error);
+            return '';
+          }
+        },
+        async rebuildRequirementSpec(item) {
+          if (!this.isRequirementReview(item)) return;
+          if (!item.score || !item.score.files || !item.score.files.length) {
+            this.$alert('请先上传文件', '提示', { confirmButtonText: '确定' });
+            return;
+          }
+          if (item.rebuilding) return;
+          item.rebuilding = true;
+          const scoreSnapshot = {
+            score: item.score && item.score.score,
+            get_point: this.parseMaybeJSON(item.score && item.score.get_point, []),
+            loss_point: this.parseMaybeJSON(item.score && item.score.loss_point, []),
+            grade: item.score && item.score.grade,
+            requirementResults: this.parseMaybeJSON(item.score && item.score.requirementResults, []),
+            meta: this.parseMaybeJSON(item.score && item.score.meta, {}),
+            review_result: this.parseMaybeJSON(item.score && item.score.review_result, {})
+          };
+          try {
+            item.score.files = await this.enrichRequirementSourceFiles(item.score.files);
+            const requirementMeta = this.parseRequirementMeta(item.score && item.score.content) || {};
+            const requirementFileName = requirementMeta.sourceFileName || await this.getRequirementDocParam();
+            const scorePayload = this.parseMaybeJSON(JSON.stringify(item.score || {}), {});
+            const payload = {
+              projectId: this.projectId,
+              sp_students_id: this.sp_students_id,
+              id: item.id,
+              project_score_id: item.id,
+              name: item.name,
+              type: item.type,
+              sourceType: requirementMeta.sourceType || '',
+              sourceFile: requirementFileName || '',
+              requirement: requirementFileName || '',
+              score: scorePayload,
+              requirementReviewFiles: this.collectRequirementReviewRelatedFiles(item)
+            };
+            const res = await G.post(this.PYTHONURL + '/v1/requirementReview/spec/rebuild', payload, null, { loading: false });
+            if (res && !res.errorMsg) {
+              // 需求拆解不是打分，保持当前评分展示不变
+              item.score.score = scoreSnapshot.score;
+              item.score.get_point = scoreSnapshot.get_point;
+              item.score.loss_point = scoreSnapshot.loss_point;
+              item.score.grade = scoreSnapshot.grade;
+              item.score.requirementResults = scoreSnapshot.requirementResults;
+              item.score.meta = scoreSnapshot.meta;
+              item.score.review_result = scoreSnapshot.review_result;
+              this.$message && this.$message.success('需求拆解完成');
+            } else {
+              this.$alert((res && res.errorMsg) || '需求拆解失败，请重试', '提示', { confirmButtonText: '确定' });
+            }
+          } catch (error) {
+            console.error('需求拆解失败:', error);
+            this.$alert('需求拆解失败，请重试', '提示', { confirmButtonText: '确定' });
+          } finally {
+            item.rebuilding = false;
+          }
+        },
+        // AI打分
+        async evaluate(item) {
+          if (!item.score || !item.score.files || !item.score.files.length) {
+            this.$alert('请先上传文件', '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+            return;
+          }
+
+          if (item.scoreing || this.evaluationPollingTimers[item.id] || this.evaluationSockets[item.id]) {
+            return; // 防止重复点击
+          }
+
+          item.scoreing = true;
+          let response = null;
+          try {
+            const requirementMeta = this.parseRequirementMeta(item.score && item.score.content) || {};
+            if (this.isRequirementReview(item) && item.score) {
+              item.score.files = await this.enrichRequirementSourceFiles(item.score.files);
+            }
+            const requirementFileName = requirementMeta.sourceFileName || await this.getRequirementDocParam();
+            // 构造传递给AI接口的数据，包含评分项和学生提交信息
+            let evaluateData = {
+              projectId: this.projectId,
+              sp_students_id: this.sp_students_id,
+              id: item.id,
+              name: item.name,
+              type: item.type,
+              ratio: item.ratio,
+              content: item.content || null,
+              prompt: item.prompt || '',
+              files: item.files || [],
+              createTime: item.createTime || null,
+              createTimeString: item.createTimeString || '',
+              updateTime: item.updateTime || null,
+              updateTimeString: item.updateTimeString || '',
+              state: item.state,
+              unitId: item.unitId,
+              projectName: item.projectName || this.project.name,
+              projectContent: item.projectContent || this.project.content,
+              startTime: item.startTime || this.project.startTime,
+              endTime: item.endTime || this.project.endTime,
+              requirement: requirementFileName,
+              sourceType: requirementMeta.sourceType || '',
+              sourceFile: requirementFileName || '',
+              // rebuildReviewSpec: true,
+              // "requirementReviewPipeline": "v2",
+              scoreing: true,
+              _statu: item._statu,
+              score: item.score // 包含 files, content 等学生提交信息
+            };
+            if (this.isRequirementReview(item)) {
+              const relatedFiles = this.collectRequirementReviewRelatedFiles(item);
+              evaluateData.requirementReviewFiles = relatedFiles;
+            }
+
+            // 调用AI打分接口（异步处理，禁用全局loading）
+            response = await G.post(this.PYTHONURL + '/v1/evaluate', evaluateData, null, { loading: false });
+
+            if (response && response.taskId) {
+              this.$message?.success?.('AI批改任务已受理，预计几分钟内出结果，请耐心等待～');
+              this.startEvaluationStatusSync(item, response.taskId);
+              return;
+            }
+
+            await this.handleEvaluationResult(item, response);
+          } catch (error) {
+            console.error('打分失败：', error);
+            this.$alert('打分请求发送失败，请重试', '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+          } finally {
+            if (!response || !response.taskId) {
+              item.scoreing = false;
+            }
+          }
+        },
+
+        startEvaluationStatusSync(item, taskId) {
+          if (!item || !taskId) {
+            item && (item.scoreing = false);
+            return;
+          }
+          this.clearEvaluationPolling(item.id);
+          this.clearEvaluationWebSocket(item.id);
+
+          const wsUrls = this.buildEvaluateWsUrls(taskId);
+          if (!wsUrls.length || typeof WebSocket === 'undefined') {
+            this.startEvaluationPolling(item, taskId);
+            return;
+          }
+
+          try {
+            this.connectEvaluationWebSocket(item, taskId, wsUrls, 0);
+          } catch (error) {
+            console.warn('WebSocket 初始化失败，回退轮询:', error);
+            this.startEvaluationPolling(item, taskId);
+          }
+        },
+
+        buildEvaluateWsUrls(taskId) {
+          const base = String(this.PYTHONURL || '').trim();
+          if (!base || !taskId) return '';
+          const normalizedBase = base.replace(/\/+$/, '');
+          const wsPath = '/v1/evaluate/ws/' + taskId;
+          const authQuery = this.getEvaluateWsAuthQuery();
+          const appendAuth = (url) => authQuery ? `${url}${url.includes('?') ? '&' : '?'}${authQuery}` : url;
+          const list = [];
+          const add = (url) => {
+            if (!url) return;
+            const finalUrl = appendAuth(url);
+            if (!list.includes(finalUrl)) list.push(finalUrl);
+          };
+
+          if (normalizedBase.startsWith('https://')) {
+            const u = new URL(normalizedBase);
+            add(`wss://${u.host}${u.pathname}${wsPath}`);
+            add(`wss://${u.host}${wsPath}`);
+            add(`ws://${u.host}${u.pathname}${wsPath}`);
+            add(`ws://${u.host}${wsPath}`);
+            return list;
+          }
+          if (normalizedBase.startsWith('http://')) {
+            const u = new URL(normalizedBase);
+            add(`ws://${u.host}${u.pathname}${wsPath}`);
+            add(`ws://${u.host}${wsPath}`);
+            add(`wss://${u.host}${u.pathname}${wsPath}`);
+            add(`wss://${u.host}${wsPath}`);
+            return list;
+          }
+          if (normalizedBase.startsWith('wss://') || normalizedBase.startsWith('ws://')) {
+            const u = new URL(normalizedBase);
+            add(`${u.protocol}//${u.host}${u.pathname}${wsPath}`);
+            add(`${u.protocol}//${u.host}${wsPath}`);
+            return list;
+          }
+
+          // 兼容相对路径或无协议配置（如 /python、127.0.0.1:8000）
+          try {
+            const pageProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            if (normalizedBase.startsWith('/')) {
+              add(pageProtocol + '//' + window.location.host + normalizedBase + wsPath);
+              add(pageProtocol + '//' + window.location.host + wsPath);
+              return list;
+            }
+            add(pageProtocol + '//' + normalizedBase + wsPath);
+            add((pageProtocol === 'wss:' ? 'ws:' : 'wss:') + '//' + normalizedBase + wsPath);
+            return list;
+          } catch (error) {
+            console.warn('构造 WebSocket 地址失败:', error);
+            return [];
+          }
+        },
+
+        getEvaluateWsAuthQuery() {
+          let token = '';
+          let unitId = '';
+          try {
+            let headers = G.Storage.get('ajaxHeader');
+            if (typeof headers === 'string') {
+              try { headers = JSON.parse(headers); } catch (_) { }
+            }
+            if (Array.isArray(headers)) {
+              headers.forEach(h => {
+                if (!h || !h.key) return;
+                if (h.key === 'token' && h.value) token = token || h.value;
+                if (h.key === 'unitId' && h.value) unitId = unitId || h.value;
+              });
+            }
+          } catch (_) { }
+
+          try {
+            const userInfo = G.Storage.get('userInfo') || (sessionStorage.getItem('userInfo') ? JSON.parse(sessionStorage.getItem('userInfo')) : null);
+            token = token || (userInfo && userInfo.token) || '';
+            unitId = unitId || (userInfo && userInfo.unitId) || '';
+          } catch (_) { }
+
+          try {
+            const course = sessionStorage.getItem('course') ? JSON.parse(sessionStorage.getItem('course')) : null;
+            unitId = unitId || (course && course.unitId) || '';
+          } catch (_) { }
+
+          const params = [];
+          if (token) params.push('token=' + encodeURIComponent(token));
+          if (unitId) params.push('unitId=' + encodeURIComponent(unitId));
+          return params.join('&');
+        },
+
+        connectEvaluationWebSocket(item, taskId, wsUrls, index) {
+          if (!Array.isArray(wsUrls) || index >= wsUrls.length) {
+            this.startEvaluationPolling(item, taskId);
+            return;
+          }
+          this.startEvaluationWebSocket(item, taskId, wsUrls, index, wsUrls[index]);
+        },
+
+        startEvaluationWebSocket(item, taskId, wsUrls, index, wsUrl) {
+          const ws = new WebSocket(wsUrl);
+          this.evaluationSockets[item.id] = {
+            socket: ws,
+            taskId: taskId,
+            fallbackStarted: false,
+            manualClosed: false,
+            opened: false
+          };
+          let switched = false;
+          const switchToNext = () => {
+            if (switched) return;
+            switched = true;
+            this.clearEvaluationWebSocket(item.id);
+            this.connectEvaluationWebSocket(item, taskId, wsUrls, index + 1);
+          };
+
+          const startFallback = () => {
+            const channel = this.evaluationSockets[item.id];
+            if (!channel || channel.taskId !== taskId || channel.fallbackStarted) return;
+            channel.fallbackStarted = true;
+            this.startEvaluationPolling(item, taskId);
+          };
+
+          const openTimer = setTimeout(() => {
+            const channel = this.evaluationSockets[item.id];
+            if (!channel || channel.taskId !== taskId || channel.opened) return;
+            try { ws.close(); } catch (_) { }
+            switchToNext();
+          }, 2200);
+
+          ws.onopen = () => {
+            clearTimeout(openTimer);
+            const channel = this.evaluationSockets[item.id];
+            if (channel) channel.opened = true;
+          };
+
+          ws.onmessage = async (event) => {
+            let payload = null;
+            try {
+              payload = JSON.parse(event.data);
+            } catch {
+              return;
+            }
+            if (!payload) return;
+
+            const status = payload.data ? payload.data.status : payload.status;
+            const errorMsg = (payload.data && (payload.data.errorMsg || payload.data.error)) || payload.errorMsg;
+            if (errorMsg || status === 'failed' || status === 'unknown') {
+              this.$alert(errorMsg || '批改任务失败，请稍后重试', '提示', {
+                confirmButtonText: '确定'
+              });
+              this.finishEvaluationTask(item.id);
+              return;
+            }
+            if (status === 'completed') {
+              await this.handleEvaluationResult(item, payload);
+              this.finishEvaluationTask(item.id);
+            }
+          };
+
+          ws.onerror = () => {
+            clearTimeout(openTimer);
+            const channel = this.evaluationSockets[item.id];
+            if (channel && !channel.opened) {
+              switchToNext();
+              return;
+            }
+            startFallback();
+          };
+          ws.onclose = () => {
+            clearTimeout(openTimer);
+            const channel = this.evaluationSockets[item.id];
+            if (channel && channel.manualClosed) return;
+            if (channel && !channel.opened) {
+              switchToNext();
+              return;
+            }
+            startFallback();
+          };
+        },
+
+        startEvaluationPolling(item, taskId) {
+          if (!item || !taskId) {
+            item && (item.scoreing = false);
+            return;
+          }
+
+          this.clearEvaluationPolling(item.id);
+
+          const poll = async () => {
+            try {
+              const res = await G.get(`${this.PYTHONURL}/v1/evaluate/${taskId}`, null, { loading: false });
+
+              if (!res) {
+                throw new Error('批改状态获取失败');
+              }
+
+              if (res.errorMsg) {
+                this.$alert(res.errorMsg || '批改任务失败', '提示', {
+                  confirmButtonText: '确定'
+                });
+                this.finishEvaluationTask(item.id);
+                return;
+              }
+
+              const status = res.data ? res.data.status : res.status;
+
+              if (status === 'completed') {
+                await this.handleEvaluationResult(item, res);
+                this.finishEvaluationTask(item.id);
+                return;
+              }
+
+              if (status === 'failed') {
+                this.$alert(res.errorMsg || '批改任务失败，请稍后重试', '提示', {
+                  confirmButtonText: '确定'
+                });
+                this.finishEvaluationTask(item.id);
+                return;
+              }
+
+              // status 为 queued / processing，继续轮询
+              this.evaluationPollingTimers[item.id] = setTimeout(poll, 2500);
+            } catch (err) {
+              console.warn('批改状态轮询失败，将重试:', err);
+              this.evaluationPollingTimers[item.id] = setTimeout(poll, 3000);
+            }
+          };
+
+          poll();
+        },
+
+        clearEvaluationPolling(itemId) {
+          const timer = this.evaluationPollingTimers[itemId];
+          if (timer) {
+            clearTimeout(timer);
+            delete this.evaluationPollingTimers[itemId];
+          }
+        },
+
+        clearEvaluationWebSocket(itemId) {
+          const channel = this.evaluationSockets[itemId];
+          if (!channel) return;
+          try {
+            if (channel.socket) {
+              channel.manualClosed = true;
+              channel.socket.close();
+            }
+          } catch (error) {
+            console.warn('关闭 WebSocket 失败:', error);
+          }
+          delete this.evaluationSockets[itemId];
+        },
+
+        finishEvaluationTask(itemId) {
+          this.clearEvaluationPolling(itemId);
+          this.clearEvaluationWebSocket(itemId);
+          const target = this.uploadItems.find(u => u.id === itemId);
+          if (target) {
+            target.scoreing = false;
+          }
+        },
+
+        async handleEvaluationResult(item, res) {
+          if (!res) {
+            this.$alert('批改结果异常，请稍后重试', '提示', {
+              confirmButtonText: '确定'
+            });
+            return;
+          }
+
+          const status = res.status;
+          const errorMsg = res.errorMsg;
+
+          if (status === 'failed' || errorMsg) {
+            this.$alert(errorMsg || '批改失败，请稍后重试', '提示', {
+              confirmButtonText: '确定'
+            });
+            return;
+          }
+
+          if (status && status !== 'completed') {
+            // 未明确完成的情况，提示用户稍后查看
+            this.$message?.info?.('批改任务已提交，请稍后刷新查看结果');
+            return;
+          }
+
+          // 直接更新评分数据，避免页面刷新
+          if (res.result) {
+            const result = res.result;
+
+            // 更新当前评分项的数据
+            item.score = item.score || {};
+            item.score.score = result.grade;
+            item.score.get_point = result.get_point || [];
+            item.score.loss_point = result.loss_point || [];
+            item.score.grade = result.grade;
+            item.score.requirementResults = result.requirementResults || [];
+            item.score.meta = result.meta || {};
+            item.score.review_result = {
+              version: 1,
+              reviewKind: 'requirement_review',
+              grade: result.grade,
+              requirementResults: result.requirementResults || [],
+              requirementStatusBuckets: result.requirementStatusBuckets || {},
+              consistencyIssues: result.consistencyIssues || [],
+              meta: result.meta || {}
+            };
+
+            // 更新最终得分
+            this.updateFinalScore();
+
+            // 更新打分状态
+            item.scoreing = false;
+
+            this.$message?.success?.('AI批改完成，已更新最新分数');
+          } else {
+            this.$alert('批改结果格式异常，请稍后重试', '提示', {
+              confirmButtonText: '确定'
+            });
+          }
+        },
+        // 返回修改
+        goBack() {
+          G.$go(this.buildReturnPath());
+        },
+        // 保存总结草稿
+        async saveSummary() {
+          // 保存到本地存储或服务器
+          G.Storage.set('project_summary_' + this.projectId, this.projectSummary);
+          this.$alert('草稿已保存', '提示', {
+            confirmButtonText: '确定',
+            callback: () => { }
+          });
+        },
+        // 提交总结
+        async submitSummary() {
+          if (!this.projectSummary.trim()) {
+            this.$alert('请填写项目总结内容', '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+            return;
+          }
+          try {
+            await this.$confirm('确定提交项目总结吗？', '提示', {
+              confirmButtonText: '确定',
+              cancelButtonText: '取消',
+              type: 'info'
+            });
+          } catch {
+            return;
+          }
+
+          // 这里可以添加提交总结到服务器的逻辑
+          this.$alert('总结提交成功', '提示', {
+            confirmButtonText: '确定',
+            callback: () => { }
+          });
+        },
+        // 提交项目总分
+        async submitProject() {
+          // 校验提交进度：必须所有评分项都有上传
+          if (!this.uploadTotal || this.uploadCompletedCount < this.uploadTotal) {
+            this.$alert(`请先完成所有评分项的上传（当前进度：${this.uploadCompletedCount}/${this.uploadTotal}）`, '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+            return;
+          }
+          // 校验打分进度：所有已上传项必须完成打分
+          if (this.pendingScoreCount > 0) {
+            this.$alert(`还有 ${this.pendingScoreCount} 项已上传内容未完成打分，请先完成打分`, '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+            return;
+          }
+          // 兜底：最终得分必须大于0
+          if (this.finallyScore.score <= 0) {
+            this.$alert('请先完成各评分项的打分', '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+            return;
+          }
+
+          try {
+            await this.$confirm('确定提交吗？提交后将作为最终分数', '提示', {
+              confirmButtonText: '确定',
+              cancelButtonText: '取消',
+              type: 'warning'
+            });
+          } catch {
+            return;
+          }
+
+          try {
+            // 删除之前提交记录
+            await G.delete('/api/model/project_student', {
+              projectId: this.projectId,
+              sp_students_id: this.sp_students_id,
+              args: { real: 1 }
+            });
+
+            // 新增提交记录
+            let res = await G.post('/api/model/project_student', {
+              projectId: this.projectId,
+              sp_students_id: this.sp_students_id,
+              score: this.finallyScore.score
+            });
+
+            if (!res.errorMsg) {
+              const backPath = this.buildReturnPath();
+              this.$alert('提交成功', '提示', {
+                confirmButtonText: '确定',
+                callback: () => {
+                  if (backPath) {
+                    G.$go(backPath);
+                  }
+                }
+              });
+            } else {
+              this.$alert(res.errorMsg || '提交失败，请重试', '提示', {
+                confirmButtonText: '确定',
+                callback: () => { }
+              });
+            }
+          } catch (error) {
+            console.error('提交失败：', error);
+            this.$alert('提交失败，请重试', '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+          }
+        },
+        buildReturnPath() {
+          if (this.returnPath) {
+            return this.returnPath;
+          }
+          return '/pages/project/list';
+        },
+        normalizeReturnPath(rawPath) {
+          if (!rawPath || typeof rawPath !== 'string') return '';
+          let path = rawPath.trim();
+          if (!path) return '';
+          try {
+            path = decodeURIComponent(path);
+          } catch (err) { }
+          if (!path) return '';
+          if (/^https?:\/\//i.test(path)) return '';
+          if (path.indexOf('/pages/') !== 0) return '';
+          return path;
+        },
+        resolveCourseIdForReturn() {
+          if (this.project && (this.project.sp_course_id || this.project.courseId)) {
+            return this.project.sp_course_id || this.project.courseId;
+          }
+          try {
+            const courseStr = sessionStorage.getItem('course');
+            if (courseStr) {
+              const course = JSON.parse(courseStr);
+              if (course && (course.sp_course_id || course.id)) {
+                return course.sp_course_id || course.id;
+              }
+            }
+          } catch (err) {
+            console.warn('解析课程信息失败：', err);
+          }
+          return '';
+        },
+        // 更新最终得分
+        updateFinalScore() {
+          this.finallyScore.score = 0;
+          this.finallyScore.content = [];
+
+          this.uploadItems.forEach(item => {
+            const ratio = item.ratio;
+            if (ratio && item.score && item.score.score !== null && item.score.score !== undefined) {
+              this.finallyScore.score += ratio * item.score.score;
+              this.finallyScore.content.push(item.name + '(' + Math.round(ratio * 100) + '%)');
+            }
+          });
+
+          // 保留两位小数
+          this.finallyScore.score = Math.round(this.finallyScore.score * 100) / 100;
+        },
+
+        // 更新特定评分项的数据（避免页面刷新）
+        async updateUploadItem(itemId) {
+          try {
+            // 重新获取该评分项的学生提交记录
+            let students = await G.get("/api/model/project_student_score", {
+              sp_students_id: this.sp_students_id,
+              projectId: this.projectId,
+              project_score_id: itemId
+            });
+
+            // 找到对应的uploadItem
+            const uploadItem = this.uploadItems.find(item => item.id === itemId);
+            if (!uploadItem) return;
+
+            if (students.length) {
+              students[0].files = G.string(students[0].files).parse([]);
+              students[0].get_point = G.string(students[0].get_point).parse([]);
+              students[0].loss_point = G.string(students[0].loss_point).parse([]);
+              students[0].review_result = this.parseReviewResult(students[0].review_result);
+              students[0].requirementResults = this.parseMaybeJSON(students[0].requirementResults, []);
+              students[0].meta = this.parseMaybeJSON(students[0].meta, {});
+              const persistedGrade = students[0].review_result && students[0].review_result.grade;
+              students[0].grade = students[0].grade !== undefined && students[0].grade !== null && students[0].grade !== ''
+                ? Number(students[0].grade)
+                : (persistedGrade !== undefined && persistedGrade !== null ? Number(persistedGrade) : students[0].score);
+              const rawScore = students[0].score;
+              students[0].score = (rawScore === undefined || rawScore === null || rawScore === '') ? null : Number(rawScore);
+              uploadItem.score = students[0];
+
+              // 更新最终得分
+              const ratio = uploadItem.ratio;
+              if (ratio && uploadItem.score.score !== null && uploadItem.score.score !== undefined) {
+                // 先减去旧的分数
+                if (this.finallyScore.content.some(content => content.includes(uploadItem.name))) {
+                  this.finallyScore.score -= ratio * (uploadItem.score.score || 0);
+                  this.finallyScore.content = this.finallyScore.content.filter(content => !content.includes(uploadItem.name));
+                }
+                // 加上新的分数
+                this.finallyScore.score += ratio * uploadItem.score.score;
+                this.finallyScore.content.push(uploadItem.name + '(' + Math.round(ratio * 100) + '%)');
+              }
+            } else {
+              // 如果没有找到记录，清除评分数据
+              uploadItem.score = null;
+              // 从最终得分中移除该项
+              if (this.finallyScore.content.some(content => content.includes(uploadItem.name))) {
+                const ratio = uploadItem.ratio;
+                const oldScore = uploadItem.score && uploadItem.score.score ? uploadItem.score.score : 0;
+                this.finallyScore.score -= ratio * oldScore;
+                this.finallyScore.content = this.finallyScore.content.filter(content => !content.includes(uploadItem.name));
+              }
+            }
+
+            // 保留两位小数
+            this.finallyScore.score = Math.round(this.finallyScore.score * 100) / 100;
+
+            // 保持打分状态
+            uploadItem.scoreing = (this.evaluationPollingTimers[itemId] || this.evaluationSockets[itemId]) ? true : false;
+
+          } catch (error) {
+            console.error('更新评分项数据失败：', error);
+            // 如果更新失败，回退到刷新整个页面
+            this.load();
+          }
+        },
+        // 加载数据
+        async load() {
+          try {
+            // 加载项目信息
+            this.project = await G.get('/api/model/project', { id: this.projectId });
+            this.project.files = G.string(this.project.files).parse([]);
+            this.project.startTimeString = G.date(this.project.startTime).Format("yyyy-MM-dd hh:mm:ss");
+            this.project.endTimeString = G.date(this.project.endTime).Format("yyyy-MM-dd hh:mm:ss");
+            const now = Date.now();
+            this.projectEnded = !!(this.project.endTime && now > Number(this.project.endTime));
+
+            // 根据项目类型设置标签
+            const projectType = this.project.type || this.project.projectType;
+            this.projectTypeLabel = (Number(projectType) === 2) ? '课程项目' : '课程实验';
+            await this.loadInterviewPermission();
+
+            // 设置项目标签（从项目信息中提取，如果没有则为空数组）
+            this.projectTags = this.project.tags ? (Array.isArray(this.project.tags) ? this.project.tags : [this.project.tags]) : [];
+
+            // 设置项目封面（如果有的话）
+            this.projectCover = this.defaultCoverImage;
+            if (this.project.files && this.project.files.length) {
+              const coverFile = this.project.files.find(f => /\.(jpg|jpeg|png|gif)$/i.test(f.filename || f.url));
+              if (coverFile) {
+                this.projectCover = this.APIURL + coverFile.url;
+              }
+            }
+            // 加载学生基础信息：使用学号作为 student_id 去 sp_students 表查询（unitId=all）
+            try {
+              let query = { student_id: this.sp_students_id, unitId: 'all' };
+              let stuRes = await G.get('/api/model/sp_students', query);
+              let stu = null;
+              if (Array.isArray(stuRes)) stu = stuRes[0] || null;
+              else if (stuRes && stuRes.id) stu = stuRes;
+              if (stu) {
+                this.studentName = stu.name || '';
+                this.studentNumber = stu.student_id || this.sp_students_id || '';
+              } else {
+                this.studentName = '';
+                this.studentNumber = this.sp_students_id || '';
+              }
+            } catch (e) {
+              // ignore - leave student fields empty or fallback to sp_students_id
+              this.studentName = '';
+              this.studentNumber = this.sp_students_id || '';
+            }
+
+            // 查询是否已提交最终成绩
+            try {
+              const finalRecordRes = await G.get('/api/model/project_student', {
+                projectId: this.projectId,
+                sp_students_id: this.sp_students_id
+              });
+              let finalRecord = null;
+              if (Array.isArray(finalRecordRes)) {
+                finalRecord = finalRecordRes[0] || null;
+              } else if (finalRecordRes && finalRecordRes.list && Array.isArray(finalRecordRes.list)) {
+                finalRecord = finalRecordRes.list[0] || null;
+              } else if (finalRecordRes && finalRecordRes.id) {
+                finalRecord = finalRecordRes;
+              }
+              this.hasSubmittedFinal = !!(finalRecord && finalRecord.id);
+              this.submittedFinalScore = finalRecord && finalRecord.score != null ? Number(finalRecord.score) : null;
+            } catch (e) {
+              console.warn('查询项目最终成绩失败:', e);
+              this.hasSubmittedFinal = false;
+              this.submittedFinalScore = null;
+            }
+
+            // 加载评分项
+            let scores = await G.get('/api/model/project_score', {
+              projectId: this.projectId,
+              sql: {
+                join: {
+                  projectId: {
+                    name: 'project',
+                    projection: {
+                      name: 'projectName',
+                      content: 'projectContent',
+                      startTime: 1,
+                      endTime: 1
+                    }
+                  }
+                }
+              }
+            });
+
+            // 处理上传项
+            this.uploadItems = [];
+            this.finallyScore = { score: 0, content: [] };
+            this.submitCount = 0;
+
+            for (let i = 0; i < scores.length; i++) {
+              let item = scores[i];
+              item.scoreing = false;
+              item.files = G.string(item.files).parse([]);
+              const rawRatio = Number(item.ratio);
+              const hasRatio = !isNaN(rawRatio) && rawRatio !== null;
+              const normalizedRatio = hasRatio ? (rawRatio > 1 ? rawRatio / 100 : rawRatio) : 0;
+              const ratioPercentValue = hasRatio ? normalizedRatio * 100 : 0;
+
+              // 获取学生提交记录（只取最后一条）
+              let students = await G.get("/api/model/project_student_score", {
+                sp_students_id: this.sp_students_id,
+                projectId: this.projectId,
+                project_score_id: item.id
+              });
+
+              if (students.length) {
+                students[0].files = G.string(students[0].files).parse([]);
+                students[0].get_point = G.string(students[0].get_point).parse([]);
+                students[0].loss_point = G.string(students[0].loss_point).parse([]);
+                students[0].review_result = this.parseReviewResult(students[0].review_result);
+                students[0].requirementResults = this.parseMaybeJSON(students[0].requirementResults, []);
+                students[0].meta = this.parseMaybeJSON(students[0].meta, {});
+                const persistedGrade = students[0].review_result && students[0].review_result.grade;
+                students[0].grade = students[0].grade !== undefined && students[0].grade !== null && students[0].grade !== ''
+                  ? Number(students[0].grade)
+                  : (persistedGrade !== undefined && persistedGrade !== null ? Number(persistedGrade) : students[0].score);
+                const rawScore = students[0].score;
+                students[0].score = (rawScore === undefined || rawScore === null || rawScore === '') ? null : Number(rawScore);
+                item.score = students[0];
+                this.submitCount++;
+
+                // 计算最终得分（按比例加权）
+                if (normalizedRatio && item.score.score !== null && item.score.score !== undefined) {
+                  this.finallyScore.score += normalizedRatio * item.score.score;
+                  this.finallyScore.content.push(item.name + '(' + ratioPercentValue.toFixed(0) + '%)');
+                }
+              }
+
+              // 根据类型设置图标和描述
+              let uploadItem = {
+                id: item.id,
+                projectId: item.projectId,
+                name: item.name,
+                type: item.type,
+                ratio: normalizedRatio,
+                ratioPercent: Math.round(ratioPercentValue * 100) / 100,
+                content: item.content, // 保留原始内容
+                prompt: item.prompt,
+                files: item.files || [],
+                createTime: item.createTime,
+                createTimeString: item.createTimeString,
+                updateTime: item.updateTime,
+                updateTimeString: item.updateTimeString,
+                state: item.state,
+                unitId: item.unitId,
+                projectName: item.projectName,
+                projectContent: item.projectContent,
+                startTime: item.startTime,
+                endTime: item.endTime,
+                _statu: item._statu,
+                description: item.content || this.getDefaultDescription(item.type, item.name || ''),
+                uploadTip: this.getUploadTip(item.type),
+                icon: this.getIcon(item.type),
+                score: item.score,
+                scoreing: (this.evaluationPollingTimers[item.id] || this.evaluationSockets[item.id]) ? true : (item.scoreing || false),
+                rebuilding: false
+              };
+
+              this.uploadItems.push(uploadItem);
+            }
+
+            // 保留两位小数
+            this.finallyScore.score = Math.round(this.finallyScore.score * 100) / 100;
+
+            // 加载已保存的总结
+            const savedSummary = G.Storage.get('project_summary_' + this.projectId);
+            if (savedSummary) {
+              this.projectSummary = savedSummary;
+            }
+
+            // 计算学习时长（可以从学习记录中获取）
+            this.studyHours = 4; // 示例值
+
+          } catch (error) {
+            console.error('加载数据失败：', error);
+            this.$alert('加载数据失败，请重试', '提示', {
+              confirmButtonText: '确定',
+              callback: () => { }
+            });
+          }
+        },
+        // 获取默认描述
+        getDefaultDescription(type, name = '') {
+          if (type == 'video/impl') {
+            return '请上传项目演示视频，展示系统主要功能操作逻辑';
+          } else if (type === 'requirement/review') {
+            return '请选择需求来源并提供基线，用于评审前端、后端、数据库的需求实现情况与代码质量';
+          } else if (/code$/.test(type)) {
+            if (name.indexOf('后端') !== -1 || name.indexOf('后端代码') !== -1) {
+              return '请上传后端项目源码压缩包';
+            } else if (name.indexOf('前端') !== -1 || name.indexOf('前端代码') !== -1) {
+              return '请上传前端项目源码压缩包';
+            }
+            return '请上传项目源码压缩包';
+          } else if (type == 'create/sql') {
+            return '请上传数据库建表/设计 SQL 文件（.sql）';
+          } else if (type == 'other/doc') {
+            return '请上传 Word 文档 (.doc/.docx)';
+          } else if (type == 'other/code') {
+            return '请上传代码文件或源码压缩包';
+          }
+          return '请上传相关文件';
+        },
+        // 获取上传提示
+        getUploadTip(type) {
+          const config = this.getFileValidationConfig(type);
+          return config.typeString || '请选择文件上传';
+        },
+        // 获取图标路径
+        getIcon(type) {
+          // 使用 Unicode 图标或 emoji 作为默认图标
+          if (type == 'video/impl') {
+            return '🎥';
+          } else if (type === 'requirement/review') {
+            return '🧭';
+          } else if (/code$/.test(type)) {
+            return '💻';
+          }
+          return '📄';
+        }
+      },
+      async mounted(query) {
+        this.projectId = query.projectId;
+        this.sp_students_id = query.sp_students_id;
+        this.returnPath = this.normalizeReturnPath(query.returnPath || query.returnUrl || query.from || '');
+        const courseId = sessionStorage.getItem('courseId');
+        if (courseId) {
+          this.courseId = courseId;
+        } else {
+          this.$alert('课程id不存在', '提示', {
+            confirmButtonText: '确定',
+            callback: () => {
+              G.$go('/pages/courseSelection/list');
+            }
+          });
+        }
+
+        // 如果 URL 参数中没有 sp_students_id，尝试从存储中获取
+        if (!this.sp_students_id) {
+          try {
+            // 1. 从 sessionStorage 的 userInfo 获取
+            const userInfoStr = sessionStorage.getItem('userInfo');
+            if (userInfoStr) {
+              const userInfo = JSON.parse(userInfoStr);
+              if (userInfo && userInfo.stu && userInfo.stu.student_id) {
+                this.sp_students_id = userInfo.stu.student_id;
+              }
+            }
+
+            // 2. 如果还没有，从 G.Storage.get('user') 获取
+            if (!this.sp_students_id) {
+              const userStr = G.Storage.get('user');
+              if (userStr) {
+                const user = typeof userStr === 'string' ? JSON.parse(userStr) : userStr;
+                if (user && user.stu && user.stu.student_id) {
+                  this.sp_students_id = user.stu.student_id;
+                }
+              }
+            }
+
+            // 3. 如果还没有，从 sessionStorage 的 user 获取
+            if (!this.sp_students_id) {
+              const userStr = sessionStorage.getItem('user');
+              if (userStr) {
+                const user = typeof userStr === 'string' ? JSON.parse(userStr) : userStr;
+                if (user && user.stu && user.stu.student_id) {
+                  this.sp_students_id = user.stu.student_id;
+                }
+              }
+            }
+
+            // 4. 如果还没有，从课程信息中获取
+            if (!this.sp_students_id) {
+              const courseStr = sessionStorage.getItem('course');
+              if (courseStr) {
+                const course = JSON.parse(courseStr);
+                if (course && course.sp_student_id) {
+                  this.sp_students_id = course.sp_student_id;
+                }
+              }
+            }
+          } catch (error) {
+            console.error('获取学生信息失败：', error);
+          }
+        }
+
+        if (!this.projectId) {
+          this.$alert('参数错误，请重新进入', '提示', {
+            confirmButtonText: '确定',
+            callback: () => {
+              G.$go(this.buildReturnPath());
+            }
+          });
+          return;
+        }
+
+        if (!this.sp_students_id) {
+          this.$alert('未获取到学生信息，请重新登录后再试', '提示', {
+            confirmButtonText: '确定',
+            callback: () => {
+              G.$go(this.buildReturnPath());
+            }
+          });
+          return;
+        }
+
+        // 加载文件校验配置
+        await this.loadFileValidationConfigs();
+
+        await this.load();
+        if (this.fileValidationConfigs && this.fileValidationConfigs['resume/doc'] && this.fileValidationConfigs['resume/doc'].name === '简历') {
+          this.project_score_name = 'resume';
+        }
+      },
+      beforeDestroy() {
+        Object.keys(this.evaluationPollingTimers || {}).forEach(id => {
+          clearTimeout(this.evaluationPollingTimers[id]);
+        });
+        this.evaluationPollingTimers = {};
+        Object.keys(this.evaluationSockets || {}).forEach(id => {
+          this.clearEvaluationWebSocket(id);
+        });
+        this.evaluationSockets = {};
+      }
+    });
+  })(Y)
+</script>
+
+<style scoped>
+  /* 解决消息提示被弹窗遮罩覆盖的问题 */
+  :deep(.el-message) {
+    z-index: 5000 !important;
+  }
+
+  .project-page {
+    min-height: 100vh;
+    background: #f6f7fb;
+
+  }
+
+  .project-page-content {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px;
+    position: relative;
+    /* padding-left: 240px; */
+    /* padding-top: 90px; */
+  }
+
+  .project-page-content .back-button {
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 50px;
+    height: 50px;
+    cursor: pointer;
+    border-radius: 4px;
+    margin-bottom: 24px;
+    transition: background-color 0.2s;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+  }
+
+  .project-page-content .back-button:hover {
+    background-color: #f5f5f5;
+  }
+
+  .project-page-content .back-button:active {
+    background-color: #e8e8e8;
+  }
+
+  .project-page-content .back-icon {
+    width: 20px;
+    height: 20px;
+    display: block;
+  }
+
+  /* 顶部项目卡片 */
+  .project-header-card {
+    display: flex;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    gap: 24px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  }
+
+  .left-cover .cover-img {
+    width: 180px;
+    height: 120px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: #e5e9f2;
+  }
+
+  .cover-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    font-size: 14px;
+  }
+
+  .project-header-card .content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .components_Master_Master .project-page .project-header-card .project-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: #1a1a1a;
+    margin: 0;
+  }
+
+  .tags {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tag {
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .tag.red {
+    background: #fff4e5;
+    color: #ff9d2b;
+  }
+
+  .tag.blue {
+    background: #e9f5ff;
+    color: #1585ff;
+  }
+
+  .tag.green {
+    background: #e9f9f0;
+    color: #36d399;
+  }
+
+  .tag.yellow {
+    background: #fffbe5;
+    color: #f5c842;
+  }
+
+  .project-header-card .desc {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.2;
+    margin: 0;
+    flex: 1;
+  }
+
+  .student-info {
+    /* margin-top: 8px; */
+    font-size: 14px;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .student-label {
+    color: #8a93a6;
+  }
+
+  .student-name {
+    font-weight: 600;
+    color: #1a1a1a;
+  }
+
+  .student-id {
+    color: #6b7280;
+    font-size: 13px;
+  }
+
+  .student-sep {
+    color: #e5e7eb;
+    margin: 0 6px;
+  }
+
+  .detail-btn {
+    align-self: flex-start;
+    padding: 8px 20px;
+    border-radius: 8px;
+    border: 1px solid #165DFF;
+    background: #fff;
+    color: #165DFF;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .detail-btn:hover {
+    background: #165DFF;
+    color: #fff;
+  }
+
+  /* 最终得分卡片 */
+  .final-score-card {
+    background: #fff;
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    margin-top: 24px;
+  }
+
+  .final-score-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .final-score-card .project-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1a1a1a;
+    display: block;
+    margin-bottom: 16px;
+  }
+
+  .final-score-tag {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #e8f7f0;
+    color: #16a34a;
+    border: 1px solid rgba(22, 163, 74, 0.2);
+  }
+
+  .final-score-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 16px;
+  }
+
+  .final-score-wrapper {
+    flex: 1;
+    text-align: center;
+  }
+
+  .final-score {
+    font-size: 48px;
+    font-weight: 700;
+    color: #165DFF;
+    margin: 16px 0;
+  }
+
+  .final-score-desc {
+    font-size: 14px;
+    color: #666;
+    margin: 0;
+    line-height: 1.6;
+  }
+
+  .final-score-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .final-score-tip {
+    margin-top: 16px;
+    font-size: 12px;
+    color: #999;
+  }
+
+  /* 响应式：小屏幕时按钮移到下方 */
+  @media (max-width: 768px) {
+    .final-score-content {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .final-score-wrapper {
+      margin-bottom: 16px;
+    }
+
+    .final-score-actions {
+      justify-content: flex-end;
+    }
+  }
+
+  /* 统计信息 */
+  .project-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .stats-item {
+    background: #fff;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .stats-title {
+    font-size: 14px;
+    color: #8a93a6;
+  }
+
+  .stats-value {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1b2344;
+  }
+
+  .stats-hint {
+    font-size: 13px;
+    color: #6b7280;
+  }
+
+  /* 上传卡片 */
+  .upload-card {
+    background: #fff;
+    margin-bottom: 24px;
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  }
+
+  .card-header1 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .icon-emoji {
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  .card-header1 .project-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1a1a1a;
+    flex: 1;
+    line-height: 1.2;
+  }
+
+  .ratio-tag {
+    margin-left: auto;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    background: #e9f5ff;
+    color: #1585ff;
+  }
+
+  .upload-card .desc {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.6;
+    margin-bottom: 12px;
+  }
+
+  .uploaded-files {
+    margin-bottom: 16px;
+    padding: 0 12px;
+    background: #f6f7fb;
+    border-radius: 8px;
+  }
+
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid #e5e9f2;
+  }
+
+  .file-item:last-child {
+    border-bottom: none;
+  }
+
+  .project-file-name {
+    flex: 1;
+    font-size: 14px;
+    color: #1a1a1a;
+  }
+
+  .file-link {
+    color: #165DFF;
+    font-size: 14px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .file-remove {
+    color: #f87272;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .upload-area {
+    border: 2px dashed #d1d5db;
+    border-radius: 12px;
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: 16px;
+    background: #fafbfc;
+  }
+
+  .upload-area:hover {
+    border-color: #165DFF;
+    background: #f0f5ff;
+  }
+
+  .upload-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .upload-placeholder i {
+    font-size: 48px;
+    color: #9ca3af;
+  }
+
+  .upload-placeholder p {
+    margin: 0;
+    font-size: 14px;
+    color: #6b7280;
+  }
+
+  .upload-tip {
+    font-size: 12px;
+    color: #9ca3af;
+  }
+
+  .submit-note {
+    margin-bottom: 16px;
+    padding: 12px;
+    background: #f6f7fb;
+    border-radius: 8px;
+  }
+
+  .note-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: #1a1a1a;
+    margin-bottom: 8px;
+  }
+
+  .project-title {
+    display: block;
+    font-size: 22px;
+    font-weight: 700;
+    color: #165DFF;
+    /* margin-bottom: 8px; */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .note-content {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.6;
+  }
+
+  .action-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .btn-secondary,
+  .btn-primary {
+    padding: 10px 24px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+  }
+
+  .btn-secondary {
+    background: #f3f4f6;
+    color: #6b7280;
+  }
+
+  .btn-secondary:hover {
+    background: #e5e7eb;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #4a64f6 0%, #3374f5 100%);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(78, 104, 246, 0.25);
+  }
+
+  .btn-primary:hover {
+    box-shadow: 0 6px 16px rgba(78, 104, 246, 0.35);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* 评分显示区域 */
+  .score-display {
+    margin: 20px 0;
+    padding: 16px;
+    background: #f6f7fb;
+    border-radius: 8px;
+  }
+
+  .score-value {
+    font-size: 32px;
+    font-weight: 700;
+    color: #9333EA;
+    margin-bottom: 12px;
+  }
+
+  .score-breakdown-title {
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 12px;
+    font-weight: 500;
+  }
+
+  .score-item {
+    margin-bottom: 12px;
+  }
+
+  .score-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    margin-bottom: 6px;
+    color: #1a1a1a;
+  }
+
+  .score-bar-container {
+    height: 8px;
+    background-color: #f1f5f9;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .score-bar {
+    height: 100%;
+    border-radius: 4px;
+  }
+
+  .score-bar.positive {
+    background-color: #36D399;
+  }
+
+  .score-bar.negative {
+    background-color: #F87272;
+  }
+
+  .requirement-overview {
+    margin-bottom: 12px;
+    font-size: 13px;
+    color: #4b5563;
+  }
+
+  .requirement-result-card {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+
+  .requirement-result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+
+  .requirement-result-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #111827;
+  }
+
+  .requirement-status-tag {
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .requirement-sub-block {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border-radius: 6px;
+  }
+
+  .requirement-sub-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #4b5563;
+    margin-bottom: 4px;
+  }
+
+  .requirement-sub-item {
+    font-size: 13px;
+    color: #1f2937;
+    line-height: 1.6;
+  }
+
+  .requirement-description {
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #4b5563;
+    line-height: 1.6;
+  }
+
+  .requirement-hints {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    background: #f8fafc;
+    border-radius: 6px;
+  }
+
+  .requirement-hints-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #4b5563;
+    margin-bottom: 4px;
+  }
+
+  .requirement-hints-content {
+    font-size: 13px;
+    color: #1f2937;
+    line-height: 1.6;
+  }
+
+  .requirement-result-score {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1f2937;
+    margin-bottom: 8px;
+  }
+
+  .requirement-sub-scores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: 13px;
+    color: #374151;
+    margin-bottom: 8px;
+  }
+
+  .requirement-deduction-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #4b5563;
+    margin-bottom: 6px;
+  }
+
+  .requirement-deduction-item,
+  .requirement-evidence-item {
+    font-size: 13px;
+    color: #374151;
+    line-height: 1.6;
+  }
+
+  .requirement-evidence {
+    margin-top: 8px;
+  }
+
+  /* 项目总结 */
+  .summary-card {
+    background: #fff;
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  }
+
+  .summary-card .title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1a1a1a;
+    display: block;
+    margin-bottom: 16px;
+  }
+
+  .summary-input {
+    width: 100%;
+    min-height: 180px;
+    padding: 14px;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #1a1a1a;
+    resize: vertical;
+    font-family: inherit;
+    box-sizing: border-box;
+  }
+
+  .summary-input:focus {
+    outline: none;
+    border-color: #165DFF;
+  }
+
+  .summary-input::placeholder {
+    color: #9ca3af;
+  }
+
+  .summary-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  /* 附件下载区域样式 */
+  .attachments-section {
+    /* margin-top: 16px; */
+    padding-top: 16px;
+    border-top: 1px solid #e5e9f2;
+  }
+
+  /* 评分项附件下载区域样式 */
+  .item-attachments-section {
+    padding-top: 12px;
+    margin-bottom: 12px;
+    border-top: 1px solid #e5e9f2;
+  }
+
+  .attachments-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #1a1a1a;
+    margin-bottom: 12px;
+  }
+
+  .attachments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .attachment-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    /* border: 1px solid #e5e9f2; */
+    transition: all 0.2s ease;
+  }
+
+  .attachment-item:hover {
+    background: #f0f5ff;
+    border-color: #165DFF;
+  }
+
+  .attachment-name {
+    flex: 1;
+    font-size: 14px;
+    color: #1a1a1a;
+    margin-right: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .attachment-download {
+    color: #165DFF;
+    font-size: 14px;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+  }
+
+  .attachment-download:hover {
+    background: #165DFF;
+    color: white;
+  }
+
+  .attachment-download i {
+    font-size: 16px;
+  }
+
+  /* 响应式 */
+  @media (max-width: 768px) {
+    .project-page-content {
+      padding: 16px;
+    }
+
+    .project-header-card {
+      flex-direction: column;
+    }
+
+    .left-cover .cover-img {
+      width: 100%;
+      height: 200px;
+    }
+
+    .project-stats {
+      grid-template-columns: 1fr;
+    }
+
+    .attachments-section {
+      margin-top: 12px;
+      padding-top: 12px;
+    }
+
+    .item-attachments-section {
+      margin-top: 12px;
+      padding-top: 12px;
+    }
+
+    .attachment-item {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .attachment-name {
+      margin-right: 0;
+      margin-bottom: 4px;
+    }
+
+    .attachment-download {
+      align-self: flex-end;
+    }
+  }
+</style>

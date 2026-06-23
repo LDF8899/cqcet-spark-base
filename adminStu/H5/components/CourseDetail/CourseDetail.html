@@ -1,0 +1,72 @@
+<div class="components_CourseDetail_CourseDetail">
+  <div class="course-detail-card">
+    <!-- 顶部信息区 -->
+    <div class="course-detail-header">
+      <!-- 左侧课程基本信息 -->
+      <div class="course-info-left">
+        <span class="course-type-badge" :class="courseTypeClass">{{ courseType }}</span>
+        <h1 class="course-title">{{ courseName }}</h1>
+        <ul class="course-meta-list">
+          <li class="course-meta-item">
+            <span class="icon icon-user"></span>
+            <span>授课教师：{{ teacherName }}</span>
+          </li>
+          <li class="course-meta-item">
+            <span class="icon icon-users"></span>
+            <span>选课人数：{{ studentCount }}人</span>
+          </li>
+          <li class="course-meta-item">
+            <span class="icon icon-calendar"></span>
+            <span>开课学期：{{ semester }}</span>
+          </li>
+        </ul>
+      </div>
+      <!-- 右侧学习进度区 -->
+      <div class="course-progress-right">
+        <div class="progress-header">
+          <span class="progress-label">学习进度</span>
+          <span class="progress-percentage">{{ progress }}%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-bar" :style="{ width: progress + '%' }"></div>
+        </div>
+        <div class="progress-stats">
+          <div class="stat-item">
+            <span class="stat-label">已学章节</span>
+            <span class="stat-value">{{ learnedPoints }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">总章节</span>
+            <span class="stat-value">{{ totalPoints }}</span>
+          </div>
+        </div>
+        <button class="action-btn switch-btn" @click="handleSwitch">
+          <span class="icon icon-exchange"></span>
+          切换
+        </button>
+        <button class="action-btn intro-btn" @click="toggleIntro">
+          {{ showIntro ? '收起课程简介' : '查看课程简介' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- 课程简介展开区域 -->
+    <div v-if="showIntro" class="course-intro-section">
+      <div class="intro-content">{{ courseIntro }}</div>
+    </div>
+
+    <!-- 标签栏 -->
+    <div class="course-tabs">
+      <div
+              v-for="(tab, index) in tabs"
+              :key="index"
+              :class="['tab-item', { 'tab-active': activeTab === index, 'tab-inactive': activeTab !== index }]"
+              @click="switchTab(index)"
+      >
+        {{ tab.label }}
+      </div>
+
+      <slot></slot>
+    </div>
+  </div>
+</div>

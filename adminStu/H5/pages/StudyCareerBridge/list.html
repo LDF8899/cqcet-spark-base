@@ -1,0 +1,772 @@
+<template>
+    <navbar :active-nav-key="1"></navbar>
+    <div class="project-list-page">
+
+        <div class="project-course-page-content">
+            <!-- <div class="breadcrumb-wrapper">
+                <el-breadcrumb separator="/">
+                    <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+                    <el-breadcrumb-item>真实项目</el-breadcrumb-item>
+                    <el-breadcrumb-item>项目列表</el-breadcrumb-item>
+                </el-breadcrumb>
+            </div> -->
+            <!-- 分类筛选区域 -->
+            <div class="filter-section">
+                <!-- 项目类型筛选 -->
+                <div class="filter-item">
+                    <span class="filter-label">项目类型</span>
+                    <el-tabs v-model="selectedProjectType" @tab-click="onProjectTypeTabClick" class="filter-tabs">
+                        <el-tab-pane v-for="type in projectTypeOptions" :key="type" :label="type"
+                            :name="type"></el-tab-pane>
+                    </el-tabs>
+                </div>
+
+                <!-- 适合年级筛选 -->
+                <div class="filter-item">
+                    <span class="filter-label">适合年级</span>
+                    <el-tabs v-model="selectedGrade" @tab-click="onGradeTabClick" class="filter-tabs">
+                        <el-tab-pane label="全部" name="全部"></el-tab-pane>
+                        <el-tab-pane label="大一" name="大一"></el-tab-pane>
+                        <el-tab-pane label="大二" name="大二"></el-tab-pane>
+                        <el-tab-pane label="大三" name="大三"></el-tab-pane>
+                        <el-tab-pane label="大四" name="大四"></el-tab-pane>
+                    </el-tabs>
+                </div>
+            </div>
+
+            <!-- 项目列表 -->
+            <div class="project-list-container">
+                <div class="project-grid">
+                    <!-- 项目卡片 -->
+                    <div class="project-card" v-for="project in filteredProjects" :key="project.id"
+                        @click="viewProjectDetail(project)">
+                        <div class="project-image-wrapper">
+                            <div class="project-img-frame">
+                                <img :src="project.image" :data-fallback="project.fallbackImage" 
+                                    :alt="project.title" class="project-img" @error="handleCoverImageError">
+                            </div>
+                            <div class="project-badge" v-if="project.type">{{ project.type }}</div>
+                        </div>
+                        <div class="project-info">
+                            <h3 class="project-title">{{ project.title }}</h3>
+                            <div class="project-rating-row">
+                                <div class="stars">
+                                    <span class="star" v-for="n in 5" :key="n"
+                                        :class="getStarClass(n, project.rating)">★</span>
+                                </div>
+                                <span class="rating-score">{{ project.rating.toFixed(1) }}</span>
+                            </div>
+
+                            <div class="project-tags">
+                                <span class="tag-item secondary">{{ project.type }}</span>
+                                <span class="tag-item outline">实战项目</span>
+                            </div>
+
+                            <div class="card-divider"></div>
+
+                            <div class="project-meta">
+                                <div class="meta-item">
+                                    <img src="images/version2/time.png" class="meta-icon" alt="Time">
+                                    <span>预计{{ project.duration }}</span>
+                                </div>
+                                <div class="meta-action">
+                                    <span class="grade-text">{{ project.tag || project.tagName || '适合所有年级' }}</span>
+
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 空状态 -->
+                <div v-if="filteredProjects.length === 0 && !loading" class="empty-state">
+                    <div class="empty-text">暂无相关项目</div>
+                </div>
+
+                <!-- 分页组件 -->
+                <div v-if="total > 0" class="pagination-wrapper">
+                    <el-pagination
+                        @size-change="handlePageSizeChange"
+                        @current-change="handlePageChange"
+                        :current-page="pageNum"
+                        :page-sizes="[12, 24, 48, 96]"
+                        :page-size="pageSize"
+                        layout="total, sizes, prev, pager, next, jumper"
+                        :total="total">
+                    </el-pagination>
+                </div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script type="text/javascript">
+    (function (G) {
+        G.vue({
+            "usingComponents": {
+                "navbar": "/components/Navbar/Navbar"
+            },
+            "enablePullDownRefresh": true,
+            "navigationBarTitleText": "真实项目"
+        }, {
+            data: {
+                selectedProjectType: '全部',
+                selectedGrade: '全部',
+                projects: [],
+                projectTypeOptions: ['全部'],
+                pageNum: 1,
+                pageSize: 12,
+                total: 0,
+                loading: false
+            },
+            computed: {
+                filteredProjects() {
+                    return this.projects.filter(project => {
+                        // 项目类型筛选
+                        const typeMatch = this.selectedProjectType === '全部' || project.type === this.selectedProjectType;
+
+                        // 年级筛选
+                        let gradeMatch = true;
+                        if (this.selectedGrade !== '全部') {
+                            const gradeMap = { '大一': '1', '大二': '2', '大三': '3', '大四': '4' };
+                            const selectedGradeNum = gradeMap[this.selectedGrade];
+                            const projectGrade = String(project.tagCode || ''); // 使用tagCode比较
+                            // 简单包含匹配
+                            gradeMatch = project.tagName === this.selectedGrade || projectGrade.includes(selectedGradeNum);
+                        }
+
+                        return typeMatch && gradeMatch;
+                    });
+                }
+            },
+            methods: {
+                async getList() {
+                    this.loading = true;
+                    try {
+                        // 获取课程列表（接口已包含封面图片信息，支持分页）
+                        let response = await G.get('/api/project/courses', {
+                            is_project_course: 1,
+                            access_scope: 'public',
+                            status: 1,
+                            state: 1,
+                            unitId: 'all',
+                            pageNum: this.pageNum,
+                            pageSize: this.pageSize
+                        }).catch(e => ({ total: 0, rows: [] }));
+
+                        // console.log('project courses response:', response);
+
+                        // 处理分页响应格式：{total: 15, rows: [...]}
+                        let courseList = [];
+                        let total = 0;
+                        if (Array.isArray(response)) {
+                            // 兼容旧格式（数组）
+                            courseList = response;
+                            total = response.length;
+                        } else if (response && response.rows) {
+                            // 新格式：{total: 15, rows: [...]}
+                            courseList = Array.isArray(response.rows) ? response.rows : [];
+                            total = parseInt(response.total) || 0;
+                        } else if (response && Array.isArray(response)) {
+                            courseList = response;
+                            total = response.length;
+                        }
+
+                        if (courseList && courseList.length > 0) {
+                            // 获取 Python 服务地址
+                            const pythonUrl = G.Storage.get('PYTHONURL') || '';
+                            
+                            // 默认封面图片列表（从 projectList 目录中随机选择）
+                            const defaultCoverImages = [
+                                'images/version2/projectList/1.png',
+                                'images/version2/projectList/2.png',
+                                'images/version2/projectList/3.png',
+                                'images/version2/projectList/4.png',
+                                'images/version2/projectList/5.png',
+                                'images/version2/projectList/6.png'
+                            ];
+
+                            this.projects = courseList.map((courseDetail, index) => {
+                                // 构建封面图片URL（优先 Node，失败回退 Python）
+                                let coverImageUrl = null;
+                                let fallbackImageUrl = null;
+                                
+                                if (courseDetail.cover_image) {
+                                    const coverPath = courseDetail.cover_image;
+                                    // 如果是 Node 格式（/file/{id}），优先使用，并构造 Python 回退
+                                    if (coverPath.startsWith('/file/')) {
+                                        coverImageUrl = coverPath;
+                                        if (pythonUrl && courseDetail.id) {
+                                            // 尝试构建 Python 回退 URL，文件名不可知时使用课程名兜底
+                                            const fileName = courseDetail.name ? encodeURIComponent(courseDetail.name + '.png') : 'cover.png';
+                                            fallbackImageUrl = `${pythonUrl}/download/${courseDetail.id}/${fileName}`;
+                                        }
+                                    } else {
+                                        // 否则使用 Python 方式（旧数据）
+                                        coverImageUrl = pythonUrl + coverPath;
+                                        // Python 作为主链路时无额外回退
+                                        fallbackImageUrl = '';
+                                    }
+                                } else {
+                                    // 如果没有封面，从默认图片中随机选择一个
+                                    // 使用课程ID作为种子，确保同一课程总是显示同一张默认图片
+                                    const seed = courseDetail.id ? 
+                                        parseInt(courseDetail.id.slice(-6), 16) || index : 
+                                        index;
+                                    const randomIndex = seed % defaultCoverImages.length;
+                                    coverImageUrl = defaultCoverImages[randomIndex];
+                                }
+
+                                // 转换年级显示
+                                let gradeText = courseDetail.for_grade;
+                                if (gradeText === '1') gradeText = '大一';
+                                if (gradeText === '2') gradeText = '大二';
+                                if (gradeText === '3') gradeText = '大三';
+                                if (gradeText === '4') gradeText = '大四';
+
+                                return {
+                                    id: courseDetail.id,
+                                    courseItem: courseDetail,
+                                    title: courseDetail.name || '未命名项目',
+                                    image: coverImageUrl, // 使用接口返回的封面图片（优先 Node）
+                                    fallbackImage: fallbackImageUrl, // Python 回退URL（Node失败时尝试）
+                                    rating: Number(courseDetail.rating) || 4.5,
+                                    duration: courseDetail.duration || '2周',
+                                    tag: '适合' + (gradeText || '所有年级'),
+                                    tagName: gradeText,
+                                    tagCode: courseDetail.for_grade,
+                                    type: courseDetail.pro_type || 'Web开发', // 默认分类
+                                    env_summary: courseDetail.env_summary || ''
+                                };
+                            });
+                            this.total = total; // 设置总数
+                            this.deriveTypesFromProjects(this.projects);
+                        } else {
+                            this.total = 0;
+                            // Mock data for display if API returns empty (for development/demo)
+                            this.projects = [
+                                {
+                                    id: 1,
+                                    title: '企业级电商后台管理系统',
+                                    image: '/images/version2/index/base-courses/course_cover_1.png', // 借用现有图
+                                    rating: 4.8,
+                                    duration: '4周',
+                                    tag: '适合大三',
+                                    tagName: '大三',
+                                    tagCode: '3',
+                                    type: 'Web开发'
+                                },
+                                {
+                                    id: 2,
+                                    title: '基于React的社交媒体应用',
+                                    image: '/images/version2/index/base-courses/course_cover_2.png',
+                                    rating: 4.6,
+                                    duration: '3周',
+                                    tag: '适合大二',
+                                    tagName: '大二',
+                                    tagCode: '2',
+                                    type: '移动应用'
+                                },
+                                {
+                                    id: 3,
+                                    title: 'Python数据可视化大屏',
+                                    image: '/images/version2/index/base-courses/course_cover_3.png',
+                                    rating: 4.9,
+                                    duration: '2周',
+                                    tag: '适合大二',
+                                    tagName: '大二',
+                                    tagCode: '2',
+                                    type: '数据分析'
+                                },
+                                {
+                                    id: 4,
+                                    title: '智能推荐算法引擎',
+                                    image: 'images/version2/index/base-courses/course_cover_4.png',
+                                    rating: 5.0,
+                                    duration: '5周',
+                                    tag: '适合大四',
+                                    tagName: '大四',
+                                    tagCode: '4',
+                                    type: '人工智能'
+                                }
+                            ];
+                            this.deriveTypesFromProjects(this.projects);
+                        }
+                    } catch (error) {
+                        console.error('Error fetching project data:', error);
+                        this.total = 0;
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                handlePageSizeChange(size) {
+                    this.pageSize = size;
+                    this.pageNum = 1; // 切换每页数量时重置到第一页
+                    this.getList();
+                },
+                handlePageChange(page) {
+                    this.pageNum = page;
+                    this.getList();
+                    // 滚动到顶部
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                },
+                selectProjectType(type) {
+                    this.selectedProjectType = type;
+                },
+                selectGrade(grade) {
+                    this.selectedGrade = grade;
+                },
+                onProjectTypeTabClick(tab) {
+                    this.selectProjectType(tab.name);
+                },
+                onGradeTabClick(tab) {
+                    this.selectGrade(tab.name);
+                },
+                async getProjectTypes() {
+                    try {
+                        const res = await G.get('/api/project/types', {}).catch(() => []);
+                        let types = [];
+
+                        if (Array.isArray(res)) {
+                            types = res.map(item => (item && (item.name || item.pro_type)) || item).filter(Boolean);
+                        } else if (res && Array.isArray(res.data)) {
+                            types = res.data.map(item => (item && (item.name || item.pro_type)) || item).filter(Boolean);
+                        } else if (res && Array.isArray(res.types)) {
+                            types = res.types.map(item => (item && (item.name || item.pro_type)) || item).filter(Boolean);
+                        }
+
+                        if (types.length > 0) {
+                            this.setProjectTypeOptions(types);
+                        }
+                    } catch (error) {
+                        console.error('Error fetching project types:', error);
+                    }
+                },
+                deriveTypesFromProjects(projects = []) {
+                    if (this.projectTypeOptions && this.projectTypeOptions.length > 1) return;
+                    const types = projects.map(p => p.type).filter(Boolean);
+                    this.setProjectTypeOptions(types);
+                },
+                getStarClass(n, rating) {
+                    const safeRating = Math.max(0, Math.min(5, Number(rating) || 0));
+                    const full = Math.floor(safeRating);
+                    const hasHalf = safeRating - full >= 0.5;
+                    return {
+                        filled: n <= full,
+                        'half-filled': hasHalf && n === full + 1
+                    };
+                },
+                setProjectTypeOptions(types = []) {
+                    const uniqueTypes = Array.from(new Set(types));
+                    this.projectTypeOptions = ['全部', ...uniqueTypes];
+                    if (!this.projectTypeOptions.includes(this.selectedProjectType)) {
+                        this.selectedProjectType = '全部';
+                    }
+                },
+                viewProjectDetail(project) {
+                    // 获取课程ID，优先使用courseItem.id，如果没有则使用practiceItem.sp_course_id
+                    const courseId = project.courseItem?.id || project.practiceItem?.sp_course_id;
+                    
+                    if (!courseId) {
+                        console.error('课程ID不存在');
+                        G.alertx && G.alertx('课程ID不存在');
+                        return;
+                    }
+                    
+                    // 只传递课程ID
+                    G.$go('/pages/StudyCareerBridge/ShiJian/practiceCourseDetail?courseId=' + courseId);
+                },
+                /**
+                 * 封面图片加载错误处理
+                 */
+                handleCoverImageError(event) {
+                    const img = event.target;
+                    const fallbackUrl = img.getAttribute('data-fallback');
+                    // 先尝试使用显式回退地址
+                    if (fallbackUrl && img.src !== fallbackUrl) {
+                        console.warn('封面图片加载失败，尝试使用回退地址');
+                        img.src = fallbackUrl;
+                        return;
+                    }
+                    
+                    // 如果当前是 Node 地址，尝试根据课程信息动态构建 Python 地址
+                    if (img.src.includes('/file/')) {
+                        const project = this.projects.find(p => p.image === img.src || p.image?.includes('/file/'));
+                        if (project && project.courseItem) {
+                            const pythonUrl = G.Storage.get('PYTHONURL');
+                            if (pythonUrl && project.courseItem.id) {
+                                const fileName = project.courseItem.name || 'cover';
+                                const encodedFileName = encodeURIComponent(fileName + '.png');
+                                const pythonUrlFallback = `${pythonUrl}/download/${project.courseItem.id}/${encodedFileName}`;
+                                if (img.src !== pythonUrlFallback) {
+                                    console.warn('封面图片 Node 加载失败，切换到动态构建的 Python 地址');
+                                    img.src = pythonUrlFallback;
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            mounted() {
+                this.getProjectTypes();
+                this.getList();
+            }
+        });
+    })(Y)
+</script>
+
+<style scoped>
+    .project-list-page {
+        min-height: 100vh;
+        background-color: #F8F9FA;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .project-course-page-content {
+        width: 100%;
+        max-width: 1520px;
+        margin: 0 auto;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        box-sizing: border-box;
+        flex: 0 0 auto;
+    }
+
+    .breadcrumb-wrapper {
+        /* background: #FFFFFF; */
+        border-radius: 12px;
+        padding: 12px 16px;
+        /* box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.02); */
+    }
+
+    /* 筛选区域 */
+    .filter-section {
+        background: #FFFFFF;
+        border-radius: 12px;
+        padding: 24px 32px;
+        box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.02);
+    }
+
+    .filter-item {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        margin-bottom: 20px;
+        gap: 12px;
+    }
+
+    .filter-item:last-child {
+        margin-bottom: 0;
+    }
+
+    .filter-label {
+        font-size: 16px;
+        font-weight: 600;
+        color: #111827;
+    }
+
+    .filter-tabs {
+        display: inline-block;
+    }
+
+    :deep(.filter-tabs .el-tabs__item) {
+        padding: 0 20px;
+        font-size: 14px;
+    }
+
+    :deep(.filter-tabs .el-tabs__active-bar) {
+        background-color: #1D39C4;
+    }
+
+    :deep(.filter-tabs .el-tabs__item.is-active) {
+        color: #1D39C4;
+        font-weight: 600;
+    }
+
+    .filter-options {
+        flex: 1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .filter-option {
+        padding: 6px 16px;
+        border-radius: 100px;
+        font-size: 14px;
+        color: #6B7280;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        background: #F3F4F6;
+    }
+
+    .filter-option:hover {
+        color: #111827;
+        background: #E5E7EB;
+    }
+
+    .filter-option.active {
+        background: #1D39C4;
+        color: #FFFFFF;
+        font-weight: 500;
+    }
+
+    /* 列表区域 */
+    .project-list-container {
+        min-height: 400px;
+    }
+
+    .project-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 24px;
+    }
+
+    .project-card {
+        background: #FFFFFF;
+        border-radius: 16px;
+        overflow: hidden;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        border: 1px solid #E5E7EB;
+        box-shadow: 0px 4px 6px -1px rgba(0, 0, 0, 0.05);
+        /* Tailwind shadow-md like */
+    }
+
+    .project-card:hover {
+        transform: none;
+        border-color: #1D39C4;
+        box-shadow:
+            0px 14px 32px -12px rgba(0, 0, 0, 0.24),
+            0px 8px 20px -10px rgba(29, 57, 196, 0.28);
+        background: linear-gradient(180deg, #F9FBFF 0%, #FFFFFF 100%);
+    }
+
+    .project-image-wrapper {
+        position: relative;
+        width: 100%;
+        height: 232px;
+        overflow: hidden;
+        border-radius: 8px;
+    }
+
+    .project-img-frame {
+        width: 100%;
+        height: 100%;
+        padding: 16px;
+        box-sizing: border-box;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #fff;
+    }
+
+    .project-img {
+        width: 100%;
+        height: 100%;
+        border-radius: 8px;
+        object-fit: cover;
+        transition: none;
+    }
+
+    .project-card:hover .project-img {
+        transform: none;
+    }
+
+    .project-badge {
+        position: absolute;
+        top: 24px;
+        left: 24px;
+        background: #1677FF;
+        color: #fff;
+        padding: 6px 8px;
+        border-radius: 4px;
+        backdrop-filter: blur(4px);
+        font-family: Alibaba PuHuiTi 2.0;
+        font-size: 14px;
+        font-weight: normal;
+        line-height: 16px;
+        letter-spacing: 0px;
+        font-variation-settings: "opsz" auto;
+    }
+
+    .project-info {
+        padding: 0 20px 20px 20px;
+    }
+
+    .project-title {
+        font-size: 18px;
+        font-weight: 600;
+        color: #111827;
+        margin: 0 0 10px 0;
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        height: 50px;
+        /* 固定高度保持对齐 */
+    }
+
+    .project-rating-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .stars {
+        color: #D1D5DB;
+        font-size: 20px;
+        display: flex;
+        gap: 8px;
+        position: relative;
+    }
+
+    .star.filled {
+        color: #F59E0B;
+    }
+
+    .star.half-filled {
+        position: relative;
+        color: #D1D5DB;
+    }
+
+    .star.half-filled::before {
+        content: '★';
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 50%;
+        overflow: hidden;
+        color: #F59E0B;
+    }
+
+    .rating-score {
+        color: #F59E0B;
+        font-weight: 500;
+        font-size: 14px;
+    }
+
+    .project-tags {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .tag-item {
+        padding: 4px 14px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 24px;
+        letter-spacing: 0px;
+        font-variation-settings: "opsz" auto;
+        color: #FF4D4F;
+    }
+
+    .tag-item.secondary {
+        background: #EFF6FF;
+        color: #1D39C4;
+    }
+
+    .tag-item.outline {
+        border: 1px solid #D1D5DB;
+        color: #6B7280;
+    }
+
+    .card-divider {
+        height: 1px;
+        background: #E7E9EB;
+        margin-bottom: 12px;
+    }
+
+    .project-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 14px;
+        font-weight: normal;
+        line-height: 32px;
+        letter-spacing: 0.05px;
+        font-variation-settings: "opsz" auto;
+        /* Gray/Black */
+        color: #1B1D1F;
+    }
+
+    .meta-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .meta-action {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .grade-text {
+        font-size: 14px;
+        font-weight: normal;
+        line-height: 32px;
+        text-align: right;
+        display: flex;
+        align-items: flex-end;
+        letter-spacing: 0.05px;
+
+        font-variation-settings: "opsz" auto;
+        /* 正文色/正文辅助色 */
+        color: #767676;
+    }
+
+    .meta-icon {
+        width: 16px;
+        height: 16px;
+        opacity: 1;
+    }
+
+    .arrow-btn {
+        color: #1D39C4;
+        font-size: 16px;
+        transform: translateX(0);
+        transition: transform 0.2s;
+        display: inline-block;
+    }
+
+    .project-card:hover .arrow-btn {
+        transform: translateX(4px);
+    }
+
+    .empty-state {
+        padding: 60px 0;
+        text-align: center;
+        color: #9CA3AF;
+    }
+
+    .pagination-wrapper {
+        margin-top: 40px;
+        display: flex;
+        justify-content: center;
+        padding: 20px 0;
+    }
+
+    :deep(.pagination-wrapper .el-pagination) {
+        text-align: center;
+    }
+
+    @media (max-width: 768px) {
+        .filter-item {
+            flex-direction: column;
+        }
+
+        .filter-label {
+            margin-bottom: 8px;
+        }
+    }
+</style>

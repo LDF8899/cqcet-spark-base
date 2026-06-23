@@ -1,0 +1,43 @@
+<template >
+  <master :title="title" :active-path="'/pages/course/ability'">
+    <listpage ref="listpage"></listpage>
+  </master>
+
+</template>
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master",///母版组件
+        "listpage": "/components/List/Page/Page",///通用列表组件
+        "modal": "/components/Modal/Modal"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "能力图谱",
+    }, G.modelList({///配置listpage组件
+      modelName: 'course_ability',///entity名称
+      title: '课程能力',
+      listPage(list, query) {///query为前一个页面传过来的参数
+        list.getUrl = '/api/model/course_ability?join=sp_course&sp_course_id=' + G.Storage.get('courseId',1)
+      },
+      modeleditquery(edit, event, query) {///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+        edit.models.sp_course_id.type = ''
+        edit.values.sp_course_id = G.Storage.get('courseId',1)
+      }
+    }, {
+      data: {
+        
+      },
+      methods: {
+        
+      },
+      mounted: function (query) {
+        _this = this
+      }
+    }));
+  })(Y)
+</script>
+<style scoped>
+
+</style>

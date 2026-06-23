@@ -1,0 +1,173 @@
+<div class="components_Master_Master">
+  <div class="master">
+    <!-- 顶部栏 -->
+    <div class="top" v-if="showTop">
+      <div class="topLeft" :style="show ? 'width:240px;' : 'width:240px;opacity: 0;'">
+        <span v-if="show && courseName" class="sysName" :title="courseName">{{ courseName }}</span>
+
+        <!-- 下拉菜单按钮 -->
+        <div class="dropdown">
+          <button  class="dropdown-button" type="text" @click="handleDropdownItem('退出登录')">
+            <img class="masterleft1_1_1_img" src="images/quit.png" mode="widthFix" alt="退出登录">
+          </button>
+          <!-- <button class="dropdown-button" @click.stop="toggleDropdown" aria-label="打开下拉菜单">
+            <i class="el-icon-arrow-down"></i>
+          </button> -->
+          <!-- 下拉菜单 -->
+          <!-- <div class="dropdown-menu" v-if="isDropdownOpen" ref="dropdownMenu">
+            <ul>
+              <li @click="handleDropdownItem('切换课程')">切换课程</li>
+              <li @click="handleDropdownItem('语言设置')">语言设置</li>
+              <li @click="handleDropdownItem('通知设置')">通知设置</li>
+              <li @click="handleDropdownItem('快捷导航')">快捷导航</li>
+              <li @click="handleDropdownItem('系统帮助')">系统帮助</li>
+              <li @click="handleDropdownItem('反馈与建议')">反馈与建议</li>
+              <li @click="handleDropdownItem('关于系统')">关于系统</li>
+              <li @click="handleDropdownItem('退出登录')">退出登录</li>
+            </ul>
+          </div> -->
+        </div>
+
+        <!-- 侧边栏 -->
+        <drawer :content-style="drawerStyle" :cover-style="'display:none;'" :visible="show" @close="openMenus">
+          <div class="narbar">
+            <ul class="narbar-menu">
+              <!-- 动态渲染菜单 -->
+              <!-- 动态渲染菜单 -->
+              <li v-for="item in menuItems" :key="item.name"
+                  :class="{ 'has-children': item.children, 'active': isActive(item) }">
+                <div class="menu-item">
+                  <button class="menu-button" @click.stop="toggleMenu(item)">
+                    <i :class="item.icon"></i>
+                    <span>{{ item.name }}</span>
+                    <i v-if="item.children" class="el-icon-arrow-right arrow-icon"
+                       :class="{ 'rotate': item.isOpen }"></i>
+                  </button>
+                  <transition name="slide">
+                    <ul v-if="item.isOpen && item.children" class="sub-menu">
+                      <li v-for="child in item.children" :key="child.name"
+                          :class="{ 'active': activeItem === child.name }" @click.stop="navigateTo(child)">
+                        <button class="menu-button sub-item">
+                          <i :class="child.icon"></i>
+                          <span>{{ child.name }}</span>
+                          <span v-if="child.name === '私信问答' && messageUnreadText" class="menu-unread-badge">{{ messageUnreadText }}</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </transition>
+                </div>
+              </li>
+
+              <!-- 横线隔离 -->
+              <hr class="divider" />
+
+              <!-- 雨课堂按钮 -->
+              <li :class="{ active: activeItem === '雨课堂' }">
+                <div class="rain-class-button">
+                  <button class="menu-button" @click="toggleRainClass">
+                    <img src="images/favicon.ico" alt="雨课堂" class="custom-icon" />
+                    <span>雨课堂</span>
+                  </button>
+                </div>
+              </li>
+
+              <!-- 讯飞星火认知大模型按钮 -->
+              <li :class="{ active: activeItem === '讯飞星火认知大模型' }">
+                <div class="rain-class-button">
+                  <button class="menu-button" @click="toggleSparkModel">
+                    <img src="images/spark-icon.ico" alt="讯飞星火认知大模型" class="custom-icon" />
+                    <span>讯飞星火认知大模型</span>
+                  </button>
+                </div>
+              </li>
+
+              <!-- 博思智慧教学平台按钮 -->
+              <li :class="{ active: activeItem === '博思智慧教学平台' }">
+                <div class="rain-class-button">
+                  <button class="menu-button" @click="toggleIflysseModel">
+                    <img src="images/iflysse-icon.ico" alt="博思智慧教学平台" class="custom-icon" />
+                    <span>博思智慧教学平台</span>
+                  </button>
+                </div>
+              </li>
+              <!-- 讯飞虚拟人按钮 -->
+              <li :class="{ active: activeItem === '讯飞虚拟人' }">
+                <div class="rain-class-button">
+                  <button class="menu-button" @click="toggleXunfeiModel">
+                    <img src="images/xunfei-icon.ico" alt="讯飞虚拟人" class="custom-icon" />
+                    <span>讯飞虚拟人</span>
+                  </button>
+                </div>
+              </li>
+              <!-- 横线隔离 -->
+              <hr class="divider" />
+
+              <!-- 新增切换课程按钮 -->
+              <li class="course-switch-button">
+                <button class="exl-item" @click="handleDropdownItem('切换课程')">
+
+                  <i class="el-icon-sort" alt="切换课程" class="custom-icon"></i>
+                  <span>切换课程</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </drawer>
+      </div>
+
+      <!-- 移除 :style 绑定 -->
+      <div class="navtitle">
+        <div class="header-right-left-content">
+          <button class="icon-btn" @click="refreshPage" style="background: none!important;
+          border: none!important;
+          margin: 0 5px!important;
+          padding: 10px 10px;
+          cursor: pointer!important;" title="刷新">
+            <i class="el-icon-refresh" style="font-size: 20px;color: #333;"></i>
+          </button>
+          <button class="icon-btn" @click="goBack" style="background: none!important;
+          border: none!important;
+          margin: 0 5px!important;
+          padding: 10px 10px;
+          cursor: pointer!important;" title="返回">
+            <i class="el-icon-back" style="font-size: 20px;color: #333;"></i>
+          </button>
+          <button class="icon-btn" @click="goForward" style="background: none!important;
+          border: none!important;
+          margin: 0 5px!important;
+          padding: 10px 10px;
+          cursor: pointer!important;" title="前进">
+            <i class="el-icon-right" style="font-size: 20px;color: #333;"></i>
+          </button>
+        </div>
+      </div>
+      <img @mouseover="openUser" :src="'./images/avatar.jpg'" class="photo" @click="openUser" alt="用户头像"></img>
+      <span class="TeacherName">{{ TeacherName }}</span>
+      <!-- 私信问答按钮 -->
+      <div class="header-message-btn" @click="openMessageDialog" title="私信问答">
+        <i class="el-icon-chat-dot-round"></i>
+        <span v-if="messageUnreadText" class="header-unread-badge">{{ messageUnreadText }}</span>
+      </div>
+      <!-- 设置按钮 -->
+      <el-button class="settings-button" type="text" @click="goToSettings">
+        <i class="el-icon-s-tools"></i>
+      </el-button>
+    </div>
+  </div>
+
+  <!-- 顶部栏占位 -->
+  <div v-if="showTop" class="topEmpty"></div>
+
+  <!-- 内容区域 -->
+  <div :style="show ? 'margin-left:240px; margin-top: 60px;' : ''">
+    <slot></slot>
+  </div>
+  <AiEditor></AiEditor>
+
+  <!-- 私信问答弹窗 -->
+  <PrivateMessageDialog
+      v-if="messageDialogVisible"
+      :visible="messageDialogVisible"
+      @close="closeMessageDialog">
+  </PrivateMessageDialog>
+</div>

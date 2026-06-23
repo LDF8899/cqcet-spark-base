@@ -1,0 +1,853 @@
+﻿<template>
+  <master title="学生列表">
+    <div class="student-list-container">
+      <div class="search-toolbar">
+        <div class="search-left">
+
+          <el-input v-model="params.sp_student_idLike" placeholder="学号搜索" style="width: 160px; margin-right: 8px;"
+            clearable @keyup.enter.native="searchList" > </el-input>
+            <el-input v-model="params.nameLike" placeholder="姓名搜索" style="width: 160px; margin-right: 8px;" clearable
+            @keyup.enter.native="searchList" > </el-input>
+            <el-button type="primary" icon="el-icon-search" @click="searchList">搜索</el-button>
+          <!-- <el-button type="success" icon="el-icon-data-analysis" @click="viewLearningOverview" style="margin-left: 8px;">学习概览</el-button> -->
+        </div>
+        <div class="search-right">
+          <el-button type="warning" icon="el-icon-refresh" @click="syncCourseProgress" style="margin-left: 8px;">同步学生课程进度</el-button>
+          <el-button type="primary" @click="openAddDialog" style="margin-right: 8px;">新增</el-button>
+          <el-button type="primary" @click="importCourseStudents" style="margin-right: 8px;">导入学生</el-button>
+          <el-button type="primary" @click="downloadExcel">导入模版下载</el-button>
+        </div>
+      </div>
+      <div class="table-container">
+        <el-table :data="rows" v-loading="loading" border style="width: 100%;">
+      <el-table-column label="学号" min-width="120">
+        <template slot-scope="scope">
+          {{ scope.row.sp_student_id || scope.row.student_id || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="sp_student_name" label="姓名" min-width="120">
+        <template slot-scope="scope">
+          {{ scope.row.sp_student_name || scope.row.name || '-' }}
+          <el-tag size="mini" :type="isStudentOnline(scope.row) ? 'success' : 'info'" style="margin-left:6px;">
+            {{ isStudentOnline(scope.row) ? '在线' : '离线' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="college" label="所属学院" min-width="120">
+        <template slot-scope="scope">
+          {{ scope.row.college || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="mastery_degree" label="掌握程度" min-width="60">
+        <template slot-scope="scope">
+          {{ scope.row.mastery_degree || 0 }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="completion_degree" label="完成程度" min-width="60">
+        <template slot-scope="scope">
+          {{ scope.row.completion_degree || 0 }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" min-width="160">
+        <template slot-scope="scope">
+          <el-button size="mini" @click="showStudyInfo(scope.row)">学习情况</el-button>
+          <el-button size="mini" type="success" @click="messageStudent(scope.row)">私信</el-button>
+          <el-button size="mini" type="danger" @click="deleteStudent(scope.row)">删除</el-button>
+        </template>
+      </el-table-column>
+        </el-table>
+      </div>
+      <div class="pagination-container">
+        <el-pagination background layout="total, prev, pager, next, jumper" :total="total" :page-size="params.pageSize"
+          :current-page="params.pageNum" @size-change="sizeChange" @current-change="currentChange"
+          style="display: inline-block;" />
+      </div>
+    </div>
+    <el-dialog title="学生知识掌握情况" :visible.sync="dialogVisible" width="500">
+      <VisNetWork ref="visnetwork"></VisNetWork>
+    </el-dialog>
+    <el-dialog title="新增学生关联" :visible.sync="addDialogVisible" width="750px">
+      <div style="margin-bottom: 16px;">
+        <el-select v-model="selectedCollege" placeholder="选择学院" style="width: 200px; margin-right: 16px;"
+          @change="onCollegeChange">
+          <el-option v-for="item in colleges" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+        <el-select v-model="selectedMajor" placeholder="选择专业" style="width: 200px; margin-right: 16px;"
+          @change="onMajorChange">
+          <el-option v-for="item in majors" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+        <el-input v-model="unboundSearch" placeholder="学号/姓名搜索" style="width: 200px; margin-right: 8px;" clearable
+          @keyup.enter.native="onUnboundSearch" />
+        <el-button type="primary" icon="el-icon-search" @click="onUnboundSearch">查询</el-button>
+      </div>
+      <div style="padding-top: 16px;">
+        <el-table :data="unboundStudents" style="width: 100%;" @selection-change="onSelectionChange"
+          :row-key="'student_id'" ref="unboundTable">
+          <el-table-column type="selection" width="55"></el-table-column>
+          <el-table-column label="学号" min-width="120">
+            <template slot-scope="scope">
+              {{ scope.row.student_id || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="姓名" min-width="120">
+            <template slot-scope="scope">
+              {{ scope.row.name || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="学院" min-width="120">
+            <template slot-scope="scope">
+              {{ scope.row.college || '-' }}
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <el-pagination background layout="total, prev, pager, next, jumper" :total="unboundTotal"
+        :page-size="unboundPageSize" :current-page="unboundPageNum" @size-change="onUnboundSizeChange"
+        @current-change="onUnboundPageChange" style="margin-top: 16px; text-align: right;"></el-pagination>
+      <div class="dialog-footer" style="margin-top: 16px; text-align: right;">
+        <el-button @click="addDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="openConfirmDialog" :disabled="selectedStudentIds.size === 0">新增</el-button>
+      </div>
+    </el-dialog>
+    <!-- 二级确认弹窗 -->
+    <el-dialog title="确认绑定学生" :visible.sync="confirmDialogVisible" width="600px">
+      <div style="padding-top: 16px;">
+        <el-table :data="allSelectedStudentsForConfirm" style="width: 100%;">
+          <el-table-column prop="student_id" label="学号" min-width="120">
+            <template slot-scope="scope">
+              {{ scope.row.student_id || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="姓名" min-width="120">
+            <template slot-scope="scope">
+              {{ scope.row.name || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" min-width="80">
+            <template slot-scope="scope">
+              <el-button size="mini" type="danger" @click="removeStudent(scope.row)">移除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="backToSelect">返回</el-button>
+        <el-button type="primary" @click="confirmBind">确定</el-button>
+      </div>
+    </el-dialog>
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master",
+        "VisNetWork": "/components/VisNetWork/VisNetWork"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "学生管理"
+    }, {
+      data: {
+        loading: false,
+        params: {
+          pageSize: 10,
+          pageNum: 1,
+          nameLike: "",
+          sp_student_idLike: ""
+        },
+        total: 0,
+        rows: [],
+        dialogVisible: false,
+        addDialogVisible: false,
+        colleges: [],
+        majors: [],
+        selectedCollege: '',
+        selectedMajor: '',
+        unboundStudents: [],
+        selectedStudents: [],
+        unboundTotal: 0,
+        unboundPageNum: 1,
+        unboundPageSize: 10,
+        confirmDialogVisible: false,
+        unboundSearch: '',
+        selectedStudentIds: new Set(), // 新增：维护已选择的学生ID集合
+        isRestoringSelection: false, // 新增：标志位，避免恢复选择时触发 onSelectionChange
+        allSelectedStudentsForConfirm: [], // 新增：用于二级弹窗显示的所有已选择学生
+        messageHubListenerKey: '',
+        onlineStatusMap: {}
+      },
+      methods: {
+        getStudentIds(row) {
+          let ids = [
+            row && row.sp_student_id,
+            row && row.student_id,
+            row && row.id
+          ];
+          return Array.from(new Set(ids.map((v) => String(v || '')).filter(Boolean)));
+        },
+        isStudentOnline(row) {
+          let ids = this.getStudentIds(row);
+          for (let i = 0; i < ids.length; i++) {
+            if (this.onlineStatusMap[`student_${ids[i]}`]) return true;
+          }
+          return false;
+        },
+        getMessageHub() {
+          return window.__messageWsHub || window.MessageWsHub || null;
+        },
+        getMessageHubListenerKey() {
+          if (!this.messageHubListenerKey) {
+            this.messageHubListenerKey = `teacher_students_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+          }
+          return this.messageHubListenerKey;
+        },
+        isMessageWsOpen() {
+          let hub = this.getMessageHub();
+          return !!(hub && typeof hub.isOpen === 'function' && hub.isOpen());
+        },
+        syncMessageStatusPollingByWsState() {},
+        startMessageStatusPolling() {},
+        stopMessageStatusPolling() {},
+        syncOnlineStatusFromHubSnapshot() {
+          let hub = this.getMessageHub();
+          if (!hub) return;
+          let snapshot = hub.onlineUserMap || {};
+          this.onlineStatusMap = Object.assign({}, snapshot);
+        },
+        handleWsMessage(payload) {
+          if (!payload || !payload.event) return;
+          if (payload.event === 'init_online_status') {
+            let nextMap = {};
+            (payload.online_users || payload.users || []).forEach((item) => {
+              let key = item.key || `${item.user_type}_${item.user_id}`;
+              if (key) nextMap[key] = true;
+            });
+            this.onlineStatusMap = nextMap;
+            return;
+          }
+          if (payload.event === 'online_status' || payload.event === 'online_status_changed') {
+            let key = payload.user_key || `${payload.user_type}_${payload.user_id}`;
+            if (!key) return;
+            let isOnline = payload.is_online !== undefined ? payload.is_online : !!payload.online;
+            this.$set(this.onlineStatusMap, key, !!isOnline);
+          }
+        },
+        initMessageWs() {
+          this.closeMessageWs(true);
+          let hub = this.getMessageHub();
+          if (!hub) return;
+          hub.subscribe(this.getMessageHubListenerKey(), this.handleWsMessage.bind(this));
+          this.syncOnlineStatusFromHubSnapshot();
+          hub.ensureConnection();
+        },
+        closeMessageWs() {
+          let hub = this.getMessageHub();
+          if (!hub) return;
+          hub.unsubscribe(this.getMessageHubListenerKey());
+        },
+        sizeChange(pageSize) {
+          this.params.pageSize = pageSize;
+          this.params.pageNum = 1;
+          this.getList();
+        },
+        currentChange(pageNum) {
+          this.params.pageNum = pageNum;
+          this.getList();
+        },
+        searchList() {
+          this.params.pageNum = 1;
+          this.getList();
+        },
+        getList() {
+          this.loading = true;
+          // 课程ID从sessionStorage获取
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          this.params.sp_course_id = course ? course.id : '';
+          G.get('/v1/students', this.params).then((res) => {
+            this.loading = false;
+            this.total = res.total;
+            this.rows = res.rows;
+          });
+        },
+        async importCourseStudents() {
+          // 创建文件输入元素
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = '.xlsx,.xls';
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          input.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+              const data = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+              });
+              const workbook = XLSX.read(data, { type: 'array' });
+              const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+              const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+              const students = [];
+              for (let i = 2; i < jsonData.length; i++) {
+                const row = jsonData[i];
+                if (!row || row.length === 0) continue;
+                const school_number = row[0];
+                const name = row[1];
+                
+                // 验证必填字段
+                if (!school_number || !name) {
+                  console.log('跳过无效行:', row);
+                  continue;
+                }
+                
+                // 简化版本：只读取学号和姓名
+                const studentData = {
+                  school_number: String(school_number).trim(),
+                  name: String(name).trim()
+                };
+                
+                console.log('解析到学生数据:', studentData);
+                students.push(studentData);
+              }
+              
+              console.log('总共解析到学生数量:', students.length);
+              console.log('学生数据:', students);
+              
+              if (students.length === 0) {
+                this.$message.error('没有解析到有效的学生数据，请检查Excel格式');
+                return;
+              }
+              
+              const result = await G.post('/v1/students/import', { students, courseId });
+              if (result && result.message) {
+                if (result.notExist > 0 || result.failed > 0) {
+                  this.$message.warning(result.message);
+                } else {
+                  this.$message.success(result.message);
+                }
+              } else {
+                this.$message.success('导入成功');
+              }
+              this.getList();
+            } catch (error) {
+              this.$message.error('导入失败: ' + (error.message || error));
+            }
+          };
+          input.click();
+        },
+        async downloadExcel() {
+          try {
+            await G.downFile(`${G.Storage.get('APIURL')}/toExcel/simple_students_template`);
+          } catch (error) {
+            this.$message.error('下载失败: ' + (error.message || error));
+          }
+        },
+        async showStudyInfo(row) {
+          // 跳转到学生学习详情页面
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          const studentId = row.sp_student_id || row.student_id;
+          
+          // 跳转到详情页面
+          G.$go(`/pages/students/detail?courseId=${courseId}&studentId=${studentId}`);
+          
+          // 保留原有的知识图谱功能（可选）
+          // this.dialogVisible = true;
+          // const scores = await G.get('/v1/students/chapter', { courseId, studentId });
+          // this.$nextTick(() => {
+          //   this.$refs.visnetwork.init({ sp_course_id: courseId, scores });
+          // });
+        },
+        messageStudent(row) {
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          const courseName = course ? course.csname || course.name : '';
+          const studentInternalId = row.sp_student_id || row.student_id || row.id;
+          const studentName = row.sp_student_name || row.name || '';
+
+          sessionStorage.setItem('message_temp_target_once', JSON.stringify({
+            targetUserId: String(studentInternalId || ''),
+            targetType: 'student',
+            targetName: studentName,
+            courseId: courseId,
+            courseName: courseName,
+            ts: Date.now()
+          }));
+          window.dispatchEvent(new CustomEvent('open-private-message'));
+        },
+        deleteStudent(row) {
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          const courseName = course ? course.name : '';
+          const studentId = row.sp_student_id || row.student_id;
+          const studentName = row.sp_student_name || row.name || '';
+          this.$confirm(
+            `确定要将学生 <span style='color:#409EFF;'>${studentName}</span> (学号: <span style='color:#409EFF;'>${studentId}</span>) 从课程 <span style='color:#409EFF;'>${courseName}</span> 中移除吗？`,
+            '提示',
+            {
+              confirmButtonText: '确定',
+              cancelButtonText: '取消',
+              type: 'warning',
+              dangerouslyUseHTMLString: true
+            }
+          ).then(async () => {
+            try {
+              await G.delete('/api/model/course_students', {
+                sp_course_id: courseId,
+                sp_student_id: studentId
+              });
+              this.$message.success('删除成功');
+              this.getList();
+            } catch (error) {
+              this.$message.error('删除失败: ' + (error.message || error));
+            }
+          }).catch(() => { });
+        },
+        openAddDialog() {
+          this.addDialogVisible = true;
+          this.fetchColleges(true);
+          this.selectedCollege = '';
+          this.selectedMajor = '';
+          this.unboundStudents = [];
+          this.selectedStudents = [];
+          this.selectedStudentIds = new Set(); // 清空已选择的学生ID集合
+          this.unboundPageNum = 1;
+          this.unboundPageSize = 10;
+          this.unboundSearch = ''; // 清空搜索框
+        },
+        async fetchColleges(autoSelect) {
+          const res = await G.get('/v1/units/colleges');
+          this.colleges = res.rows || [];
+          if (autoSelect && this.colleges.length > 0) {
+            this.selectedCollege = this.colleges[0].id;
+            await this.onCollegeChange(this.selectedCollege, true);
+          }
+        },
+        async onCollegeChange(collegeId, autoSelect) {
+          this.selectedMajor = '';
+          const res = await G.get('/v1/units/majors', { collegeUnitId: collegeId });
+          this.majors = res.rows || [];
+          if (autoSelect && this.majors.length > 0) {
+            this.selectedMajor = this.majors[0].id;
+            await this.onMajorChange(this.selectedMajor, true);
+          } else {
+            this.fetchUnboundStudents();
+          }
+        },
+        async onMajorChange(majorId, autoSelect) {
+          this.fetchUnboundStudents();
+        },
+        onUnboundSearch() {
+          this.unboundPageNum = 1;
+          this.fetchUnboundStudents();
+        },
+        async fetchUnboundStudents() {
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          const unitId = this.selectedMajor || this.selectedCollege;
+          if (!unitId) { this.unboundStudents = []; this.unboundTotal = 0; return; }
+          const params = {
+            sp_course_id: courseId,
+            unitId,
+            pageNum: this.unboundPageNum,
+            pageSize: this.unboundPageSize
+          };
+          if (this.unboundSearch) {
+            // 判断是学号还是姓名
+            if (/^\d+$/.test(this.unboundSearch)) {
+              params.student_idLike = this.unboundSearch;
+            } else {
+              params.nameLike = this.unboundSearch;
+            }
+          }
+          const res = await G.get('/v1/students/unbound', params);
+          this.unboundStudents = res.rows || [];
+          this.unboundTotal = res.total || 0;
+
+          console.log('获取未关联学生 - 当前页学生:', this.unboundStudents);
+          console.log('获取未关联学生 - 已选择的学生ID集合:', Array.from(this.selectedStudentIds));
+
+          // 恢复已选择状态
+          this.$nextTick(() => {
+            this.isRestoringSelection = true; // 设置标志位
+            let restoredCount = 0;
+            this.unboundStudents.forEach(row => {
+              if (this.selectedStudentIds.has(row.student_id)) {
+                console.log('恢复选择状态:', row.student_id, row.name);
+                this.$refs.unboundTable.toggleRowSelection(row, true);
+                restoredCount++;
+              }
+            });
+            console.log(`恢复了 ${restoredCount} 个学生的选择状态`);
+            this.isRestoringSelection = false; // 恢复标志位
+
+            // 恢复选择后，更新 selectedStudents 数组
+            this.updateSelectedStudentsArray();
+          });
+        },
+        onUnboundSizeChange(size) {
+          console.log('分页大小变化 - 当前已选择的学生ID集合:', Array.from(this.selectedStudentIds));
+          this.unboundPageSize = size;
+          this.unboundPageNum = 1;
+          this.fetchUnboundStudents();
+          this.$nextTick(() => {
+            if (this.$refs.unboundTable) {
+              this.$refs.unboundTable.doLayout();
+            }
+          });
+        },
+        onUnboundPageChange(page) {
+          console.log('分页切换 - 当前已选择的学生ID集合:', Array.from(this.selectedStudentIds));
+          this.unboundPageNum = page;
+          this.fetchUnboundStudents();
+          this.$nextTick(() => {
+            if (this.$refs.unboundTable) {
+              this.$refs.unboundTable.doLayout();
+            }
+          });
+        },
+        onSelectionChange(selection) {
+          // 如果正在恢复选择状态，不处理
+          if (this.isRestoringSelection) return;
+
+          // 获取当前页所有学生的ID
+          const currentPageStudentIds = new Set(this.unboundStudents.map(s => s.student_id));
+
+          // 如果 selection 为空，说明是数据更新导致的清空，不应该清除之前的选择
+          if (selection.length === 0) {
+            console.log('检测到数据更新导致的清空，保持之前的选择状态');
+            // 只更新当前页的选择状态，不清除其他页的选择
+            this.updateSelectedStudentsArray();
+            return;
+          }
+
+          // 保留之前已选择但不在当前页的学生
+          const previousSelectedIds = new Set(this.selectedStudentIds);
+          currentPageStudentIds.forEach(id => {
+            previousSelectedIds.delete(id); // 移除当前页的学生ID，用新的选择状态
+          });
+
+          // 合并当前页的选择和之前的选择
+          const newSelectedIds = new Set([
+            ...Array.from(previousSelectedIds),
+            ...selection.map(s => s.student_id)
+          ]);
+
+          this.selectedStudentIds = newSelectedIds;
+
+          // 重新构建 selectedStudents 数组 - 包含所有已选择的学生
+          this.updateSelectedStudentsArray();
+
+          console.log('选择变化 - 当前页选择:', selection);
+          console.log('选择变化 - 当前页学生ID:', Array.from(currentPageStudentIds));
+          console.log('选择变化 - 之前已选择:', Array.from(previousSelectedIds));
+          console.log('选择变化 - 合并后已选择的学生ID集合:', Array.from(this.selectedStudentIds));
+          console.log('选择变化 - 最终选择的学生:', this.selectedStudents);
+        },
+        // 新增：更新 selectedStudents 数组的方法
+        updateSelectedStudentsArray() {
+          // 需要从所有已加载的学生数据中找到已选择的学生
+          // 由于我们只能获取当前页的数据，这里需要特殊处理
+          const currentPageSelected = this.unboundStudents.filter(student =>
+            this.selectedStudentIds.has(student.student_id)
+          );
+
+          // 暂时只保存当前页已选择的学生，其他页的会在切换时通过 selectedStudentIds 维护
+          this.selectedStudents = currentPageSelected;
+        },
+        openConfirmDialog() {
+          if (!this.selectedStudentIds.size) {
+            this.$message.warning('请先选择学生');
+            return;
+          }
+          // 获取所有已选择学生的信息用于显示
+          this.updateAllSelectedStudentsForConfirm();
+          this.confirmDialogVisible = true;
+        },
+        // 新增：更新二级弹窗显示的所有已选择学生
+        async updateAllSelectedStudentsForConfirm() {
+          const allStudents = await this.getAllSelectedStudentsInfo();
+          this.allSelectedStudentsForConfirm = allStudents;
+          console.log('二级弹窗显示的所有已选择学生:', this.allSelectedStudentsForConfirm);
+        },
+        removeStudent(row) {
+          // 从集合中移除
+          this.selectedStudentIds.delete(row.student_id);
+          // 从显示数组中移除
+          this.allSelectedStudentsForConfirm = this.allSelectedStudentsForConfirm.filter(s => s.student_id !== row.student_id);
+          console.log('移除学生 - 当前已选择的学生ID集合:', Array.from(this.selectedStudentIds));
+        },
+        backToSelect() {
+          this.confirmDialogVisible = false;
+        },
+        // 新增：获取所有已选择学生的完整信息
+        async getAllSelectedStudentsInfo() {
+          const allSelectedStudents = [];
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          const unitId = this.selectedMajor || this.selectedCollege;
+
+          // 从当前页获取已选择的学生
+          const currentPageSelected = this.unboundStudents.filter(student =>
+            this.selectedStudentIds.has(student.student_id)
+          );
+          allSelectedStudents.push(...currentPageSelected);
+
+          // 找出不在当前页的已选择学生ID
+          const currentPageIds = new Set(this.unboundStudents.map(s => s.student_id));
+          const missingStudentIds = Array.from(this.selectedStudentIds).filter(id => !currentPageIds.has(id));
+
+          if (missingStudentIds.length > 0) {
+            console.log('需要获取不在当前页的学生信息:', missingStudentIds);
+            // 调用接口获取这些学生的信息
+            try {
+              const params = {
+                sp_course_id: courseId,
+                unitId,
+                pageSize: 1000, // 获取足够多的数据
+                pageNum: 1
+              };
+              const res = await G.get('/v1/students/unbound', params);
+              const allStudents = res.rows || [];
+
+              // 从所有学生中找出缺失的学生
+              missingStudentIds.forEach(studentId => {
+                const student = allStudents.find(s => s.student_id === studentId);
+                if (student) {
+                  allSelectedStudents.push(student);
+                }
+              });
+            } catch (error) {
+              console.error('获取学生信息失败:', error);
+            }
+          }
+
+          return allSelectedStudents;
+        },
+        async confirmBind() {
+          if (!this.selectedStudentIds.size) {
+            this.$message.warning('请先选择学生');
+            return;
+          }
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+
+          // 获取所有已选择学生的完整信息
+          const allSelectedStudents = await this.getAllSelectedStudentsInfo();
+
+          if (allSelectedStudents.length === 0) {
+            this.$message.warning('无法获取已选择学生的完整信息');
+            return;
+          }
+
+          // 组装 students 数组，只需要 student_id
+          const students = allSelectedStudents.map(s => ({
+            student_id: s.student_id
+          }));
+
+          console.log('准备绑定学生:', students);
+
+          try {
+            await G.post('/v1/students/bind', { courseId, students });
+            this.$message.success('批量添加成功');
+            this.confirmDialogVisible = false;
+            this.addDialogVisible = false;
+            this.getList();
+          } catch (e) {
+            this.$message.error('批量添加失败: ' + (e.message || e));
+          }
+        },
+        async addStudentsToCourse() {
+          if (!this.selectedStudents.length) {
+            this.$message.warning('请先选择学生');
+            return;
+          }
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          await Promise.all(this.selectedStudents.map(s =>
+            G.post('/api/model/course_students', {
+              sp_course_id: courseId,
+              sp_student_id: s.student_id
+            })
+          ));
+          this.$message.success('添加成功');
+          this.addDialogVisible = false;
+          this.getList();
+        },
+        viewLearningOverview() {
+          // 跳转到学习概览页面
+          const course = JSON.parse(sessionStorage.getItem('course'));
+          const courseId = course ? course.id : '';
+          G.$go(`/pages/students/overview?courseId=${courseId}`);
+        },
+        async syncCourseProgress() {
+          try {
+            // 获取当前课程ID
+            const course = JSON.parse(sessionStorage.getItem('course'));
+            const courseId = course ? course.id : '';
+
+            if (!courseId) {
+              this.$message.error('无法获取课程信息');
+              return;
+            }
+
+            // 检查是否在1分钟内已触发过
+            const lastSyncTime = localStorage.getItem(`sync_progress_${courseId}`);
+            if (lastSyncTime) {
+              const timeDiff = Date.now() - parseInt(lastSyncTime);
+              const oneMinute = 60 * 1000; // 1分钟
+              if (timeDiff < oneMinute) {
+                const remainingSeconds = Math.ceil((oneMinute - timeDiff) / 1000);
+                this.$message.warning(`请等待 ${remainingSeconds} 秒后再试`);
+                return;
+              }
+            }
+
+            // 记录触发时间
+            localStorage.setItem(`sync_progress_${courseId}`, Date.now().toString());
+
+            // 显示加载提示
+            const loading = this.$loading({
+              lock: true,
+              text: '正在启动进度同步...',
+              spinner: 'el-icon-loading',
+              background: 'rgba(0, 0, 0, 0.7)'
+            });
+
+            try {
+              // 调用同步接口，强制更新
+              const response = await G.post('/api/sync/courseProgress', {
+                sp_course_id: courseId,
+                options: {
+                  forceUpdate: true  // 手动触发时强制更新
+                }
+              });
+
+              loading.close();
+
+              if (response.success) {
+                this.$message({
+                  message: '进度同步任务已启动，请稍后查看结果',
+                  type: 'success',
+                  duration: 5000
+                });
+              } else {
+                this.$message.error(response.message || '启动同步失败');
+              }
+            } catch (error) {
+              loading.close();
+              console.error('同步课程进度失败:', error);
+              this.$message.error('同步失败，请稍后重试');
+            }
+          } catch (error) {
+            if (error !== 'cancel') {
+              console.error('同步课程进度操作失败:', error);
+              this.$message.error('操作失败');
+            }
+          }
+        }
+      },
+      mounted() {
+        this.getList();
+        this.initMessageWs();
+      },
+      beforeDestroy() {
+        this.closeMessageWs();
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  .student-list-container {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 96px);
+    overflow: hidden;
+    padding: 16px;
+    box-sizing: border-box;
+  }
+
+  .search-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    flex-shrink: 0;
+    padding: 12px;
+    background: #fff;
+    border-radius: 4px;
+    /* box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); */
+  }
+
+  .search-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .search-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .table-container {
+    flex: 1;
+    overflow: auto;
+    min-height: 0;
+    background: #fff;
+    border-radius: 4px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+
+  .pagination-container {
+    flex-shrink: 0;
+    margin-top: 16px;
+    text-align: right;
+    padding: 12px;
+    background: #fff;
+    border-radius: 4px;
+    /* box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); */
+  }
+
+  /* 响应式设计 - 小屏幕适配 */
+  @media (max-width: 1200px) {
+    .search-toolbar {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .search-left,
+    .search-right {
+      width: 100%;
+      justify-content: flex-start;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .student-list-container {
+      padding: 8px;
+    }
+
+    .search-toolbar {
+      padding: 8px;
+    }
+
+    .search-left .el-input,
+    .search-right .el-button {
+      width: 100%;
+      margin-right: 0;
+      margin-bottom: 8px;
+    }
+  }
+
+  .el-pagination {
+    margin-right: 10px;
+  }
+</style>

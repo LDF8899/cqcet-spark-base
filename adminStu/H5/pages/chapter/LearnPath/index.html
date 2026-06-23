@@ -1,0 +1,404 @@
+<template>
+  <master :activenum="0">
+    <ChapterMaster :activenum="activenum" :title="dynamicTitle" :total-chapter-progress="courseProgress">
+      <div class="learnPath-background">
+        <div class="chapter-container">
+          <div v-for="(row, rowIndex) in rows" :key="rowIndex" class="chapter-row"
+            :class="{ reversed: isReversedRow(rowIndex) }">
+            <div v-for="(chapter, colIndex) in row" :key="chapter?.id || `empty-${rowIndex}-${colIndex}`"
+              class="chapter-wrapper" :class="{ 'empty-chapter': !chapter }">
+              <div v-if="chapter" :class="['chapter-card', chapter.status]">
+                <div class="chapter-number">第{{ chapter.displayId }}章</div>
+                <div class="chapter-name">{{ chapter.name }}</div>
+                <div class="chapter-percentage">{{ chapter.percentage }}%</div>
+              </div>
+              <template v-if="chapter && colIndex < row.length - 1 && row[colIndex + 1]">
+                <img class="chapter-arrow" :class="{ left: isReversedRow(rowIndex) }" src="images/arrow.png"
+                  alt="arrow" />
+              </template>
+              <template v-if="chapter && colIndex === row.length - 1 && rowIndex < rows.length - 1">
+                <img class="chapter-arrow-down" src="images/arrowDown.png" alt="arrow-down" />
+              </template>
+            </div>
+          </div>
+        </div>
+        <div class="mastery-legend">
+          <div class="legend-title">掌握度说明</div>
+          <div class="legend-items">
+            <div class="legend-item">
+              <span class="legend-dot gray"></span> 未开始
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot blue"></span> 了解
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot red"></span> 掌握
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot orange"></span> 熟练
+            </div>
+            <div class="legend-item">
+              <span class="legend-dot green"></span> 精通
+            </div>
+          </div>
+        </div>
+      </div>
+    </ChapterMaster>
+  </master>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      usingComponents: {
+        ChapterMaster: "/components/ChapterMaster/ChapterMaster",
+        master: "/components/Master/Master",
+      },
+      navigationBarTitleText: "学习路径",
+    }, {
+      data: {
+        courseProgress: 0,
+        cache: {
+          courseId: null,
+          studentId: null,
+          practiceData: null,
+          topicData: null,
+          answeredPracticeIds: null,
+          practiceIdToTopics: null,
+          answeredPracticeIdToTopics: null,
+          unansweredPracticeIdToTopics: null,
+          totalAnsweredTopics: null,
+          totalUnansweredTopics: null,
+          totalTopics: null,
+          courseId: null,
+          studentId: null,
+          practiceData: null,
+          topicData: null,
+          answeredPracticeIds: null
+        },
+        activenum: 1,
+        dynamicTitle: "学习路径",
+        chaptersData: [
+
+        ].sort((a, b) => a.id - b.id),
+      },
+      computed: {
+        rows() {
+          const itemsPerRow = 5;
+          const result = [];
+          const chaptersLength = this.chaptersData.length;
+          for (let i = 0; i < chaptersLength; i += itemsPerRow) {
+            const row = this.chaptersData.slice(i, i + itemsPerRow);
+            const emptyCount = itemsPerRow - row.length;
+            const paddedRow = [...row, ...Array(emptyCount).fill(null)];
+            result.push(paddedRow);
+          }
+          return result;
+        }
+      },
+      methods: {
+        async getChapterData(sp_course_id) {
+          try {
+            const res = await G.get('/v1/students/chapter', {
+              courseId: sp_course_id,
+              studentId: JSON.parse(sessionStorage.getItem('user')).stu.student_id
+            });
+
+            if (res && Array.isArray(res)) {
+              const filtered = res.filter(item => item.type === '2');
+              console.log('过滤后的 type=2 章节：', filtered);
+
+              // 转换数据格式
+              // 先按index排序
+              const sorted = filtered.sort((a, b) => a.index - b.index);
+
+              // 添加连续displayId
+              this.chaptersData = sorted.map((item, idx) => {
+                // 直接使用score作为掌握百分比
+                const percentage = item.score;
+
+                // 根据百分比确定状态
+                let status;
+                if (percentage >= 90) status = 'mastered';      // 精通(绿色)
+                else if (percentage >= 70) status = 'skilled';  // 熟练(橙色)
+                else if (percentage >= 50) status = 'learned';  // 掌握(红色)
+                else if (percentage > 0) status = 'understood'; // 了解(蓝色)
+                else status = 'not-started';                   // 未开始(灰色)
+
+                return {
+                  id: item.index,  // 保留原始id
+                  displayId: idx + 1,  // 添加连续序号
+                  name: item.name,
+                  status: status,
+                  percentage: percentage
+                };
+              });
+
+              console.log('转换后的章节数据:', this.chaptersData);
+            } else {
+              console.warn('返回数据格式错误或为空：', res);
+            }
+          } catch (error) {
+            console.error('获取章节数据失败：', error);
+          }
+        },
+
+        isReversedRow(rowIndex) {
+          return rowIndex % 2 === 1;
+        },
+        async getCourseProgress(sp_course_id, sp_student_id) {
+          try {
+            const params = {
+              sp_course_id: sp_course_id,
+              sp_students_id: sp_student_id
+            };
+            console.log('params', params);
+            
+            const res = await G.get('/v1/chapter/student/progress', params)
+            console.log('res', res);
+            if (res.success == true) {
+              this.courseProgress = res.data.courseProgress;
+            } else {
+              console.error('获取课程进度失败：', error);
+            }
+          } catch (error) {
+            console.error('获取课程进度失败：', error);
+          }
+        },
+
+      },
+      mounted() {
+        var sp_course_id = JSON.parse(sessionStorage.getItem('course')).sp_course_id;
+        var sp_student_id = JSON.parse(sessionStorage.getItem('user')).stu.student_id;
+        this.getCourseProgress(sp_course_id, sp_student_id);
+        this.getChapterData(sp_course_id);
+      },
+    });
+  })(Y)
+</script>
+
+
+<style scoped>
+  .learnPath-background {
+    background: #FFF;
+    box-shadow: 0px 10px 15px -3px rgba(0, 0, 0, 0.1), 0px 4px 6px -4px rgba(0, 0, 0, 0.1);
+    border-radius: 16px;
+    margin: 24px 24px 0 24px;
+    flex: 1;
+    min-height: 300px;
+    padding: 60px 20px 20px 20px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chapter-container {
+    display: flex;
+    flex-direction: column;
+    gap: 90px;
+    align-items: center;
+    flex: 1;
+  }
+
+  .chapter-row {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 120px;
+    position: relative;
+  }
+
+  .chapter-row.reversed {
+    flex-direction: row-reverse;
+  }
+
+  .chapter-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  /* 空章节占位符的样式 */
+  .empty-chapter {
+    width: 160px;
+    /* 与实际章节卡片宽度一致 */
+    height: 160px;
+    visibility: hidden;
+    /* 隐藏但保留占位 */
+  }
+
+  .chapter-card {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    z-index: 1;
+  }
+
+  .chapter-card.mastered {
+    background-color: #e6f7e6;
+    border: 3px solid #52c41a;
+    /* 绿色 */
+  }
+
+  .chapter-card.skilled {
+    background-color: #fff7e6;
+    border: 3px solid #faad14;
+    /* 橙色 */
+  }
+
+  .chapter-card.learned {
+    background-color: #ffebee;
+    border: 3px solid #f5222d;
+    /* 红色 */
+  }
+
+  .chapter-card.understood {
+    background-color: #e6f7ff;
+    border: 3px solid #1890ff;
+    /* 蓝色 */
+  }
+
+  .chapter-card.not-started {
+    background-color: #f5f5f5;
+    border: 3px solid #d9d9d9;
+    /* 灰色 */
+  }
+
+  .chapter-number {
+    font-weight: bold;
+    font-size: 24px;
+    margin-bottom: 5px;
+    font-family: Roboto, Roboto;
+    font-weight: 700;
+    color: #000000;
+    line-height: 28px;
+    text-align: center;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .chapter-name {
+    padding: 0 5px;
+    word-break: break-word;
+    margin-bottom: 3px;
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 18px;
+    color: #000000;
+    line-height: 20px;
+    text-align: center;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .chapter-percentage {
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 16px;
+    color: #000000;
+    line-height: 20px;
+    text-align: center;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .chapter-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    right: -120px;
+    width: 110px;
+    height: 60px;
+  }
+
+  .chapter-arrow.left {
+    left: -120px;
+    right: auto;
+    transform: translateY(-50%) rotate(180deg);
+  }
+
+  .chapter-arrow-down {
+    position: absolute;
+    bottom: -84px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 80px;
+  }
+
+  .mastery-legend {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    margin: 20px auto;
+    padding: 16px 24px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    width: 440px;
+    font-size: 14px;
+  }
+
+  .legend-title {
+    font-family: Roboto, Roboto;
+    font-weight: 600;
+    font-size: 20px;
+    color: #000000;
+    line-height: 28px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+    margin-bottom: 26px;
+  }
+
+  .legend-items {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: Roboto, Roboto;
+    font-weight: 400;
+    font-size: 18px;
+    color: #000000;
+    line-height: 30px;
+    text-align: left;
+    font-style: normal;
+    text-transform: none;
+  }
+
+  .legend-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .legend-dot.gray {
+    background-color: #d9d9d9;
+  }
+
+  .legend-dot.blue {
+    background-color: #1890ff;
+  }
+
+  .legend-dot.red {
+    background-color: #f5222d;
+  }
+
+  .legend-dot.orange {
+    background-color: #faad14;
+  }
+
+  .legend-dot.green {
+    background-color: #52c41a;
+  }
+</style>

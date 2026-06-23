@@ -1,0 +1,1974 @@
+<template>
+  <master title="Token使用量统计">
+    <div class="dashboard-container">
+      <!-- 顶部导航 -->
+      <header class="dashboard-header">
+        <div class="header-content">
+          <div class="header-left">
+            <i class="fa fa-bar-chart header-icon"></i>
+            <h1 class="header-title">Token使用量统计</h1>
+          </div>
+          <div class="header-right">
+            <div class="search-box">
+              <input type="text" placeholder="搜索用户ID/课程ID" v-model="searchKeyword" class="search-input" />
+              <i class="el-icon-search search-icon"></i>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="dashboard-main">
+        <!-- 时间筛选和角色切换 -->
+        <div class="filter-section">
+          <div class="filter-left">
+            <h2 class="main-title">使用量总览</h2>
+            <p class="main-subtitle">实时监控教师和学生的token消耗情况</p>
+          </div>
+
+          <div class="filter-controls">
+            <div class="time-filter">
+              <button v-for="timeOption in timeOptions" :key="timeOption.value"
+                @click="selectTimeFilter(timeOption.value)"
+                :class="['time-btn', { active: selectedTimeFilter === timeOption.value }]">
+                <i v-if="timeOption.value === 'custom'" class="el-icon-date"></i>
+                {{ timeOption.label }}
+              </button>
+            </div>
+
+            <!-- 自定义日期范围选择器 -->
+            <div v-if="selectedTimeFilter === 'custom'" class="custom-date-picker">
+              <el-date-picker v-model="customDateRange" type="daterange" range-separator="至" start-placeholder="开始日期"
+                end-placeholder="结束日期" format="yyyy-MM-dd" value-format="yyyy-MM-dd" @change="onCustomDateChange"
+                class="date-range-picker">
+              </el-date-picker>
+            </div>
+
+            <!-- <div class="role-filter">
+              <button 
+                v-for="roleOption in roleOptions" 
+                :key="roleOption.value"
+                @click="selectRoleFilter(roleOption.value)"
+                :class="['role-btn', { active: selectedRoleFilter === roleOption.value }]"
+              >
+                <span v-if="roleOption.value !== 'all'" :class="['role-dot', roleOption.value]"></span>
+                {{ roleOption.label }}
+              </button>
+            </div> -->
+          </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-info">
+                <p class="stat-label">总用户数</p>
+                <h3 class="stat-value">{{ statistics.total_users.toLocaleString() }}</h3>
+              </div>
+              <div class="stat-icon users">
+                <i class="el-icon-user"></i>
+              </div>
+            </div>
+            <div class="stat-trend">
+              <span
+                :class="['trend-value', statistics.userGrowth === 0 ? 'zero' : (statistics.userGrowth >= 0 ? 'positive' : 'negative')]">
+                <i v-if="statistics.userGrowth !== 0"
+                  :class="statistics.userGrowth >= 0 ? 'el-icon-top' : 'el-icon-bottom'"></i>
+                {{ statistics.userGrowth === 0 ? '--' : Math.abs(statistics.userGrowth).toFixed(1) + '%' }}
+              </span>
+              <span class="trend-label">较上月</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-info">
+                <p class="stat-label">总token消耗量</p>
+                <h3 class="stat-value">{{ statistics.total_tokens.toLocaleString() }}</h3>
+              </div>
+              <div class="stat-icon tokens">
+                <i class="el-icon-s-data"></i>
+              </div>
+            </div>
+            <div class="stat-trend">
+              <span
+                :class="['trend-value', statistics.tokenGrowth === 0 ? 'zero' : (statistics.tokenGrowth >= 0 ? 'positive' : 'negative')]">
+                <i v-if="statistics.tokenGrowth !== 0"
+                  :class="statistics.tokenGrowth >= 0 ? 'el-icon-top' : 'el-icon-bottom'"></i>
+                {{ statistics.tokenGrowth === 0 ? '--' : Math.abs(statistics.tokenGrowth).toFixed(1) + '%' }}
+              </span>
+              <span class="trend-label">较上月</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-info">
+                <p class="stat-label">教师平均消耗</p>
+                <h3 class="stat-value">{{ Math.round(statistics.teacher_avg_tokens).toLocaleString() }}</h3>
+              </div>
+              <div class="stat-icon teacher">
+                <i class="el-icon-user-solid"></i>
+              </div>
+            </div>
+            <div class="stat-trend">
+              <span
+                :class="['trend-value', statistics.teacherGrowth === 0 ? 'zero' : (statistics.teacherGrowth >= 0 ? 'positive' : 'negative')]">
+                <i v-if="statistics.teacherGrowth !== 0"
+                  :class="statistics.teacherGrowth >= 0 ? 'el-icon-top' : 'el-icon-bottom'"></i>
+                {{ statistics.teacherGrowth === 0 ? '--' : Math.abs(statistics.teacherGrowth).toFixed(1) + '%' }}
+              </span>
+              <span class="trend-label">较上月</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-header">
+              <div class="stat-info">
+                <p class="stat-label">学生平均消耗</p>
+                <h3 class="stat-value">{{ Math.round(statistics.student_avg_tokens).toLocaleString() }}</h3>
+              </div>
+              <div class="stat-icon student">
+                <i class="el-icon-s-custom"></i>
+              </div>
+            </div>
+            <div class="stat-trend">
+              <span
+                :class="['trend-value', statistics.studentGrowth === 0 ? 'zero' : (statistics.studentGrowth >= 0 ? 'positive' : 'negative')]">
+                <i v-if="statistics.studentGrowth !== 0"
+                  :class="statistics.studentGrowth >= 0 ? 'el-icon-top' : 'el-icon-bottom'"></i>
+                {{ statistics.studentGrowth === 0 ? '--' : Math.abs(statistics.studentGrowth).toFixed(1) + '%' }}
+              </span>
+              <span class="trend-label">较上月</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="charts-section">
+          <div class="trend-chart">
+            <div class="chart-header">
+              <h3 class="chart-title">Token消耗趋势</h3>
+              <div class="chart-controls">
+                <button v-for="period in chartPeriods" :key="period.value" @click="selectChartPeriod(period.value)"
+                  :class="['chart-btn', { active: selectedChartPeriod === period.value }]">
+                  {{ period.label }}
+                </button>
+              </div>
+            </div>
+            <div class="chart-container">
+              <div id="trendChart" style="width: 100%; height: 320px;"></div>
+            </div>
+          </div>
+
+          <div class="role-chart">
+            <h3 class="chart-title">角色分布</h3>
+            <div class="chart-container">
+              <div id="roleChart" style="width: 100%; height: 320px;"></div>
+            </div>
+            <div class="role-legend">
+              <div class="legend-item">
+                <span class="legend-dot teacher"></span>
+                <span class="legend-label">教师</span>
+                <div class="legend-value">
+                  <div class="legend-number">{{ statistics.teacher_count }}</div>
+                  <div class="legend-percent">占比{{ Math.round(statistics.teacher_percentage) }}%</div>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="legend-dot student"></span>
+                <span class="legend-label">学生</span>
+                <div class="legend-value">
+                  <div class="legend-number">{{ statistics.student_count }}</div>
+                  <div class="legend-percent">占比{{ Math.round(statistics.student_percentage) }}%</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 课程和用户表格 -->
+        <div class="tables-section">
+          <div class="course-table">
+            <div class="table-header">
+              <h3 class="table-title">课程消耗排行</h3>
+              <!-- <button class="view-all-btn" @click="viewAllCourses">查看全部</button> -->
+            </div>
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>课程ID</th>
+                    <th>课程名称</th>
+                    <th>总消耗</th>
+                    <th>用户数</th>
+                    <th>会话数</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="course in filteredCourses" :key="course.course_id" class="table-row">
+                    <td>{{ course.course_id }}</td>
+                    <td>{{ getCourseName(course.course_id) }}</td>
+                    <td class="number-cell">{{ course.total_tokens.toLocaleString() }}</td>
+                    <td class="number-cell">{{ course.user_count }}</td>
+                    <td class="number-cell">{{ course.session_count }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-if="filteredCourses.length === 0" class="empty-state">
+                <i class="fa fa-info-circle"></i>
+                <p>暂无有效的课程数据</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 用户消耗排行表格 -->
+          <div class="user-table">
+            <h3 class="table-title">用户消耗排行</h3>
+            <div class="table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>排名</th>
+                    <th>用户名</th>
+                    <th>类型</th>
+                    <th>主要课程</th>
+                    <th>总消耗</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(user, index) in filteredUserRanking" :key="user.user_id">
+                    <td class="rank">{{ index + 1 }}</td>
+                    <td class="user-name">{{ user.user_name || '--' }}</td>
+                    <td class="role">
+                      <span :class="['role-badge', user.role]">
+                        {{ user.role === 'teacher' ? '教师' : '学生' }}
+                      </span>
+                    </td>
+                    <td class="course-name">
+                      <span v-if="user.course_name" class="course-name">{{ getCourseName(user.course_name) }}</span>
+                      <span v-else class="no-course">暂无课程</span>
+                    </td>
+                    <td class="tokens">{{ user.total_tokens.toLocaleString() }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="dashboard-footer">
+        <p>Token使用量统计</p>
+      </footer>
+    </div>
+  </master>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "Token使用量统计"
+    }, {
+      noLogin: true,
+      data: {
+        searchKeyword: '',
+        selectedTimeFilter: 'today',
+        selectedRoleFilter: 'all',
+        selectedChartPeriod: 'day',
+        timeOptions: [
+          { label: '今日', value: 'today' },
+          { label: '本周', value: 'week' },
+          { label: '本月', value: 'month' },
+          { label: '自定义', value: 'custom' }
+        ],
+        roleOptions: [
+          { label: '全部用户', value: 'all' },
+          { label: '教师', value: 'teacher' },
+          { label: '学生', value: 'student' }
+        ],
+        chartPeriods: [
+          { label: '日', value: 'day' },
+          { label: '周', value: 'week' },
+          { label: '月', value: 'month' }
+        ],
+        statistics: {
+          total_users: 0,
+          student_count: 0,
+          teacher_count: 0,
+          student_avg_tokens: 0,
+          teacher_avg_tokens: 0,
+          student_percentage: 0,
+          teacher_percentage: 0,
+          total_tokens: 0,
+          userGrowth: 0,
+          tokenGrowth: 0,
+          teacherGrowth: 0,
+          studentGrowth: 0
+        },
+        topCourses: [],
+        topUsers: [],
+        userRanking: [], // 添加这一行
+        trendData: [],
+        trendChart: null,
+        roleChart: null,
+        loading: false,
+        courseList: [], // 存储所有课程数据
+        courseMap: {}, // 课程ID到课程名称的映射
+        customDateRange: null, // 自定义日期范围
+        userNames: {}, // 存储用户ID到用户名的映射
+      },
+      computed: {
+        // 过滤有效的课程数据（必须有课程ID）
+        filteredCourses: function () {
+          return this.topCourses.filter(course => {
+            return course.course_id &&
+              course.course_id.trim() !== '' &&
+              course.course_id !== 'null' &&
+              course.course_id !== 'undefined';
+          });
+        },
+
+        // 过滤有效的用户数据（必须有用户ID）
+        filteredUsers: function () {
+          return this.topUsers.filter(user => {
+            return user.user_id &&
+              user.user_id.trim() !== '' &&
+              user.user_id !== 'null' &&
+              user.user_id !== 'undefined';
+          });
+        },
+
+        // 过滤用户消耗排行数据
+        filteredUserRanking: function () {
+          if (!this.userRanking || this.userRanking.length === 0) return [];
+
+          let filtered = this.userRanking;
+
+          // 角色筛选
+          if (this.selectedRoleFilter !== 'all') {
+            filtered = filtered.filter(user => user.role === this.selectedRoleFilter);
+          }
+
+          // 搜索筛选
+          if (this.searchKeyword) {
+            const keyword = this.searchKeyword.toLowerCase();
+            filtered = filtered.filter(user =>
+              user.user_id.toLowerCase().includes(keyword) ||
+              (user.user_name && user.user_name.toLowerCase().includes(keyword)) ||
+              (user.course_name && user.course_name.toLowerCase().includes(keyword))
+            );
+          }
+
+          return filtered;
+        }
+      },
+      mounted: function (query) {
+        // 初始化 ajaxHeader，确保请求时包含 token
+        this.initAjaxHeader();
+        
+        // 加载菜单数据（Master 组件需要）
+        this.loadMenuData();
+        
+        // 先加载课程数据，再加载仪表板数据
+        this.loadCourseData().then(() => {
+          this.loadDashboardData();
+          this.$nextTick(() => {
+            this.initCharts();
+          });
+        });
+      },
+      methods: {
+        // 初始化 ajaxHeader，从存储中获取用户信息并设置 token
+        initAjaxHeader: function () {
+          try {
+            // 检查是否已经设置了 ajaxHeader
+            var ajaxHeader = G.Storage.get('ajaxHeader');
+            if (ajaxHeader && ajaxHeader.length > 0) {
+              // 检查 token 是否存在
+              var hasToken = ajaxHeader.some(function(header) {
+                return header.key === 'token' && header.value;
+              });
+              if (hasToken) {
+                return; // 已经设置了 token，不需要重新设置
+              }
+            }
+            
+            // 尝试从 user 存储中获取用户信息
+            var user = G.Storage.get('user', 1);
+            if (user) {
+              user = JSON.parse(user);
+              if (user.token) {
+                G.Storage.set('ajaxHeader', [{
+                  key: 'token',
+                  value: user.token
+                }], {
+                  type: 2
+                });
+                // 同时设置 userInfo，供 Master 组件使用
+                if (!G.Storage.get('userInfo')) {
+                  G.Storage.set('userInfo', user);
+                }
+                return;
+              }
+            }
+            
+            // 尝试从 userInfo 存储中获取用户信息
+            var userInfo = G.Storage.get('userInfo');
+            if (userInfo && userInfo.token) {
+              G.Storage.set('ajaxHeader', [{
+                key: 'token',
+                value: userInfo.token
+              }], {
+                type: 2
+              });
+              return;
+            }
+            
+            console.warn('未找到用户 token，请先登录');
+          } catch (e) {
+            console.error('初始化 ajaxHeader 失败:', e);
+          }
+        },
+        
+        // 加载菜单数据（供 Master 组件使用）
+        loadMenuData: function () {
+          try {
+            // 先检查是否已有菜单数据
+            var menuTree = G.Storage.get('menuTree');
+            if (menuTree && menuTree.length > 0) {
+              // 已有菜单数据，直接通知 Master 组件更新
+              G.setStore('masters', { tree: menuTree });
+              return;
+            }
+            
+            // 如果没有菜单数据，尝试从持久化存储中恢复
+            var menuTreePersist = G.Storage.get('menuTree', 1);
+            if (menuTreePersist && menuTreePersist.length > 0) {
+              G.Storage.set('menuTree', menuTreePersist);
+              G.setStore('masters', { tree: menuTreePersist });
+              return;
+            }
+            
+            // 如果都没有，则从 API 加载菜单数据
+            var user = G.Storage.get('user', 1);
+            if (!user) {
+              console.warn('无法加载菜单：用户未登录');
+              return;
+            }
+            
+            user = JSON.parse(user);
+            var groupId = G.Storage.get('groupId', 1);
+            
+            if (groupId) {
+              G.ajax('/api/model/group_menu', function (ret) {
+                if (ret.errorMsg) {
+                  console.error('加载菜单失败:', ret.errorMsg);
+                  return;
+                }
+                
+                var tree = {
+                  '0': {
+                    children: [],
+                    active: false
+                  }
+                };
+                var checkedId, location = G.location();
+                
+                for (var i = 0; i < ret.length; i++) {
+                  ret[i].parentId = ret[i].parentId || '0';
+                  ret[i].children = [];
+                  if ((ret[i].url == location) || (!checkedId && ret[i].url)) {
+                    checkedId = ret[i].id;
+                    if (tree[ret[i].parentId]) tree[ret[i].parentId].active = true;
+                    if (tree[tree[ret[i].parentId].parentId]) {
+                      tree[tree[ret[i].parentId].parentId].active = true;
+                    }
+                  }
+                  ret[i].active = false;
+                  tree[ret[i].id] = ret[i];
+                  if (tree[ret[i].parentId]) {
+                    tree[ret[i].parentId].children.push(ret[i]);
+                  }
+                }
+                
+                var menuData = tree['0'].children;
+                // 保存到 sessionStorage 和持久化存储
+                G.Storage.set('menuTree', menuData);
+                G.Storage.set('menuTree', menuData, { type: 1 }); // 持久化存储
+                
+                // 通知 Master 组件更新
+                G.setStore('masters', {
+                  show: G.platform == 'Web',
+                  checkedId: checkedId,
+                  tree: menuData,
+                  userInfo: user,
+                  groupId: groupId
+                });
+              }, {
+                data: {
+                  groupId: groupId,
+                  unitId: 'all',
+                  sql: 'app_group_menu'
+                }
+              });
+            } else {
+              // 没有 groupId，设置空菜单
+              G.Storage.set('menuTree', []);
+              G.setStore('masters', { userInfo: user });
+            }
+          } catch (e) {
+            console.error('加载菜单数据失败:', e);
+          }
+        },
+        
+        // 加载课程数据
+        loadCourseData: function () {
+          // console.log('开始加载课程数据...');
+          return G.get('/api/model/sp_course').then(res => {
+            // console.log('课程数据API响应:', res);
+            // console.log('res类型:', typeof res);
+            // console.log('res是数组吗:', Array.isArray(res));
+
+            // 如果res本身就是数组
+            if (Array.isArray(res) && res.length > 0) {
+              this.courseList = res;
+              // console.log('课程数据加载成功，共', this.courseList.length, '门课程');
+              // console.log('课程列表前10个:', this.courseList.slice(0, 10));
+              // console.log('课程列表前10个ID:', this.courseList.slice(0, 10).map(c => c.id));
+            }
+            // 如果res有data属性
+            else if (res.data && res.data.length > 0) {
+              this.courseList = res.data;
+              // console.log('课程数据加载成功，共', this.courseList.length, '门课程');
+              // console.log('课程列表前10个:', this.courseList.slice(0, 10));
+              // console.log('课程列表前10个ID:', this.courseList.slice(0, 10).map(c => c.id));
+            } else {
+              console.log('课程数据为空或格式错误');
+              this.courseList = [];
+            }
+          }).catch(err => {
+            console.log('课程数据加载失败:', err);
+            this.courseList = [];
+          });
+        },
+
+        // 根据课程ID获取课程名称
+        getCourseName: function (courseId) {
+          if (!courseId) return '未知课程';
+
+          // console.log('查找课程ID:', courseId, '类型:', typeof courseId);
+          // console.log('当前课程列表长度:', this.courseList.length);
+
+          let course = this.courseList.find(c => c.id === courseId);
+          if (!course) {
+            course = this.courseList.find(c => String(c.id) === String(courseId));
+          }
+          if (!course) {
+            course = this.courseList.find(c => c.id == courseId);
+          }
+
+          if (course) {
+            // console.log('找到的课程:', course.name);
+            return course.name;
+          } else {
+            // console.log('未找到课程ID:', courseId);
+            return '未知课程';
+          }
+        },
+
+        // 获取时间范围
+        getTimeRange: function (timeFilter) {
+          const now = new Date();
+          const start = new Date();
+          const end = new Date();
+
+          if (timeFilter === 'custom' && this.customDateRange && this.customDateRange.length === 2) {
+            // 使用自定义日期范围
+            const startDate = new Date(this.customDateRange[0]);
+            const endDate = new Date(this.customDateRange[1]);
+            endDate.setHours(23, 59, 59, 999); // 设置为当天的最后一刻
+
+            return {
+              start_time: startDate.toISOString().slice(0, 19).replace('T', ' '),
+              end_time: endDate.toISOString().slice(0, 19).replace('T', ' ')
+            };
+          }
+
+          // 其他时间范围的处理
+          switch (timeFilter) {
+            case 'today':
+              start.setHours(0, 0, 0, 0);
+              end.setHours(23, 59, 59, 999); // 设置为当天的最后一刻
+              break;
+            case 'week':
+              start.setDate(now.getDate() - 7);
+              start.setHours(0, 0, 0, 0);
+              end.setHours(23, 59, 59, 999);
+              break;
+            case 'month':
+              start.setMonth(now.getMonth() - 1);
+              start.setHours(0, 0, 0, 0);
+              end.setHours(23, 59, 59, 999);
+              break;
+            default:
+              start.setMonth(now.getMonth() - 1);
+              start.setHours(0, 0, 0, 0);
+              end.setHours(23, 59, 59, 999);
+          }
+
+          return {
+            start_time: start.toISOString().slice(0, 19).replace('T', ' '),
+            end_time: end.toISOString().slice(0, 19).replace('T', ' ')
+          };
+        },
+
+        // 加载仪表板数据
+        loadDashboardData: function () {
+          if (this.loading) return;
+
+          this.loading = true;
+          const pythonUrl = G.Storage.get('PYTHONURL') || 'http://localhost:8000';
+          const timeRange = this.getTimeRange(this.selectedTimeFilter);
+
+          // 并行请求多个接口
+          Promise.all([
+            this.loadDashboardStats(pythonUrl, timeRange),
+            this.loadTrendData(pythonUrl, timeRange),
+            this.loadCourseRanking(pythonUrl, timeRange),
+            this.loadUserRanking(pythonUrl, timeRange)
+          ]).then(() => {
+            this.loading = false;
+            this.updateCharts();
+          }).catch(err => {
+            console.error('加载数据失败:', err);
+            this.loading = false;
+            G.toast('数据加载失败，请检查网络连接');
+          });
+        },
+
+        // 加载仪表板统计数据
+        loadDashboardStats: function (baseUrl, timeRange) {
+          // 构建请求参数
+          const params = {
+            start_time: timeRange.start_time,
+            end_time: timeRange.end_time,
+            time_dimension: this.getTimeDimension(this.selectedTimeFilter)
+          };
+
+          return G.get(baseUrl + '/api/chat-history/dashboard/stats', params).then(res => {
+            // console.log('仪表板统计API响应:', res);
+            if (res.code === 200 && res.data) {
+              const data = res.data;
+              const indicators = data.indicators || [];
+              const roleDistribution = data.role_distribution || {};
+
+              // 从indicators数组中提取数据
+              let totalUsers = 0;
+              let totalTokens = 0;
+              let teacherAvgTokens = 0;
+              let studentAvgTokens = 0;
+              let userGrowth = 0;
+              let tokenGrowth = 0;
+              let teacherGrowth = 0;
+              let studentGrowth = 0;
+
+              indicators.forEach(indicator => {
+                const currentValue = indicator.current_value || 0;
+                const benchmarkValue = indicator.benchmark_value || 0;
+
+                // 计算真正的增长率
+                let growthRate = 0;
+                if (benchmarkValue > 0) {
+                  growthRate = ((currentValue - benchmarkValue) / benchmarkValue) * 100;
+                } else if (currentValue > 0) {
+                  growthRate = 100; // 基准为0，当前有值，增长100%
+                }
+
+                switch (indicator.name) {
+                  case '总用户数':
+                    totalUsers = currentValue;
+                    userGrowth = growthRate;
+                    break;
+                  case '总Token消耗量':
+                    totalTokens = currentValue;
+                    tokenGrowth = growthRate;
+                    break;
+                  case '教师平均消耗':
+                    teacherAvgTokens = currentValue;
+                    teacherGrowth = growthRate;
+                    break;
+                  case '学生平均消耗':
+                    studentAvgTokens = currentValue;
+                    studentGrowth = growthRate;
+                    break;
+                }
+              });
+
+              // 从role_distribution中获取角色分布数据
+              const teacherData = roleDistribution.teacher || {};
+              const studentData = roleDistribution.student || {};
+
+              this.statistics = {
+                total_users: totalUsers,
+                total_tokens: totalTokens,
+                total_sessions: 0, // 这个数据在当前接口中没有，需要从其他接口获取
+                total_courses: 0,  // 这个数据在当前接口中没有，需要从其他接口获取
+                student_count: studentData.count || 0,
+                teacher_count: teacherData.count || 0,
+                student_avg_tokens: studentAvgTokens,
+                teacher_avg_tokens: teacherAvgTokens,
+                student_percentage: studentData.percentage || 0,
+                teacher_percentage: teacherData.percentage || 0,
+                userGrowth: userGrowth,
+                tokenGrowth: tokenGrowth,
+                teacherGrowth: teacherGrowth,
+                studentGrowth: studentGrowth
+              };
+
+              // console.log('仪表板统计数据加载成功:', this.statistics);
+            } else {
+              // console.log('仪表板统计API返回错误:', res.message);
+              this.useDefaultStats();
+            }
+          }).catch(err => {
+            // console.log('仪表板统计接口调用失败:', err);
+            this.useDefaultStats();
+          });
+        },
+
+        // 获取时间维度
+        getTimeDimension: function (timeFilter) {
+          switch (timeFilter) {
+            case 'today':
+              return 'today';
+            case 'week':
+              return 'this_week';
+            case 'month':
+              return 'this_month';
+            case 'custom':
+              return 'custom';
+            default:
+              return 'this_month';
+          }
+        },
+
+        // 使用默认统计数据
+        useDefaultStats: function () {
+          this.statistics = {
+            total_users: 23,
+            student_count: 7,
+            teacher_count: 16,
+            student_avg_tokens: 18417.71,
+            teacher_avg_tokens: 68434.62,
+            student_percentage: 30.43,
+            teacher_percentage: 69.57,
+            total_tokens: 1223878,
+            total_sessions: 500,
+            total_courses: 20,
+            userGrowth: 12,
+            tokenGrowth: 8,
+            teacherGrowth: -5,
+            studentGrowth: 15
+          };
+        },
+
+        // 加载趋势数据
+        loadTrendData: function (baseUrl, timeRange) {
+          const period = this.selectedChartPeriod;
+          return G.get(baseUrl + '/api/chat-history/dashboard/trend', {
+            ...timeRange,
+            period: period
+          }).then(res => {
+            // console.log('趋势数据API响应:', res);
+            if (res.code === 200 && res.data && res.data.trend_data) {
+              // 处理新的数据结构
+              this.trendData = res.data.trend_data.map(item => ({
+                date: item.date || item._id,
+                total_tokens: item.total_tokens || 0,
+                teacher_tokens: item.teacher_tokens || 0,
+                student_tokens: item.student_tokens || 0,
+                session_count: item.session_count || 0,
+                user_count: item.user_count || 0,
+                // 为了兼容现有图表，将teacher_tokens和student_tokens映射为prompt_tokens和completion_tokens
+                prompt_tokens: item.teacher_tokens || 0,
+                completion_tokens: item.student_tokens || 0
+              }));
+
+              // console.log('趋势数据处理后:', this.trendData);
+              this.updateTrendChart();
+            } else {
+              // console.log('趋势数据API返回错误:', res.message);
+              // 使用模拟数据
+              this.trendData = this.generateMockTrendData();
+              this.updateTrendChart();
+            }
+          }).catch(err => {
+            // console.log('趋势数据接口调用失败:', err);
+            // 使用模拟数据
+            this.trendData = this.generateMockTrendData();
+            this.updateTrendChart();
+          });
+        },
+
+        // 加载课程排行榜
+        loadCourseRanking: function (baseUrl, timeRange) {
+          // console.log('开始加载课程排行榜数据...');
+          return G.get(baseUrl + '/api/chat-history/dashboard/course-ranking', {
+            ...timeRange,
+            limit: 10
+          }).then(res => {
+            // console.log('课程排行榜API响应:', res);
+            if (res.code === 200 && res.data && res.data.ranking_data) {
+              // 处理新的数据结构
+              this.topCourses = res.data.ranking_data.map(course => ({
+                course_id: course.course_id || course._id,
+                course_name: course.course_name || this.getCourseName(course.course_id || course._id),
+                total_tokens: course.total_tokens || 0,
+                user_count: course.user_count || 0,
+                session_count: course.session_count || 0,
+                teacher_tokens: course.teacher_tokens || 0,
+                student_tokens: course.student_tokens || 0,
+                prompt_tokens: course.prompt_tokens || 0,
+                completion_tokens: course.completion_tokens || 0
+              })).filter(course => {
+                // 过滤掉没有课程ID的数据
+                return course.course_id &&
+                  course.course_id.trim() !== '' &&
+                  course.course_id !== 'null' &&
+                  course.course_id !== 'undefined';
+              });
+
+              // console.log('课程排行榜数据已处理，有效数据:', this.topCourses.length);
+              // console.log('课程排行榜数据:', this.topCourses);
+
+              // 测试课程名称匹配
+              this.topCourses.forEach(course => {
+                // console.log(`课程ID: ${course.course_id} -> 课程名称: ${course.course_name}`);
+              });
+            } else {
+              // console.log('课程排行榜API返回错误:', res.message);
+              // 使用默认数据
+              this.topCourses = [
+                { course_id: 'CS-101', course_name: '计算机基础', total_tokens: 125890, user_count: 145, session_count: 58 },
+                { course_id: 'MA-202', course_name: '高等数学', total_tokens: 98452, user_count: 128, session_count: 45 },
+                { course_id: 'PH-301', course_name: '大学物理', total_tokens: 75214, user_count: 96, session_count: 32 }
+              ];
+            }
+          }).catch(err => {
+            // console.log('课程排行榜接口调用失败:', err);
+            // 使用默认数据
+            this.topCourses = [
+              { course_id: 'CS-101', course_name: '计算机基础', total_tokens: 125890, user_count: 145, session_count: 58 },
+              { course_id: 'MA-202', course_name: '高等数学', total_tokens: 98452, user_count: 128, session_count: 45 },
+              { course_id: 'PH-301', course_name: '大学物理', total_tokens: 75214, user_count: 96, session_count: 32 }
+            ];
+          });
+        },
+
+        // 加载用户排行榜
+        loadUserRanking: function (baseUrl, timeRange) {
+          return G.get(baseUrl + '/api/chat-history/dashboard/user-ranking', timeRange).then(res => {
+            console.log('用户排行API响应:', res);
+            if (res.code === 200 && res.data && res.data.ranking_data) {
+              this.userRanking = res.data.ranking_data.map(user => ({
+                user_id: user.user_id,
+                role: user.user_type, // 使用user_type而不是role
+                total_tokens: user.total_tokens || 0,
+                course_name: user.main_course_id || null, // 使用main_course_id
+                user_name: user.user_name || null // 保留原有的user_name
+              }));
+
+              console.log('用户排行数据加载成功:', this.userRanking);
+
+              // 获取用户名
+              this.loadUserNames();
+            } else {
+              console.log('用户排行API返回错误:', res.message);
+              this.userRanking = [];
+            }
+          }).catch(err => {
+            console.log('用户排行接口调用失败:', err);
+            this.userRanking = [];
+          });
+        },
+
+        // 生成模拟趋势数据
+        generateMockTrendData: function () {
+          const data = [];
+          const days = 7;
+          for (let i = days - 1; i >= 0; i--) {
+            const date = new Date();
+            date.setDate(date.getDate() - i);
+            data.push({
+              date: date.toISOString().slice(0, 10),
+              total_tokens: Math.floor(Math.random() * 50000) + 10000,
+              prompt_tokens: Math.floor(Math.random() * 10000) + 2000,
+              completion_tokens: Math.floor(Math.random() * 40000) + 8000,
+              session_count: Math.floor(Math.random() * 20) + 5,
+              user_count: Math.floor(Math.random() * 10) + 2
+            });
+          }
+          return data;
+        },
+
+        // 选择时间筛选
+        selectTimeFilter: function (value) {
+          this.selectedTimeFilter = value;
+          if (value !== 'custom') {
+            this.customDateRange = null;
+          }
+          // 每次切换时间都重新加载数据
+          this.loadDashboardData();
+        },
+
+        // 选择角色筛选
+        selectRoleFilter: function (value) {
+          this.selectedRoleFilter = value;
+          // 每次切换角色都重新加载数据
+          this.loadDashboardData();
+        },
+
+        // 选择图表周期
+        selectChartPeriod: function (value) {
+          this.selectedChartPeriod = value;
+          this.loadTrendData(G.Storage.get('PYTHONURL') || 'http://localhost:8000', this.getTimeRange(this.selectedTimeFilter));
+        },
+
+        // 初始化图表
+        initCharts: function () {
+          this.initTrendChart();
+          this.initRoleChart();
+        },
+
+        // 初始化趋势图表
+        initTrendChart: function () {
+          const chartDom = document.getElementById('trendChart');
+          if (!chartDom) return;
+
+          this.trendChart = echarts.init(chartDom);
+
+          const option = {
+            tooltip: {
+              trigger: 'axis',
+              axisPointer: {
+                type: 'cross'
+              }
+            },
+            legend: {
+              data: ['总Token', '教师Token', '学生Token'],
+              top: 10
+            },
+            grid: {
+              left: '3%',
+              right: '4%',
+              bottom: '3%',
+              containLabel: true
+            },
+            xAxis: {
+              type: 'category',
+              boundaryGap: false,
+              data: []
+            },
+            yAxis: {
+              type: 'value'
+            },
+            series: [
+              {
+                name: '总Token',
+                type: 'line',
+                smooth: true,
+                areaStyle: {
+                  opacity: 0.3
+                },
+                data: [],
+                itemStyle: {
+                  color: '#165DFF'
+                }
+              },
+              {
+                name: '教师Token',
+                type: 'line',
+                smooth: true,
+                data: [],
+                itemStyle: {
+                  color: '#36B37E'
+                }
+              },
+              {
+                name: '学生Token',
+                type: 'line',
+                smooth: true,
+                data: [],
+                itemStyle: {
+                  color: '#6554C0'
+                }
+              }
+            ]
+          };
+
+          this.trendChart.setOption(option);
+        },
+
+        // 初始化角色分布图表
+        initRoleChart: function () {
+          const chartDom = document.getElementById('roleChart');
+          if (!chartDom) return;
+
+          this.roleChart = echarts.init(chartDom);
+
+          const option = {
+            tooltip: {
+              trigger: 'item',
+              formatter: '{a} <br/>{b}: {c} ({d}%)'
+            },
+            series: [
+              {
+                name: '角色分布',
+                type: 'pie',
+                radius: ['40%', '70%'],
+                center: ['50%', '50%'],
+                avoidLabelOverlap: false,
+                itemStyle: {
+                  borderRadius: 10,
+                  borderColor: '#fff',
+                  borderWidth: 2
+                },
+                label: {
+                  show: false,
+                  position: 'center'
+                },
+                emphasis: {
+                  label: {
+                    show: true,
+                    fontSize: '20',
+                    fontWeight: 'bold'
+                  }
+                },
+                labelLine: {
+                  show: false
+                },
+                data: [
+                  { value: 0, name: '教师', itemStyle: { color: '#36B37E' } },
+                  { value: 0, name: '学生', itemStyle: { color: '#6554C0' } }
+                ]
+              }
+            ]
+          };
+
+          this.roleChart.setOption(option);
+        },
+
+        // 更新趋势图表数据
+        updateTrendChart: function () {
+          if (!this.trendChart || !this.trendData.length) return;
+
+          const dates = this.trendData.map(item => item.date);
+          const totalTokens = this.trendData.map(item => item.total_tokens);
+          const teacherTokens = this.trendData.map(item => item.teacher_tokens);
+          const studentTokens = this.trendData.map(item => item.student_tokens);
+
+          this.trendChart.setOption({
+            xAxis: {
+              data: dates
+            },
+            series: [
+              {
+                name: '总Token',
+                data: totalTokens
+              },
+              {
+                name: '教师Token',
+                data: teacherTokens
+              },
+              {
+                name: '学生Token',
+                data: studentTokens
+              }
+            ]
+          });
+        },
+
+        // 更新图表
+        updateCharts: function () {
+          if (this.roleChart) {
+            // 更新角色分布图表
+            this.roleChart.setOption({
+              series: [{
+                data: [
+                  { value: this.statistics.teacher_count, name: '教师', itemStyle: { color: '#36B37E' } },
+                  { value: this.statistics.student_count, name: '学生', itemStyle: { color: '#6554C0' } }
+                ]
+              }]
+            });
+          }
+        },
+
+        // 查看所有课程
+        viewAllCourses: function () {
+          G.toast('跳转到课程详情页面');
+        },
+
+        // 查看所有用户
+        viewAllUsers: function () {
+          G.toast('跳转到用户详情页面');
+        },
+
+        // 查看用户详情
+        viewUserDetail: function (user) {
+          if (user.user_type === 'teacher') {
+            G.toast('跳转到教师详情页面: ' + user.user_id);
+          } else {
+            G.toast('跳转到学生详情页面: ' + user.user_id);
+          }
+        },
+
+        // 切换用户类型
+        switchUserType: function (type) {
+          this.userType = type;
+          console.log('切换到用户类型:', type);
+
+          // 重新加载数据
+          this.loadData();
+        },
+
+        // 切换时间范围
+        switchTimeRange: function (range) {
+          this.timeRange = range;
+          console.log('切换到时间范围:', range);
+
+          // 重新加载数据
+          this.loadData();
+        },
+
+        // 加载数据的主方法
+        loadData: function () {
+          console.log('开始加载数据...');
+
+          // 先加载课程数据，再加载排行榜数据
+          this.loadCourseData().then(() => {
+            console.log('课程数据加载完成，开始加载排行榜数据');
+            this.loadRankingData();
+          }).catch(err => {
+            console.log('课程数据加载失败，使用默认数据');
+            this.loadRankingData();
+          });
+        },
+
+        // 加载排行榜数据
+        loadRankingData: function () {
+          console.log('开始加载课程排行榜数据...');
+
+          // 根据用户类型和时间范围构建API参数
+          const params = {
+            user_type: this.userType,
+            time_range: this.timeRange
+          };
+
+          G.get('/api/ranking/course', params).then(res => {
+            console.log('课程排行榜API响应:', res);
+            if (res.code === 200 && res.data && res.data.ranking) {
+              this.courseRanking = res.data.ranking.filter(item => item.course_id);
+              console.log('课程排行榜数据已过滤，有效数据:', this.courseRanking.length);
+              console.log('课程排行榜数据:', this.courseRanking);
+            } else {
+              console.log('课程排行榜数据加载失败');
+              this.courseRanking = [];
+            }
+          }).catch(err => {
+            console.log('课程排行榜数据加载失败:', err);
+            this.courseRanking = [];
+          });
+        },
+
+        // 根据用户ID获取用户名称
+        getUserName: function (userId) {
+          if (!userId) return '未知用户';
+
+          // 假设用户数据存储在 this.topUsers 中，或者需要从其他地方加载
+          // 这里为了简化，直接从 this.topUsers 中查找
+          const user = this.topUsers.find(u => u.user_id === userId);
+          if (user) {
+            return user.user_name || userId; // 优先使用 user_name，否则显示 userId
+          } else {
+            return userId; // 如果找不到，则显示 userId
+          }
+        },
+
+        // 添加自定义日期变化处理方法
+        onCustomDateChange: function (dateRange) {
+          if (dateRange && dateRange.length === 2) {
+            this.loadDashboardData();
+          }
+        },
+
+        // 添加获取用户名的方法
+        loadUserNames: function () {
+          if (!this.userRanking || this.userRanking.length === 0) return;
+
+          console.log('开始加载用户名，用户数据:', this.userRanking);
+
+          // 分离教师和学生ID
+          const teacherIds = this.userRanking
+            .filter(user => user.role === 'teacher')
+            .map(user => user.user_id);
+
+          const studentIds = this.userRanking
+            .filter(user => user.role === 'student')
+            .map(user => user.user_id);
+
+          console.log('教师ID列表:', teacherIds);
+          console.log('学生ID列表:', studentIds);
+
+          // 并行获取教师和学生信息
+          const promises = [];
+
+          if (teacherIds.length > 0) {
+            promises.push(
+              G.get('/api/model/sp_teacher', {
+                id: { $in: teacherIds }
+              }).then(res => {
+                console.log('教师信息API响应:', res);
+
+                if (res && Array.isArray(res)) {
+                  console.log('开始处理教师数据，数量:', res.length);
+                  res.forEach((teacher, index) => {
+                    console.log(`处理第${index + 1}个教师:`, teacher);
+
+                    const key = String(teacher.id);
+                    this.userNames[key] = teacher.name || '未知教师';
+                    console.log(`教师 ${key} 的用户名: ${this.userNames[key]}`);
+                  });
+                }
+              }).catch(err => {
+                console.log('获取教师信息失败:', err);
+              })
+            );
+          }
+
+          if (studentIds.length > 0) {
+            promises.push(
+              G.get('/api/model/sp_students', {
+                student_id: { $in: studentIds }
+              }).then(res => {
+                console.log('学生信息API响应:', res);
+
+                if (res && Array.isArray(res)) {
+                  res.forEach(student => {
+                    const key = String(student.student_id);
+                    this.userNames[key] = student.name || '未知学生';
+                    console.log(`学生 ${key} 的用户名: ${this.userNames[key]}`);
+                  });
+                }
+              }).catch(err => {
+                console.log('获取学生信息失败:', err);
+              })
+            );
+          }
+
+          // 等待所有请求完成
+          Promise.all(promises).then(() => {
+            console.log('userNames映射表:', this.userNames);
+
+            // 更新用户排行数据，添加用户名
+            this.userRanking = this.userRanking.map(user => {
+              const key = String(user.user_id);
+              const userName = this.userNames[key] || '--';
+              console.log(`用户 ${key} 的用户名: ${userName}`);
+
+              return {
+                ...user,
+                user_name: userName
+              };
+            });
+
+            console.log('更新后的用户排行数据:', this.userRanking);
+          });
+        }
+      }
+    });
+  })(Y)
+</script>
+
+<style scoped>
+  .dashboard-container {
+    background: #F5F7FA;
+    min-height: 100vh;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  /* 顶部导航 */
+  .dashboard-header {
+    background: white;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .header-content {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .header-icon {
+    color: #165DFF;
+    font-size: 24px;
+  }
+
+  .header-title {
+    font-size: 20px;
+    font-weight: bold;
+    margin: 0;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .search-box {
+    position: relative;
+  }
+
+  .search-input {
+    padding: 8px 12px 8px 36px;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    width: 256px;
+    font-size: 14px;
+  }
+
+  .search-input:focus {
+    outline: none;
+    border-color: #165DFF;
+    box-shadow: 0 0 0 3px rgba(22, 93, 255, 0.1);
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9ca3af;
+  }
+
+  .user-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .user-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+  }
+
+  .user-name {
+    min-width: 80px;
+    /* 大约4个字符的宽度 */
+    white-space: nowrap;
+    /* 防止换行 */
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* 如果内容过长显示省略号 */
+  }
+
+  /* 筛选区域 */
+  .filter-section {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px 20px;
+    display: flex;
+    /* flex-direction: column; */
+    gap: 16px;
+  }
+
+  .filter-left {
+    margin-right: auto;
+  }
+
+  .filter-left h2 {
+    font-size: clamp(24px, 3vw, 32px);
+    font-weight: bold;
+    margin: 0 0 8px 0;
+  }
+
+  .filter-left p {
+    color: #6b7280;
+    margin: 0;
+  }
+
+  .filter-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .time-filter,
+  .role-filter {
+    display: flex;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .time-btn,
+  .role-btn {
+    padding: 8px 16px;
+    border: none;
+    background: white;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .time-btn:hover,
+  .role-btn:hover {
+    background: #f3f4f6;
+  }
+
+  .time-btn.active,
+  .role-btn.active {
+    background: #165DFF;
+    color: white;
+  }
+
+  .role-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+
+  .role-dot.teacher {
+    background: #36B37E;
+  }
+
+  .role-dot.student {
+    background: #6554C0;
+  }
+
+  /* 统计卡片 */
+  .stats-grid {
+    max-width: 1200px;
+    margin: 0 auto 32px;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 24px;
+  }
+
+  .stat-card {
+    background: white;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    transition: all 0.3s;
+  }
+
+  .stat-card:hover {
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  }
+
+  .stat-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 16px;
+  }
+
+  .stat-label {
+    color: #6b7280;
+    font-size: 14px;
+    margin: 0 0 4px 0;
+  }
+
+  .stat-value {
+    font-size: 32px;
+    font-weight: bold;
+    margin: 0;
+    color: #111827;
+  }
+
+  .stat-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+
+  .stat-icon.users {
+    background: rgba(22, 93, 255, 0.1);
+    color: #165DFF;
+  }
+
+  .stat-icon.tokens {
+    background: rgba(22, 93, 255, 0.1);
+    color: #165DFF;
+  }
+
+  .stat-icon.teacher {
+    background: rgba(54, 179, 126, 0.1);
+    color: #36B37E;
+  }
+
+  .stat-icon.student {
+    background: rgba(101, 84, 192, 0.1);
+    color: #6554C0;
+  }
+
+  .stat-trend {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+  }
+
+  .trend-value {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 500;
+  }
+
+  .trend-value.positive {
+    color: #10b981;
+  }
+
+  .trend-value.negative {
+    color: #ef4444;
+  }
+
+  .trend-label {
+    color: #6b7280;
+    margin-left: 8px;
+  }
+
+  /* 趋势值样式 - 当增长率为0时 */
+  .stat-trend .trend-value.zero {
+    color: #909399;
+    background: none;
+  }
+
+  .stat-trend .trend-value.zero i {
+    display: none;
+  }
+
+  /* 图表区域 */
+  .charts-section {
+    max-width: 1200px;
+    margin: 0 auto 32px;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 24px;
+  }
+
+  .trend-chart,
+  .role-chart {
+    background: white;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+
+  .chart-title {
+    font-size: 18px;
+    font-weight: bold;
+    margin: 0;
+  }
+
+  .chart-controls {
+    display: flex;
+    gap: 8px;
+  }
+
+  .chart-btn {
+    padding: 6px 12px;
+    border: 1px solid #e5e7eb;
+    background: white;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.2s;
+  }
+
+  .chart-btn:hover {
+    background: #f3f4f6;
+  }
+
+  .chart-btn.active {
+    background: #165DFF;
+    color: white;
+    border-color: #165DFF;
+  }
+
+  .chart-container {
+    height: 320px;
+    position: relative;
+  }
+
+  .role-legend {
+    margin-top: 24px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    margin-right: 8px;
+  }
+
+  .legend-dot.teacher {
+    background: #36B37E;
+  }
+
+  .legend-dot.student {
+    background: #6554C0;
+  }
+
+  .legend-label {
+    flex: 1;
+    font-size: 14px;
+  }
+
+  .legend-value {
+    text-align: right;
+  }
+
+  .legend-number {
+    font-weight: bold;
+    font-size: 16px;
+  }
+
+  .legend-percent {
+    font-size: 12px;
+    color: #6b7280;
+  }
+
+  /* 表格区域 */
+  .tables-section {
+    max-width: 1200px;
+    margin: 0 auto 32px;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+
+  .course-table,
+  .user-table {
+    background: white;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  }
+
+  .table-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+
+  .table-title {
+    font-size: 18px;
+    font-weight: bold;
+    margin: 0;
+  }
+
+  .view-all-btn {
+    color: #165DFF;
+    font-size: 14px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .table-container {
+    overflow-x: auto;
+  }
+
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .data-table th {
+    text-align: left;
+    padding: 12px 16px;
+    font-weight: 600;
+    color: #6b7280;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 14px;
+  }
+
+  .data-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 14px;
+  }
+
+  .table-row {
+    transition: background-color 0.2s;
+    cursor: pointer;
+  }
+
+  .table-row:hover {
+    background: #f9fafb;
+  }
+
+  .number-cell {
+    font-weight: 500;
+    text-align: right;
+  }
+
+  .user-id {
+    font-weight: 500;
+    max-width: 120px;
+    word-break: break-all;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  /* 课程消耗排行表格 - 课程ID列样式 */
+  .course-table .data-table th:first-child,
+  .course-table .data-table td:first-child {
+    max-width: 120px;
+    word-break: break-all;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  /* 课程消耗排行表格 - 课程名称列样式 */
+  .course-table .data-table th:nth-child(2),
+  .course-table .data-table td:nth-child(2) {
+    max-width: 120px;
+    word-break: break-all;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  /* 课程消耗排行表格 - 总消耗列样式 */
+  .course-table .data-table th:nth-child(3),
+  .course-table .data-table td:nth-child(3) {
+    min-width: 120px;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  /* 用户消耗排行表格 - 用户ID列样式 */
+  .user-table .user-id {
+    font-weight: 500;
+    max-width: 120px;
+    word-break: break-all;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  /* 用户消耗排行表格 - 用户名列样式 */
+  .user-table .data-table th:nth-child(3),
+  .user-table .data-table td:nth-child(3) {
+    min-width: 100px;
+    max-width: 120px;
+    word-break: break-all;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  /* 用户消耗排行表格 - 角色列样式 */
+  .user-table .data-table th:nth-child(4),
+  .user-table .data-table td:nth-child(4) {
+    min-width: 80px;
+    text-align: center;
+  }
+
+  /* 角色徽章样式 */
+  .role-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .role-badge.teacher {
+    background-color: #e6f7ff;
+    color: #1890ff;
+  }
+
+  .role-badge.student {
+    background-color: #f6ffed;
+    color: #52c41a;
+  }
+
+  /* 用户消耗排行表格 - 总消耗列样式 */
+  .user-table .data-table th:nth-child(5),
+  .user-table .data-table td:nth-child(5) {
+    min-width: 120px;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  /* 用户消耗排行表格 - 主要课程列样式 */
+  .user-table .data-table th:nth-child(6),
+  .user-table .data-table td:nth-child(6) {
+    min-width: 180px;
+    word-break: break-all;
+    white-space: normal;
+    line-height: 1.4;
+  }
+
+  .user-type {
+    padding: 4px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .user-type.teacher {
+    background: rgba(54, 179, 126, 0.1);
+    color: #36B37E;
+  }
+
+  .user-type.student {
+    background: rgba(101, 84, 192, 0.1);
+    color: #6554C0;
+  }
+
+  .course-name {
+    color: #374151;
+    font-weight: 500;
+  }
+
+  .no-course {
+    color: #9ca3af;
+    font-style: italic;
+  }
+
+  /* 空状态 */
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: #6b7280;
+  }
+
+  .empty-state i {
+    font-size: 48px;
+    margin-bottom: 16px;
+    color: #d1d5db;
+  }
+
+  .empty-state p {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  /* 底部 */
+  .dashboard-footer {
+    background: white;
+    border-top: 1px solid #e5e7eb;
+    padding: 24px;
+    text-align: center;
+    color: #6b7280;
+    font-size: 14px;
+  }
+
+  /* 响应式设计 */
+  @media (max-width: 768px) {
+    .header-content {
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .search-input {
+      width: 200px;
+    }
+
+    .filter-controls {
+      flex-direction: column;
+    }
+
+    .charts-section {
+      grid-template-columns: 1fr;
+    }
+
+    .tables-section {
+      grid-template-columns: 1fr;
+    }
+
+    .stats-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* 自定义日期选择器样式 */
+  .custom-date-picker {
+    margin-left: 15px;
+    display: flex;
+    align-items: center;
+  }
+
+  .date-range-picker {
+    width: 280px;
+  }
+
+  .date-range-picker .el-input__inner {
+    height: 32px;
+    line-height: 32px;
+    border-radius: 4px;
+    border: 1px solid #dcdfe6;
+    font-size: 14px;
+  }
+
+  .date-range-picker .el-input__inner:focus {
+    border-color: #409eff;
+  }
+
+  /* 时间筛选按钮图标 */
+  .time-btn i {
+    margin-right: 4px;
+    font-size: 14px;
+  }
+
+  .time-btn.custom {
+    display: flex;
+    align-items: center;
+  }
+</style>

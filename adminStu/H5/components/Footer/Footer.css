@@ -1,0 +1,94 @@
+/* 页脚容器样式 */
+.components_Footer_Footer {
+  width: 100%;
+}
+
+.components_Footer_Footer .footer {
+  background-color: #2a2a38; /* 深灰色背景，可调整 */
+  color: #ccc;
+  padding: 40px 80px;
+  font-size: 14px;
+}
+
+/* 页脚内容布局 - Flex 分栏 */
+.components_Footer_Footer .footer-content {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 30px;
+}
+
+/* 各分栏通用样式 */
+.components_Footer_Footer .footer-column {
+  flex: 1;
+  margin-right: 40px;
+}
+
+.components_Footer_Footer .footer-column:last-child {
+  margin-right: 0;
+}
+
+.components_Footer_Footer .footer-column h3 {
+  color: #fff;
+  font-size: 18px;
+  margin-bottom: 20px;
+}
+
+.components_Footer_Footer .footer-column ul {
+  list-style: none;
+  padding: 0;
+}
+
+.components_Footer_Footer .footer-column ul li {
+  margin-bottom: 10px;
+}
+
+.components_Footer_Footer .footer-column ul li a {
+  color: #ccc;
+  text-decoration: none;
+}
+
+.components_Footer_Footer .footer-column ul li a:hover {
+  color: #fff;
+}
+
+.components_Footer_Footer .footer-column ul li a.active {
+  color: #fff; /* 选中态颜色 */
+}
+
+/* 社交媒体图标样式（模拟） */
+.components_Footer_Footer .social-icons {
+  display: flex;
+  gap: 15px;
+  margin-top: 20px;
+}
+
+.components_Footer_Footer .social-icons .icon {
+  width: 24px;
+  height: 24px;
+  background-color: #ccc;
+  border-radius: 4px;
+}
+
+/* 联系方式图标与文字对齐 */
+.components_Footer_Footer .contact-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.components_Footer_Footer .contact-item .icon {
+  width: 16px;
+  height: 16px;
+  background-color: #ccc;
+  margin-right: 8px;
+  border-radius: 2px;
+}
+
+/* 版权声明样式 */
+.components_Footer_Footer .copyright {
+  text-align: center;
+  padding-top: 20px;
+  border-top: 1px solid #444;
+  color: #aaa;
+  font-size: 12px;
+}

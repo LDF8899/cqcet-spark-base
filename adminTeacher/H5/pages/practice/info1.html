@@ -1,0 +1,327 @@
+<template>
+  <master title="答题" :active-path="'/pages/practice/list'">
+
+    <!-- <div>
+      <button class="fixed-button" @click="toAnwser">开始答题</button>
+    </div> -->
+    <div class="aa1">
+
+      <el-row style="width: 90%;text-align: center;">
+        <h1>{{title}}</h1>
+        <p style="margin-top: 20px">{{remark}}</p>
+
+      </el-row>
+      <el-row style="width: 90%;padding: 30px">
+        <div style="padding: 30px">
+          <div style="margin-top: 20px;width: 100%;line-height: 100px;margin-top: 20px">
+
+            <div class="my_topic" v-for="(site,index) in rows" :key="index">
+              <h2><span v-if="index==0">一、</span>
+                <span v-if="index==1">二、</span>
+                <span v-if="index==2">三、</span>
+                <span v-if="index==3">四、</span>
+                <span v-if="index==4">五、</span>
+                {{site.title}}
+              </h2>
+              <div class="choice_topic" v-for="(siteTopic,index) in site.topicList" :key="index">
+
+                <div class="choice_topic_li">{{siteTopic.sortNo}}、{{siteTopic.question}}
+                  <div class="choice_topic_li" v-for="site1 in siteTopic.optionArr">
+
+                    <!-- <el-checkbox v-model="checked">{{site1}} </el-checkbox>-->
+                    <el-radio label="site1">{{site1}}</el-radio>
+
+                  </div>
+                  <!-- 答案与解析模块 -->
+                  <div class="answer-block" v-if="siteTopic.answer || siteTopic.analysis">
+                    <div class="correct-answer" v-if="siteTopic.answer">
+                      <el-tag type="success" effect="dark" size="small">正确答案</el-tag>
+                      <span style="margin-left: 10px;color: #67C23A">{{ formatAnswer(siteTopic) }}</span>
+                    </div>
+                    <div class="answer-analysis" v-if="siteTopic.analysis">
+                      <el-tag type="info" effect="dark" size="small">答案解析</el-tag>
+                      <div style="margin-left: 10px;color: #606266">{{ siteTopic.analysis }}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </el-row>
+    </div>
+  </master>
+</template>
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": { ///引入组件
+        "master": "/components/Master/Master" ///母版组件
+      },
+      "navigationBarTitleText": "作业详情",
+      "enablePullDownRefresh": true
+    }, {
+      data: {
+        practiceId: '',
+        title: '',
+        remark: '',
+        rows: [],
+
+
+      },
+      methods: {
+
+        async getList() {
+          // console.log(this.token);
+          try {
+
+            //////
+
+            G.get('/api/model/practice_topic', {
+              sp_practice_id: this.practiceId,
+              sql: {
+                join: {
+                  sp_practice_id: {
+                    type: 'LEFT',
+                    name: 'sp_practice',
+                    key: 'id',
+                    projection: {
+                      sp_course_id: 'spCourseId',
+                    }
+                  },
+                  sp_topic_id: {
+                    type: 'LEFT',
+                    name: 'sp_topic',
+                    key: 'id',
+                    projection: {
+                      question: 'question',
+                      options_lev: 'optionsLev',
+                      answer: 'answer',
+                      answer_comment: 'answerComment',
+                      analysis: 'analysis',
+                      type: 'type',
+                      knowledge_points: 'knowledgePoints',
+                      lev: 'lev',
+                      sp_chapter_id: 'spChapterId',
+                    }
+                  },
+
+                }
+              }
+            }).then(res=>{
+              if(!res.errorMsg){
+                this.rows = this.classifyQuestions(res)
+                // console.log('ret:',ret);
+                
+              }
+            })
+
+
+
+
+            // const res = await G.get('{JAVAURL}/sp-practice/practiceInfo1', { practiceId: this.practiceId });
+            // this.title = res.data.practice.name;
+            // // this.remark = res.data.practice.remark;
+            // this.rows = res.data.list;
+            // this.id = res.data.practice.id;
+            // this.res = res;
+
+
+          } catch (error) {
+            console.error('获取数据或发送数据失败:', error);
+          }
+        },
+        classifyQuestions(questions) {
+          // 定义题目类型映射表（优化后）
+          const questionTypeMap = {
+            '1': '单选题',
+            '2': '判断题',
+            '3': '多选题',
+            '4': '填空题',
+            '5': '简答题',
+            '6': '编程题'
+          };
+
+          // 按题目类型分组
+          const groupedQuestions = questions.reduce((acc, question) => {
+            const type = String(question.type);
+            if (!acc[type]) {
+              acc[type] = [];
+            }
+            acc[type].push(question);
+            return acc;
+          }, {});
+
+          // 转换为结果格式
+          return Object.keys(groupedQuestions).map(type => {
+            const questionList = groupedQuestions[type];
+            const totalQuestions = questionList.length;
+            const totalGrade = questionList.reduce((sum, q) => sum + (parseFloat(q.grade) || 0), 0).toFixed(1);
+            const typeName = questionTypeMap[type] || `未知类型(${type})`;
+
+            return {
+              totalGrade,
+              title: `${typeName}：【共 ${totalQuestions} 题，每题 ${(totalGrade / totalQuestions).toFixed(1)}分 ，共 ${totalGrade} 分 】`,
+              topicList: questionList.map((q, idx) => {
+                // 解析选项字符串
+                let optionArr = [];
+                try {
+                  // 尝试作为JSON解析
+                  optionArr = JSON.parse(q.optionsLev || '[]');
+                } catch (e) {
+                  try {
+                    // 尝试使用更宽松的解析
+                    optionArr = Function(`return ${q.optionsLev || '[]'}`)();
+                  } catch (e) {
+                    // 解析失败，使用空数组
+                    optionArr = [];
+                  }
+                }
+
+                return {
+                  id: q.sp_topic_id || q.id,
+                  question: q.question,
+                  optionsLev: q.optionsLev,
+                  answer: q.answer,
+                  answerComment: q.answerComment,
+                  analysis: q.analysis,
+                  type: String(q.type),
+                  knowledgePoints: q.knowledgePoints,
+                  useNum: "0",
+                  lev: q.lev || "1",
+                  status: q.status,
+                  createTime: q.createTime,
+                  createBy: q.create_by,
+                  createTimeString: q.createTimeString,
+                  updateTime: q.updateTime,
+                  updateTimeString: q.updateTimeString,
+                  state: String(q.state || 1),
+                  updateBy: q.update_by,
+                  unitId: q.unitId,
+                  grade: (parseFloat(q.grade) || 0).toFixed(1),
+                  sortNo:(idx + 1).toString(),
+                  iflysseTopicId: null,
+                  spCourseId: q.spCourseId,
+                  spChapterId: q.spChapterId,
+                  optionArr,
+                  typeName
+                };
+              })
+            };
+          });
+        },
+
+        toAnwser(row) {
+          G.$go('/pages/practice/info?practiceId=' + this.practiceId)
+        },
+
+
+        // 格式化答案显示
+        formatAnswer(topic) {
+          if (!topic.optionArr || topic.type === '4') return topic.answer
+
+          // 处理多选题答案
+          if (topic.answer.includes(';')) {
+            return topic.answer.split(';').map(a => {
+              const option = topic.optionArr.find(opt => opt.startsWith(a + '、'))
+              return option || a
+            }).join('； ')
+          }
+
+          // 处理单选题答案
+          const found = topic.optionArr.find(opt => opt.startsWith(topic.answer + '、'))
+          return found || topic.answer
+        }
+      },
+      mounted(query) {
+        console.log('query',query);
+        
+        this.title = query.practiceName
+        const practiceId = query.practiceId;
+        this.practiceId = practiceId;
+        this.getList();
+      }
+    });
+  })(Y)
+</script>
+
+
+
+<style>
+  .my_topic .choice_topic {
+
+    width: 95%;
+    padding: 10px;
+    margin: 0px;
+
+  }
+
+  .choice_topic_li {
+    width: 95%;
+    margin: 0px;
+    padding: 5px;
+    line-height: 30px;
+      word-break: break-all;
+  white-space: pre-line;
+
+  }
+
+  .fixed-button {
+    font-size: 20px;
+    position: fixed;
+    /* 固定位置 */
+    bottom: 80px;
+    /* 距离底部20px */
+    right: 80px;
+    /* 距离右侧20px */
+    padding: 10px 20px;
+    /* 内边距 */
+    background-color: #007BFF;
+    /* 背景颜色 */
+    color: white;
+    /* 文字颜色 */
+    border: none;
+    /* 无边框 */
+    border-radius: 50%;
+    /* 圆形按钮 */
+    cursor: pointer;
+    /* 鼠标悬停时显示指针 */
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    /* 阴影效果 */
+  }
+
+
+
+  .fixed-button:hover {
+    background-color: #0056b3;
+    /* 鼠标悬停时的背景颜色 */
+  }
+
+  /* 新增样式 */
+  .answer-block {
+    margin: 20px 0;
+    padding: 15px;
+    background: #f8f9fa;
+    border-radius: 8px;
+    border-left: 4px solid #67C23A;
+  }
+
+  .correct-answer {
+    /* padding-bottom: 10px; */
+    border-bottom: 1px dashed #e4e7ed;
+  }
+
+  .answer-analysis {
+    padding-top: 10px;
+  }
+
+  .el-tag {
+    vertical-align: middle;
+  }
+
+  .aa1 {
+    margin-top: 73px;
+    overflow: hidden;
+    height: 100%;
+  }
+</style>

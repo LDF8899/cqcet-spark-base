@@ -1,0 +1,508 @@
+<template>
+  <master title="题目管理" :active-path="'/pages/questionBank/list1'">
+    <div class="bbase">
+      <listpage ref="listpage">
+      </listpage>
+    </div>
+  </master>
+  <topic-dialog :visible="topicdialogVisible" @close="handleClose" @saveDraft="handleSaveDraft"
+    @confirmPublish="handleConfirmPublish" @publishSuccess="handlePublishSuccess">
+  </topic-dialog>
+
+  <delete-topic-modal
+    :visible="deleteModalVisible"
+    :associations="currentTopicAssociations"
+    @cancel="handleDeleteCancel"
+    @success="handleDeleteSuccess">
+  </delete-topic-modal>
+
+</template>
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master",///母版组件
+        "listpage": "/components/List/Page/Page",///通用列表组件
+        "modal": "/components/Modal/Modal",
+        "topic-dialog": "/components/TopicDialog/TopicDialog",
+        "delete-topic-modal": "/components/DeleteTopicModal/DeleteTopicModal"
+      },
+      "navigationBarTitleText": "题目列表",
+      "enablePullDownRefresh": true
+    }, G.modelList({///配置listpage组件
+      modelName: 'sp_topic',///entity名称
+      title: '题库列表',
+      listPage(list, query) {///query为前一个页面传过来的参数
+        sp_course_id = sessionStorage.getItem('courseId')
+        let type = query.type
+        list.getUrl = `/api/model/sp_topic?join=sp_course,sp_chapter&sp_course_id=${sp_course_id}`;///列表请求API   ?join=sp_course
+        if (query.type) list.getUrl += '&type=' + query.type
+        list.models.create_by = false
+        list.models.update_by = false
+        list.models.status = false
+        list.models.sp_course_id = false
+        list.models.knowledge_points = false
+
+        list.searchKey = 'question,type,lev'///搜索字段，来源于列表数据模型
+        list.canCheck = false ///取消选中按钮 同时取消批量删除
+        // list.canBack = true ///添加返回上一页按钮
+        // list.actions.add = false ///取消新增按钮
+        list.actions.delet = false ///取消行删除按钮
+        ///list.actions.edit = undefined ///取消行修改按钮
+        // list.models = {/// 列表数据模型，默认使用后台返回对应的模型
+
+        //   question: {
+        //     label: "题目内容",
+        //   },
+        //   options_lev: {
+        //     label: "选项内容",
+        //   },
+        //   answer: {
+        //     label: "答案",
+
+        //   },
+        //   answer_comment: {
+        //     label: "答案内容",
+        //   },
+        //   analysis: {
+        //     label: "解析",
+        //   },
+        //   type: {
+        //     label: '类型',
+        //     attr: {
+        //       actions: [
+        //         { name: '选择题', value: '1' },
+        //         { name: '判断题', value: '2' },
+        //         { name: '多选题', value: '3' },
+        //         { name: '填空题', value: '4' },
+        //         { name: '简答题', value: '5' },
+        //       ]
+        //     },
+        //     type: 'select',
+        //   },
+        //   lev: {
+        //     label: "难度等级",
+        //     type: "select",
+        //     attr: {
+        //       actions: [
+        //         { name: '简单', value: '1' },
+        //         { name: '中等', value: '2' },
+        //         { name: '困难', value: '3' },
+        //       ]
+        //     },
+        //   },
+        //   createTimeString: {
+        //     label: "创建时间",
+        //   }
+        // }
+
+        // list.addDataChange = function(item,i){///数据监听回掉
+        //   if(item.isNew) {
+        //     item.dis_push = true///此行去掉推送按钮
+        //   }
+        // }
+        list.actions.detail1 = {
+          name: '删除',
+          async action(event) {
+            try {
+              console.log('event', event);
+              const topicId = event.detail.id;
+
+              // 获取题目关联信息
+              const associations = await G.get(`/api/topic/associations?topicId=${topicId}`);
+              console.log('associations', associations);
+
+              if (associations && associations.success) {
+                // 设置当前题目关联信息
+                _this.currentTopicAssociations = associations;
+
+                // 打开删除确认modal
+                _this.deleteModalVisible = true;
+              } else {
+                console.error('获取题目关联信息失败:', associations);
+                await G.alert('获取题目关联信息失败，请重试');
+              }
+
+            } catch (error) {
+              // 全局错误处理
+              console.error('删除题目失败', error);
+              await G.alert('删除失败，请重试');
+            }
+          }
+        };
+      },
+
+      modeleditquery(edit, event, query) {///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+        // 工具函数：检查响应是否包含数据
+        function hasItems(resp) {
+          if (Array.isArray(resp)) {
+            return resp.length > 0;
+          } else if (resp && Array.isArray(resp.data)) {
+            return resp.data.length > 0;
+          } else if (resp && typeof resp.count === 'number') {
+            return resp.count > 0;
+          }
+          return false;
+        }
+
+        // 题型校验函数
+        function validateSingleChoice(data, options) {
+          // 确保options是数组
+          if (!Array.isArray(options)) {
+            options = [];
+          }
+
+          // 选项不能为空
+          if (!options || options.length === 0) {
+            G.alert('单选题必须有选项');
+            return false;
+          }
+
+          // 答案不能为空
+          if (!data.answer || data.answer.trim() === '') {
+            G.alert('单选题答案不能为空');
+            return false;
+          }
+
+          // 答案只能是一个选项字母
+          const validOptions = options.map(opt => opt.charAt(0)); // 提取选项字母
+          if (!validOptions.includes(data.answer)) {
+            G.alert('单选题答案必须是一个有效的选项');
+            return false;
+          }
+
+          return data;
+        }
+
+        function validateMultipleChoice(data, options) {
+          // 确保options是数组
+          if (!Array.isArray(options)) {
+            options = [];
+          }
+
+          // 选项不能为空
+          if (!options || options.length === 0) {
+            G.alert('多选题必须有选项');
+            return false;
+          }
+
+          // 答案不能为空
+          if (!data.answer || data.answer.trim() === '') {
+            G.alert('多选题答案不能为空');
+            return false;
+          }
+
+          // 解析答案（A;B;C格式）
+          const answerParts = data.answer.split(';').filter(part => part.trim() !== '');
+
+          // 多选题答案必须有多个
+          if (answerParts.length < 2) {
+            G.alert('多选题答案必须包含至少两个选项');
+            return false;
+          }
+
+          // 答案中的每个选项必须是有效的
+          const validOptions = options.map(opt => opt.charAt(0)); // 提取选项字母
+          for (const part of answerParts) {
+            if (!validOptions.includes(part)) {
+              G.alert(`多选题答案包含无效选项: ${part}`);
+              return false;
+            }
+          }
+
+          return data;
+        }
+
+        function validateTrueFalse(data, options) {
+          // 确保options是数组
+          if (!Array.isArray(options)) {
+            options = [];
+          }
+
+          // 判断题选项必须是["正确","错误"]
+          if (!options || options.length !== 2 ||
+            !options.includes("正确") || !options.includes("错误")) {
+            G.alert('判断题选项必须是["正确","错误"]');
+            return false;
+          }
+
+          // 答案必须是"正确"或"错误"
+          if (data.answer !== "正确" && data.answer !== "错误") {
+            G.alert('判断题答案必须是"正确"或"错误"');
+            return false;
+          }
+
+          return data;
+        }
+
+        function validateFillBlank(data) {
+          // 填空题不需要选项
+
+          // 答案不能为空
+          if (!data.answer || data.answer.trim() === '') {
+            G.alert('填空题答案不能为空');
+            return false;
+          }
+
+          // 答案可以包含多个分号分隔的值
+          return data;
+        }
+
+        function validateEssay(data) {
+          // 简答题不需要选项
+
+          // 答案不能为空
+          if (!data.answer || data.answer.trim() === '') {
+            G.alert('简答题答案不能为空');
+            return false;
+          }
+
+          return data;
+        }
+
+        if (query.type) {
+          edit.values.type = query.type
+          edit.models.type.type = ''
+        }
+        if (event.type == 'add') {
+          edit.models.sp_chapter_id.attr.url = `/api/model/sp_chapter?sp_course_id=${sp_course_id}`;
+          edit.models.use_num = false
+          edit.submit = (data) => {
+            // 基础校验：章节不能为空
+            if (!data.sp_chapter_id) {
+              G.alert('请选择章节');
+              return false;
+            }
+
+            // 解析选项（如果有）
+            let options = [];
+            if (data.options_lev) {
+              try {
+                const parsed = JSON.parse(data.options_lev);
+                options = Array.isArray(parsed) ? parsed : [];
+              } catch (e) {
+                G.alert('选项格式错误，请检查');
+                return false;
+              }
+            }
+
+            // 题型校验
+            let validationResult;
+            switch (parseInt(data.type)) {
+              case 1: // 单选题
+                validationResult = validateSingleChoice(data, options);
+                break;
+              case 2: // 判断题
+                validationResult = validateTrueFalse(data, options);
+                break;
+              case 3: // 多选题
+                validationResult = validateMultipleChoice(data, options);
+                break;
+              case 4: // 填空题
+                validationResult = validateFillBlank(data);
+                break;
+              case 5: // 简答题
+                validationResult = validateEssay(data);
+                break;
+              default:
+                G.alert('未知题型，请联系管理员');
+                return false;
+            }
+
+            // 如果校验失败，validationResult 为 false，阻止提交
+            if (validationResult === false) {
+              return false;
+            }
+
+            // 校验成功，确保包含必需字段
+            if (!data.sp_course_id) {
+              data.sp_course_id = sessionStorage.getItem('courseId');
+            }
+
+            // 校验成功，返回数据
+            return data;
+          }
+        }
+        if (event.type == 'edit') {
+          edit.models.sp_chapter_id.attr.url = `/api/model/sp_chapter?sp_course_id=${sp_course_id}`;
+          console.log('event', event);
+
+          edit.submit = async (data) => {
+            console.log('data', data);
+            console.log('data.id', data.id);
+
+            // 1. 校验题目是否关联作业
+            const practiceRes = await G.get(`/api/model/practice_topic?sp_topic_id=${data.id}`);
+            console.log('practiceRes', practiceRes);
+
+            if (hasItems(practiceRes)) {
+              G.alert('题目已关联作业，无法修改');
+              return false;
+            }
+
+            // 2. 校验题目是否存在学生答题记录
+            const gradeRes = await G.get(`/api/model/sp_practice_grade?sp_topic_id=${data.id}`);
+            console.log('gradeRes', gradeRes);
+
+            if (hasItems(gradeRes)) {
+              G.alert('题目已存在学生答题记录，无法修改');
+              return false;
+            }
+            // 基础校验：章节不能为空
+            if (!data.sp_chapter_id) {
+              G.alert('请选择章节');
+              return false;
+            }
+
+            // 解析选项（如果有）
+            let options = [];
+            if (data.options_lev) {
+              try {
+                const parsed = JSON.parse(data.options_lev);
+                options = Array.isArray(parsed) ? parsed : [];
+              } catch (e) {
+                G.alert('选项格式错误，请检查');
+                return false;
+              }
+            }
+
+            // 题型校验
+            let validationResult;
+            switch (parseInt(data.type)) {
+              case 1: // 单选题
+                validationResult = validateSingleChoice(data, options);
+                break;
+              case 2: // 判断题
+                validationResult = validateTrueFalse(data, options);
+                break;
+              case 3: // 多选题
+                validationResult = validateMultipleChoice(data, options);
+                break;
+              case 4: // 填空题
+                validationResult = validateFillBlank(data);
+                break;
+              case 5: // 简答题
+                validationResult = validateEssay(data);
+                break;
+              default:
+                G.alert('未知题型，请联系管理员');
+                return false;
+            }
+
+            // 如果校验失败，validationResult 为 false，阻止提交
+            if (validationResult === false) {
+              return false;
+            }
+
+            // 校验成功，确保包含必需字段
+            if (!data.sp_course_id) {
+              data.sp_course_id = sessionStorage.getItem('courseId');
+            }
+
+            // 校验成功，返回数据
+            return data;
+          };
+        }
+        // edit.models = {///编辑数据模型，默认使用后台返回的对应模型
+        //   title:{
+        //     label:'标题',
+        //     type:'input'
+        //   }
+        // }
+        ///edit.readOnly = true ///设置页面只读
+        ///edit.meth = 'PUT' ///请求方式
+        ///edit.url = '/api/model/article' ///请求地址
+      }
+    }, {
+      data: {
+        contentStyle: '',
+        show: false,
+        dialogVisible: false,
+        topicdialogVisible: false,
+        deleteModalVisible: false,
+        currentTopicAssociations: {
+          topicId: null,
+          practices: [],
+          totalGradeCount: 0,
+          totalRecordCount: 0,
+          totalPracticeTopicCount: 0
+        }
+      },
+      methods: {
+        jumpToBackup() {
+          G.$go('/pages/questionBank/list')
+        },
+        showDialog() {
+          this.topicdialogVisible = true;
+          console.log(this.topicdialogVisible)
+        },
+        handleClose() {
+          this.topicdialogVisible = false;
+        },
+        handleSaveDraft(questions) {
+          console.log('保存草稿', questions);
+          // 实现保存草稿的逻辑
+        },
+        handleConfirmPublish(questions) {
+          // 发布成功后刷新列表
+          if (this.$refs.listpage) {
+            this.$refs.listpage.refresh();
+          }
+        },
+        // 添加发布成功的处理方法
+        handlePublishSuccess() {
+          // 刷新题目列表
+          if (this.$refs.listpage) {
+            this.$refs.listpage.refresh();
+          }
+        },
+        // 删除相关方法
+        handleDeleteCancel() {
+          this.deleteModalVisible = false;
+          // 重置关联信息
+          this.currentTopicAssociations = {
+            topicId: null,
+            practices: [],
+            totalGradeCount: 0,
+            totalRecordCount: 0,
+            totalPracticeTopicCount: 0
+          };
+        },
+        handleDeleteSuccess() {
+          this.deleteModalVisible = false;
+          // 重置关联信息
+          this.currentTopicAssociations = {
+            topicId: null,
+            practices: [],
+            totalGradeCount: 0,
+            totalRecordCount: 0,
+            totalPracticeTopicCount: 0
+          };
+          // 刷新列表
+          if (this.$refs.listpage) {
+            this.$refs.listpage.refresh();
+          }
+        }
+      },
+      mounted: function (query) {
+        _this = this
+      }
+    }));
+  })(Y)
+
+</script>
+<style scoped>
+  /* .el-popup-parent--hidden {
+    padding-right: 0 !important;
+  }
+
+  .el-dialog__body {
+    padding: 0 !important;
+  } */
+
+  .bbase {
+    height: 90vh;
+    overflow: auto;
+  }
+</style>

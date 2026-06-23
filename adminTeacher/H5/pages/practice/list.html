@@ -1,0 +1,1398 @@
+<template>
+  <master title="作业" :active-path="'/pages/practice/list'">
+    <div class="practice-page">
+      <div class="practice-search-form">
+        <div class="search-inputs">
+          <el-input class="search-input" v-model="params.name" placeholder="按标题查找"></el-input>
+        </div>
+        <!-- <el-button type="primary" icon="el-icon-paperclip" @click="setTopicChapter()">设置题目关联章节</el-button> -->
+        <el-button icon="el-icon-search" @click="searchList">查询</el-button>
+        <div class="search-buttons">
+          <el-button type="primary" icon="el-icon-plus" @click="edit()">增加</el-button>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <el-table :data="rows" stripe style="width: 100%" v-loading="loading">
+          <el-table-column prop="name" label="作业名称" min-width="320" show-overflow-tooltip>
+            <template slot-scope="scope">
+              <span class="assignment-name">{{ scope.row.name }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="createTimeString" label="发布时间">
+            <template slot-scope="scope">
+              {{ scope.row.createTimeString || formatTime(scope.row.createTime) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" min-width="200">
+            <template slot-scope="scope">
+              <div class="op-actions">
+                <el-button v-if="iflysseCourseId" type="primary" size="mini" @click="getPracticeInfoList(scope.row)">
+                  发布作业到博思
+                </el-button>
+                <el-button size="mini" type="primary" plain @click="openEditDialog(scope.row)">编辑</el-button>
+                <el-button size="mini" @click="toInfo(scope.row)">详细信息</el-button>
+                
+                <!-- <el-button type="primary" size="mini" @click="toAnwser(scope.row)">去答题</el-button> -->
+
+                <el-button size="mini" @click="toAnwserInfo(scope.row)">答题记录</el-button>
+                <el-button v-if="yktCourseId" type="primary" size="mini" @click="exportExcel(scope.row)">题目导出</el-button>
+                <!-- <el-button type="primary" size="mini" @click="getResult(scope.row.id)">总结</el-button> -->
+                <el-button type="danger" size="mini" @click="deletePractice(scope.row)">删除</el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <div class="el-pagination pagination-wrapper">
+        <el-pagination @size-change="handleSizeChange" @current-change="handleCurrentChange"
+          :current-page.sync="params.pageNum" :page-sizes="[10, 20, 50, 100]" :page-size.sync="params.pageSize"
+          :total="total" layout="total, sizes, prev, pager, next, jumper">
+        </el-pagination>
+      </div>
+    </div>
+  </master>
+
+  <el-dialog title="编辑作业" :visible.sync="editDialogVisible" width="500px">
+    <el-form :model="editForm" label-width="100px">
+      <el-form-item label="作业名称" required>
+        <el-input v-model.trim="editForm.name" maxlength="100" show-word-limit placeholder="请输入作业名称"></el-input>
+      </el-form-item>
+      <el-form-item label="发布范围">
+        <el-radio-group v-model="editForm.assign_scope" @change="handleEditAssignScopeChange">
+          <el-radio label="all">全部学生</el-radio>
+          <el-radio label="selected">指定学生</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="editForm.assign_scope === 'selected'" label="选择学生">
+        <el-select
+          v-model="editForm.selectedStudents"
+          multiple
+          filterable
+          placeholder="请选择学生"
+          style="width: 100%"
+        >
+          <el-option
+            v-for="student in studentList"
+            :key="student.student_id"
+            :label="`${student.name} (${student.student_id})`"
+            :value="student.student_id"
+          >
+          </el-option>
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <div slot="footer">
+      <el-button @click="closeEditDialog">取消</el-button>
+      <el-button type="primary" :loading="editSubmitting" @click="submitEdit">保存</el-button>
+    </div>
+  </el-dialog>
+
+  <!-- 新增发布参数弹窗 -->
+  <el-dialog title="作业发布参数" :visible.sync="publishDialogVisible" width="500px">
+    <el-form :model="publishForm" label-width="120px">
+
+      <el-form-item label="截止时间" required>
+        <el-date-picker v-model="publishForm.submitTime" type="datetime" value-format="yyyy-MM-dd HH:mm:ss"
+          placeholder="选择截止时间">
+        </el-date-picker>
+      </el-form-item>
+    </el-form>
+
+    <div slot="footer">
+      <el-button @click="publishDialogVisible = false">取消</el-button>
+      <el-button type="primary" @click="confirmPublish">确认发布</el-button>
+    </div>
+  </el-dialog>
+</template>
+
+<script type="text/javascript">
+
+  (function (G) {
+    G.vue({
+      "usingComponents": {///引入组件
+        "master": "/components/Master/Master"///母版组件
+      },
+      "navigationBarTitleText": "作业管理",
+      "enablePullDownRefresh": true
+    }, {
+
+      data: {
+        // 新增弹窗控制参数
+        publishDialogVisible: false,
+        publishForm: {
+          // homeworkName: '',
+          submitTime: '',
+        },
+        editDialogVisible: false,
+        editSubmitting: false,
+        studentList: [],
+        questionIds: "", // 存储获取到的 questionIds
+        selectedRow: null, // 存储当前行数据
+        param1: {
+          "homeworkType": 1, // 客观作业
+          "homeworkStyle": 2,
+          "imsCourseId": "1295", // 课程id
+          "questionOrder": "1", // 题目乱序
+          "optionOrder": "1", // 选项乱序
+          "params": {},
+          "questionSource": "1", // 来源从试卷
+          "homeworkName": "123", // 名称
+          "homeworkScope": "1",
+          "submitTime": "2025-01-24 11:11:11", // 截止时间
+          "questionIds": "4419,4422,4423" // 关联题目，只能是单选和多选
+        },
+        dialogVisible: false, // 控制 Dialog 显示
+        loading: false,
+        params: {
+          pageSize: 10,
+          pageNum: 1,
+          name: "",
+          // courseId: sessionStorage.getItem('courseId') || undefined, // 默认值为 undefined
+          sp_course_id: sessionStorage.getItem('courseId') || undefined, // 默认值为 undefined
+        },
+        iflysseCourseId: '',
+        yktCourseId: '',
+        selectedList: [], // 选中的题目列表
+        tableData: [], // 表格数据
+        selectedType: null, // 选择的题目类型
+        selectedIds: new Set(), // 使用Set存储选中ID
+        typeOptions: [ // 题目类型选项
+          { value: 1, label: '选择题' },
+          { value: 3, label: '多选题' },
+          { value: 5, label: '简答题' },
+        ],
+
+        pagination: { // 分页参数
+          currentPage: 1,
+          pageSize: 10,
+          total: 0,
+        },
+        selectedRows: [], // 选中的行
+        questionData: [],
+        questionList: [],
+        total: '',
+        rows: [],
+        visible: false,
+        editForm: { id: '', name: '', assign_scope: 'all', selectedStudents: [] },
+        enterprise: [],
+        token: G.Storage.get('BearerToken') || undefined,
+        remark: '',
+        id: ''
+      },
+      computed: {
+        selectedCount() {
+          return this.selectedIds.size
+        },
+
+        questionTypeMap() {
+          return { // 直接返回映射对象
+            1: '单选题',
+            2: '判断题',
+            3: '多选题',
+            4: '填空题',
+            5: '简答题',
+            6: '编程题'
+          }
+        }
+
+
+      },
+      methods: {
+
+        async setTopicChapter() {
+          const courseId = sessionStorage.getItem('courseId')
+          const pythonUrl = G.Storage.get('PYTHONURL')
+          const res = await G.get(pythonUrl + `/v1/set_topic_chapter?sp_course_id=` + courseId)
+          console.log('res', res);
+
+        },
+        getUnitId() {
+          let ajaxHeader = G.Storage.get('ajaxHeader') || []
+          ajaxHeader = ajaxHeader.filter(header => header.key == "unitId")
+          console.log('unitId: ', ajaxHeader[0].value);
+          return ajaxHeader[0].value
+        }, getToken() {
+          let ajaxHeader = G.Storage.get('ajaxHeader') || []
+          ajaxHeader = ajaxHeader.filter(header => header.key == "token")
+          console.log('token: ', ajaxHeader[0].value);
+
+          return ajaxHeader[0].value
+        },
+        deletePractice(row) {
+          console.log('row:', row);
+          G.get('/api/model/sp_practice_record', { sp_practice_id: row.id }).then((res) => {
+            if (res.length > 0) {
+              this.$message.error('该作业有学生答题记录，不能删除');
+              return;
+            } else {
+              this.$confirm('确定删除该作业吗？', '提示', {
+                confirmButtonText: '确定',
+                cancelButtonText: '取消',
+                type: 'warning'
+              }).then(() => {
+                G.delete('/api/model/sp_practice', { id: row.id }).then((res) => {
+                  if (!res.errorMsg) {
+                    this.$message.success('删除成功');
+                    this.getList();
+                  } else {
+                    this.$message.error('删除失败');
+                  }
+                });
+              }).catch(() => {
+                this.$message.info('已取消删除');
+              });
+            }
+          })
+        },
+        async openEditDialog(row) {
+          this.editForm = {
+            id: row.id,
+            name: row.name || '',
+            assign_scope: row.assign_scope || 'all',
+            selectedStudents: []
+          }
+          this.getStudentList()
+          
+          if (row.assign_scope === 'selected') {
+            try {
+              const courseId = sessionStorage.getItem('courseId')
+              const res = await G.get('/api/model/practice_student', {
+                sp_practice_id: row.id,
+                sp_course_id: courseId,
+                state: 1,
+                pageSize: 1000
+              })
+              const rows = Array.isArray(res) ? res : (res && res.rows) ? res.rows : []
+              this.editForm.selectedStudents = rows.map(item => item.sp_students_id)
+              console.log('已关联的学生:', this.editForm.selectedStudents)
+            } catch (error) {
+              console.error('获取已关联学生失败:', error)
+            }
+          }
+          
+          this.editDialogVisible = true
+        },
+        closeEditDialog() {
+          this.editDialogVisible = false
+          this.editForm = { id: '', name: '', assign_scope: 'all', selectedStudents: [] }
+        },
+        async getStudentList() {
+          try {
+            const courseId = sessionStorage.getItem('courseId')
+            const res = await G.get('/v1/students', {
+              sp_course_id: courseId,
+              state: 1,
+              pageSize: 1000
+            })
+            const rows = Array.isArray(res) ? res : (res && res.rows) ? res.rows : []
+            this.studentList = rows
+          } catch (error) {
+            console.error('获取学生列表失败:', error)
+            this.$message.error('获取学生列表失败')
+          }
+        },
+        handleEditAssignScopeChange(scope) {
+          console.log('编辑发布范围变化:', scope)
+          if (scope === 'selected') {
+            this.getStudentList()
+          } else {
+            this.editForm.selectedStudents = []
+          }
+        },
+        async submitEdit() {
+          if (!this.editForm.name || !this.editForm.name.trim()) {
+            this.$message.warning('请输入作业名称')
+            return
+          }
+          this.editSubmitting = true
+          try {
+            const courseId = sessionStorage.getItem('courseId')
+            await G.put('/api/model/sp_practice', {
+              id: this.editForm.id,
+              name: this.editForm.name.trim(),
+              assign_scope: this.editForm.assign_scope
+            })
+            
+            if (this.editForm.assign_scope === 'selected') {
+              await G.delete('/api/model/practice_student', {
+                sp_practice_id: this.editForm.id
+              })
+              console.log('已删除旧的学生关联')
+              
+              if (this.editForm.selectedStudents.length > 0) {
+                for (let i = 0; i < this.editForm.selectedStudents.length; i++) {
+                  let studentId = this.editForm.selectedStudents[i]
+                  await G.post('/api/model/practice_student', {
+                    sp_practice_id: this.editForm.id,
+                    sp_students_id: studentId,
+                    sp_course_id: courseId,
+                    createTime: Date.now()
+                  })
+                }
+                console.log('已保存学生关联:', this.editForm.selectedStudents.length, '人')
+              }
+            } else {
+              await G.delete('/api/model/practice_student', {
+                sp_practice_id: this.editForm.id
+              })
+              console.log('已清除学生关联')
+            }
+            
+            this.$message.success('更新成功')
+            this.editDialogVisible = false
+            this.getList()
+          } catch (error) {
+            console.error('更新作业失败', error)
+            this.$message.error('更新失败，请稍后重试')
+          } finally {
+            this.editSubmitting = false
+          }
+        },
+        edit(row) {
+          G.$go('/pages/practice/index')
+        },
+        toInfo(row) {
+          console.log('row', row);
+
+          G.$go('/pages/practice/info1?practiceId=' + row.id + '&practiceName=' + row.name)
+        },
+
+        toAnwser(row) {
+          G.$go('/pages/practice/info?practiceId=' + row.id)
+        },
+        toAnwserInfo(row) {
+          /* const targetURL = 'http://localhost:3001/#/pages/practice/info?practiceId='+row.id;
+           window.location.href = targetURL;*/
+          G.$go('/pages/answerRecord/list?practiceId=' + row.id)
+          //G.$go('/pages/answerRecord/info?practiceId='+row.id)
+
+        },
+        // // 导出作业题目excel 以支持导入雨课堂
+        // async exportExcel(row) {
+        //   console.log('row:', row);
+
+        //   // try {
+        //     console.log('courseId:', sessionStorage.getItem('courseId'));
+
+        //     // 2. 调用后端接口
+        //     let pyUrl = G.Storage.get('PYTHONURL')
+        //     const response = await G.post('{PYTHONURL}/v1/downloadTopicTemplate', { practiceId: row.id })
+
+        //     // 3. 检查响应状态
+        //     if (!response.ok) {
+        //       throw new Error('导出失败，请重试');
+        //     }
+
+        //     // 4. 获取二进制数据
+        //     const blob = await response.blob();
+
+        //     // 5. 创建下载链接
+        //     const url = window.URL.createObjectURL(blob);
+        //     const link = document.createElement('a');
+        //     link.href = url;
+
+        //     // 6. 从响应头中获取文件名
+        //     const contentDisposition = response.headers.get('content-disposition');
+        //     let fileName = '作业题目导出.xlsx'; // 默认文件名
+        //     if (contentDisposition && contentDisposition.includes('filename*=')) {
+        //       fileName = decodeURIComponent(
+        //         contentDisposition
+        //           .split('filename*=')[1]
+        //           .split("'")[2] // 提取 UTF-8 编码的文件名
+        //       );
+        //     }
+        //     link.setAttribute('download', fileName);
+
+        //     // 7. 触发下载
+        //     document.body.appendChild(link);
+        //     link.click();
+        //     setTimeout(() => {
+        //       // 清理 URL 对象
+        //       window.URL.revokeObjectURL(url);
+        //       document.body.removeChild(link);
+        //     }, 100);
+        //   // } catch (error) {
+        //   //   this.$message.error('导出成绩报告失败，请重试');
+        //   //   console.error('导出失败:', error);
+        //   // }
+        // },
+        async exportExcel(row) {
+          try {
+            console.log('row:', row);
+            console.log('courseId:', sessionStorage.getItem('courseId'));
+
+            // 1. 获取 Python API 基础 URL
+            let pyUrl = G.Storage.get('PYTHONURL');
+
+            // 2. 调用后端接口（注意使用反引号）
+            const response = await fetch(`${pyUrl}/v1/downloadTopicTemplate`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                // 添加 token 头（如果需要）
+                'token': this.getToken(),
+              },
+              body: JSON.stringify({ practiceId: row.id }),
+            });
+            console.log('response:', response);
+            // 3. 检查响应状态
+            if (!response.ok) {
+              // 获取详细的错误信息
+              const errorText = await response.text();
+              throw new Error(`导出失败: ${errorText}`);
+            }
+
+            // 4. 获取二进制数据
+            const blob = await response.blob();
+            console.log('blob:', blob);
+
+            // 5. 创建下载链接
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+
+            // 6. 从响应头中获取文件名
+            const contentDisposition = response.headers.get('content-disposition');
+            let fileName = '作业题目导出.xlsx'; // 默认文件名
+            if (contentDisposition && contentDisposition.includes('filename*=')) {
+              fileName = decodeURIComponent(
+                contentDisposition
+                  .split('filename*=')[1]
+                  .split("'")[2] // 提取 UTF-8 编码的文件名
+              );
+            }
+            link.setAttribute('download', fileName);
+
+            // 7. 触发下载
+            document.body.appendChild(link);
+            link.click();
+
+            // 8. 清理资源
+            setTimeout(() => {
+              window.URL.revokeObjectURL(url);
+              document.body.removeChild(link);
+            }, 100);
+
+          } catch (error) {
+            this.$message.error(`导出失败: ${error.message}`);
+            console.error('导出失败:', error);
+          }
+        },
+        handleSizeChange(val) {
+          this.params.pageSize = val;
+          this.params.pageNum = 1;
+          this.getList();
+        },
+        handleCurrentChange(val) {
+          this.params.pageNum = val;
+          this.getList();
+        },
+        async searchList() {
+          try {
+            this.loading = true;
+            this.params.pageNum = 1;
+
+            const unitId = this.getUnitId();
+            const { name, sp_course_id } = this.params;
+
+            const res = await G.get('/api/practice/searchByName', {
+              unitId,
+              name,
+              sp_course_id,
+              pageNum: this.params.pageNum,
+              pageSize: this.params.pageSize
+            });
+
+            console.log('搜索结果:', res); // 调试日志
+            this.total = Number(res.data.total) || 0;
+            this.rows = res.data.rows.map(row => ({
+              ...row,
+              createTimeString: row.createTimeString || this.formatTime(row.createTime)
+            }));
+          } catch (error) {
+            console.error('搜索失败:', error);
+            this.$message.error('搜索失败');
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        formatTime(timestamp) {
+          if (!timestamp) return '';
+          const date = new Date(timestamp);
+          return `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}:${date.getSeconds().toString().padStart(2, '0')}`;
+        },
+
+        // 第一步
+        // 获取作业id
+        getList() {
+          this.loading = true;
+          this.params.type = { $in: [0, 1, 2, 3] };
+
+          // 确保包含分页参数
+          const queryParams = {
+            ...this.params,
+            pageNum: this.params.pageNum,
+            pageSize: this.params.pageSize
+          };
+
+          G.get('/api/practice/list', queryParams).then((res) => {
+            this.loading = false;
+            this.total = Number(res.data.total) || 0;
+            this.rows = res.data.rows;
+          });
+        },
+
+        // 获取题目类型名称
+        getTypeName(type) {
+          const typeMap = {
+            1: '单选题',
+            2: '判断题',
+            3: '多选题',
+            4: '填空题',
+            5: '简答题',
+          };
+          return typeMap[type] || '未知类型';
+        },
+
+        // 题目转换函数
+        transformData(backendData) {
+          const imsQuestion = [];
+
+          // --- 答案排序工具函数 ---
+          const sortLetters = (answerStr) => {
+            try {
+              // 步骤1：分割并清理（去掉空格、分号、转大写）
+              const letters = answerStr
+                .toUpperCase()           // 统一转为大写
+                .split(/[;\s]+/)         // 按分号或空格拆分
+                .filter(c => /^[A-Z]$/.test(c)) // 仅保留有效字母
+                .sort((a, b) => a.localeCompare(b)); // 按字母表升序排序
+
+              // 步骤2：拼接为逗号分隔的字符串
+              return letters.join('');
+            } catch (error) {
+              console.error('答案处理失败:', error);
+              return ''; // 异常时返回空字符串
+            }
+          };
+
+          // 遍历题目列表
+          backendData.list.forEach(topic => {
+            topic.topicList.forEach(question => {
+              // console.log('原始题目数据:', JSON.stringify(question, null, 2));
+              
+              // 排除填空题和判断题
+              if (question.type === "4" || question.type === "2") {
+                return; // 跳过填空题和判断题
+              }
+
+              const transformedQuestion = {
+                questionStyle: question.type === "1" ? "2" : question.type === "3" ? "3" : "5", // 2: 单选, 3: 多选, 5: 简答
+                content: `<p>${question.question}</p>`,
+                answer: question.answer,
+                difficultyType: question.lev, // 假设所有题目难度为易
+                analysis: ``,
+                questionOptions: (question.type === "1" || question.type === "3") ? [] : undefined,
+                score: question.grade,
+                remark: null
+              };
+              // console.log('????????');
+              
+              // 处理选择题和多选题选项
+              if (question.type == "1" || question.type == "3") {
+                console.log('处理选择题/多选题:', question);
+                transformedQuestion.questionOptions = [];
+                console.log('question.options_lev',question.options_lev);
+                
+                // 添加undefined校验和空值处理
+                if (!question.options_lev) {
+                  console.warn('题目选项为空:', question);
+                  transformedQuestion.questionOptions = [
+                    {content: "题目选项数据缺失", orderNum: 1}
+                  ];
+                } else if (question.options_lev.trim()) {
+                  try {
+                    let options = question.options_lev;
+                    // 处理可能的JSON字符串格式问题
+                    if (typeof options === 'string') {
+                      options = options.replace(/"\s*,\s*"/g, '","'); // 修复可能的格式问题
+                      options = JSON.parse(options);
+                    }
+                    console.log('原始选项:', options);
+                    
+                    // 处理每个选项
+                    if (Array.isArray(options)) {
+                      options.forEach((option, index) => {
+                        if (typeof option === 'string') {
+                          // 完全去除"A、"等前缀和选项字母
+                          const content = option.replace(/^[A-Za-z][、.]\s*/, '').trim();
+                          if (content) {
+                            transformedQuestion.questionOptions.push({
+                              content: content,
+                              orderNum: index + 1
+                            });
+                          }
+                        }
+                      });
+                      console.log('转换后的选项:', transformedQuestion.questionOptions);
+                    }
+                    
+                    console.log('处理后的选项:', transformedQuestion.questionOptions);
+                    
+                    // 多选题需要处理答案格式
+                    if (question.type === "3" && question.answer) {
+                      transformedQuestion.answer = sortLetters(question.answer);
+                    }
+                  } catch (e) {
+                    console.error('选项解析错误:', e);
+                    transformedQuestion.questionOptions = [
+                      {content: "选项解析错误", orderNum: 1, optionId: "A"}
+                    ];
+                  }
+                    } else {
+                      console.warn('题目选项数据格式错误:', question);
+                      transformedQuestion.questionOptions = [
+                        {content: "选项数据格式错误", orderNum: 1}
+                      ];
+                    }
+              }
+
+              imsQuestion.push(transformedQuestion);
+            });
+          });
+
+          const param = {
+            imsExamPaper: {
+              optionOrder: 1, // 选项乱序
+              questionOrder: 1, // 试题乱序
+              paperName: this.paperName, // 试卷命名
+              duration: 60, // 考试时长
+              score: imsQuestion.reduce((sum, q) => sum + parseFloat(q.score), 0)  // 试卷总分
+            },
+            imsQuestion: imsQuestion
+          };
+
+          return param;
+        },
+
+        // 校验转换后的数据
+        validateTransformedData(data) {
+          const errors = [];
+          
+          // 检查试卷信息
+          if (!data.imsExamPaper) {
+            errors.push("缺少试卷信息(imsExamPaper)");
+          } else {
+            if (!data.imsExamPaper.paperName) {
+              errors.push("试卷名称不能为空");
+            }
+            if (isNaN(data.imsExamPaper.duration) || data.imsExamPaper.duration <= 0) {
+              errors.push("考试时长必须为正数");
+            }
+            if (isNaN(data.imsExamPaper.score) || data.imsExamPaper.score <= 0) {
+              errors.push("试卷总分必须为正数");
+            }
+          }
+
+          // 检查题目列表
+          if (!data.imsQuestion || !Array.isArray(data.imsQuestion) || data.imsQuestion.length === 0) {
+            errors.push("题目列表不能为空");
+          } else {
+            data.imsQuestion.forEach((q, index) => {
+              if (!q.questionStyle || !['2', '3', '5'].includes(q.questionStyle)) {
+                errors.push(`第${index + 1}题: 题目类型无效`);
+              }
+              if (!q.content) {
+                errors.push(`第${index + 1}题: 题目内容不能为空`);
+              }
+              if (isNaN(q.score) || q.score <= 0) {
+                errors.push(`第${index + 1}题: 题目分数必须为正数`);
+              }
+              
+              // 严格检查选择题选项
+              if (q.questionStyle === "2" || q.questionStyle === "3") {
+                if (!q.questionOptions || !Array.isArray(q.questionOptions)) {
+                  errors.push(`第${index + 1}题: 选项数据格式不正确`);
+                } else if (q.questionOptions.length < 2) {
+                  errors.push(`第${index + 1}题: 选择题必须包含至少2个选项`);
+                } else {
+                  q.questionOptions.forEach((opt, optIndex) => {
+                    if (!opt || typeof opt !== 'object') {
+                      errors.push(`第${index + 1}题的第${optIndex + 1}个选项: 选项格式不正确`);
+                    } else if (!opt.content || !opt.optionId) {
+                      errors.push(`第${index + 1}题的第${optIndex + 1}个选项: 缺少内容或选项ID`);
+                    }
+                  });
+                }
+              }
+            });
+          }
+
+          if (errors.length > 0) {
+            throw new Error(`数据校验失败:\n${errors.join('\n')}`);
+          }
+          return true;
+        },
+
+
+
+
+        // 第二步
+        // 获取作业详情，题目列表
+        async getPracticeInfoList(row) {
+          const bearer_token = G.Storage.get('bearer_token')
+          if (bearer_token !== null && bearer_token != '') {
+            if (this.iflysseCourseId !== null && this.iflysseCourseId !== undefined) {
+              // console.log('this.iflysseCourseId', this.iflysseCourseId);
+
+              try {
+                // console.log('正在同步题目至博斯');
+                // console.log('row.id:', row.id); // 现在 row 是完整的行对象
+
+                const res = await G.get('/v1/practiceInfo', { practiceId: row.id });
+                // console.log('获取题目信息成功', res);
+
+                this.paperName = res.data.practice.name;
+
+                G.Storage.set('row', row)
+
+                // 调用转换函数并校验数据
+                const transformedData = this.transformData(res.data);
+                console.log('转换后的数据:', transformedData); // 打印转换后的数据
+                
+                try {
+                  this.validateTransformedData(transformedData);
+                  console.log('数据校验通过');
+                } catch (error) {
+                  console.error('数据校验失败:', error);
+                  this.$message.error(`数据校验失败: ${error.message}`);
+                  return;
+                }
+
+                // // 发送转换后的数据到指定 API
+                // const response = await this.addHomework(transformedData, row);
+                // // console.log('API 响应:', response); // 打印 API 响应
+
+
+              } catch (error) {
+                console.error('获取数据或发送数据失败:', error);
+              }
+            } else {
+              this.$message.error('未绑定博思id，无法同步2');
+            }
+          } else {
+            this.$message.error('请登陆博思获取博思token');
+          }
+
+
+        },
+
+
+        // 第三步 发布试卷
+        // 添加数据  发送API
+        async addHomework(transformedData) {
+          // console.log('token:', this.token);
+          const token = G.Storage.get('bearer_token')
+          const cleanedToken = token.replace(/^Bearer\s+/, ''); // 去掉 "Bearer " 前缀
+          try {
+            const response = await fetch('http://ims.rencaiya.vip/api/ims/imsExam/addExamPaper', {
+              method: 'POST',
+              headers: {
+                'Authorization': `${token}`, // 直接使用存储的 token
+                'Cookie': `token=${cleanedToken}`, // 直接使用存储的 token
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(transformedData) // 将参数转换为 JSON 字符串
+            });
+
+            if (!response.ok) {
+              throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            const data = await response.json(); // 解析响应数据
+            console.log('完整 API 响应:', data);
+
+            if (data.code === 200) {  // ✅ 正确检查 code 是否为 200
+              await this.syncBearserTopicId(); // ✅ 这里一定会执行
+            }
+
+
+          } catch (error) {
+            console.error('发送数据失败:', error);
+            throw error;
+          }
+        },
+
+
+        //  第四步
+        // 获取博思题目id列表
+        async syncBearserTopicId() {
+          try {
+            // const token = G.Storage.get('bearer_token')
+            // const userInfo = G.Storage.get('userInfo');
+            // console.log('userInfo:', userInfo);
+            
+            const token = G.Storage.get('userInfo').teacher.bearer_token;
+            // console.log('token:', token);
+            const cleanedToken = token.replace(/^Bearer\s+/i, '');
+            const PaperIdListUrl = `http://ims.rencaiya.vip/api/ims/imsExam/selectExamPaper?examName=&status=&pageNum=1&pageSize=999&_t=${Date.now()}`;
+
+            // 阶段1：获取试卷列表
+            const PaperIdListResponse = await fetch(PaperIdListUrl, {
+              method: 'GET',
+              headers: {
+                'Authorization': token,
+                'Cookie': `token=${cleanedToken}`,
+                'Content-Type': 'application/json'
+              }
+            });
+
+            if (!PaperIdListResponse.ok) {
+              throw new Error(`试卷列表请求失败: ${PaperIdListResponse.status}`);
+            }
+
+            const paperListData = await PaperIdListResponse.json();
+            // console.log('试卷列表原始数据:', paperListData);
+
+            // 数据校验
+            if (!paperListData?.data?.rows || !Array.isArray(paperListData.data.rows)) {
+              throw new Error('试卷列表数据结构异常');
+            }
+
+            // 处理试卷列表
+            const PaperIdListData = paperListData.data.rows
+              .map(paper => ({
+                paperId: String(paper.paperId || '').trim(),
+                paperName: String(paper.paperName || '未命名试卷').trim()
+              }))
+              .filter(paper => paper.paperId.length > 0);
+
+            console.log('有效试卷列表:', PaperIdListData);
+            // 阶段2：处理题目数据
+            const questionData = []; // 最终存储所有题目的数组
+            let processedCount = 0;
+            const validQuestions = []; // 有效题目存储
+            // 新增工具函数（可在类内或工具类中定义）
+            function cleanHtmlTags(html) {
+              if (!html) return '';
+              try {
+                // 两步清理：1.去除HTML标签 2.去除首尾空白
+                return html
+                  .replace(/<\/?p>/gi, '')   // 专门处理<p>标签
+                  .replace(/<[^>]+>/g, '')   // 处理其他HTML标签
+                  .trim();
+              } catch (e) {
+                console.error('HTML清理失败:', html);
+                return '';
+              }
+            }
+
+            for (const paper of PaperIdListData) {
+              try {
+                const startTime = Date.now();
+                const paperId = paper.paperId;
+                console.log(`开始处理试卷 [${++processedCount}/${PaperIdListData.length}] ${paperId}`);
+
+                // 请求题目数据
+                const examQuestionsUrl = `http://ims.rencaiya.vip/api/ims/imsExam/selectById?paperId=${paperId}&flag=2&_t=${Date.now()}`;
+                const examQuestionsResponse = await fetch(examQuestionsUrl, {
+                  method: 'GET',
+                  headers: {
+                    'Authorization': token,
+                    'Cookie': `token=${cleanedToken}`,
+                    'Content-Type': 'application/json'
+                  }
+                });
+
+                // 网络层校验
+                if (!examQuestionsResponse.ok) {
+                  console.warn(`[${paperId}] 请求失败: ${examQuestionsResponse.status}`);
+                  continue;
+                }
+
+                // 解析JSON
+                let responseData;
+                try {
+                  responseData = await examQuestionsResponse.json();
+                } catch (e) {
+                  console.error(`[${paperId}] JSON解析失败:`, await examQuestionsResponse.text());
+                  continue;
+                }
+
+                // 数据结构校验
+                const isValidStructure =
+                  responseData?.data?.questionList &&
+                  Array.isArray(responseData.data.questionList) &&
+                  responseData.data.questionList.every(qType =>
+                    Array.isArray(qType?.extractQuestionList)
+                  );
+
+                if (!isValidStructure) {
+                  console.warn(`[${paperId}] 数据结构异常:`, responseData);
+                  continue;
+                }
+                console.log(`[${paperId}] 数据结构校验通过`, responseData);
+
+
+                // 核心过滤逻辑
+                responseData.data.questionList?.forEach(questionType => {
+                  (questionType.extractQuestionList || []).forEach(q => {
+                    // 清理analysis字段
+                    const cleanAnalysis = cleanHtmlTags(q.analysis);
+
+                    if (cleanAnalysis) { // 同时过滤空内容
+                      validQuestions.push({
+                        ...q,
+                        analysis: cleanAnalysis, // 替换为清理后的内容
+                      });
+                    }
+                  });
+                });
+
+
+              } catch (error) {
+                console.error(`[${paper.paperId}] 处理流程异常:`, error);
+              }
+            }
+            console.log('有效题目统计:', {
+              total: validQuestions.length,
+              sample: validQuestions.slice(0, 3)
+            });
+
+            // 最终处理结果
+            const result = validQuestions.map(q => ({
+              spTopicId: q.analysis,
+              iflysseTopicId: q.questionId,
+              userId: G.Storage.get('userInfo').id,
+            }));
+
+            console.log('最终处理结果:', result);
+            await this.sendIflyTopicId(result);
+
+          } catch (error) {
+            console.error('全局异常:', error);
+            return {
+              success: false,
+              error: error.message
+            };
+          }
+
+
+        },
+
+        // 第五步
+        // 关联博思题目id和本地题目id
+        async sendIflyTopicId(result) {
+          try {
+            const response = await G.post('{JAVAURL}/iflysse-topic/batch', result);
+
+
+            // 检查返回结果是否有错误
+            if (response.errorMsg) {
+              // console.error('同步博思题目id失败:', response.errorMsg);
+              return;
+            }
+            if (response.status == "200") {
+              await this.getPracticeIflysseTopicId();
+            } else if (response.status == "201") {
+              await this.getPracticeIflysseTopicId();
+            } else {
+              // console.log('同步博思题目id失败');
+            }
+
+          } catch (error) {
+            this.$message.error('发送博思id失败');
+            console.error('发送博思id失败', error);
+            throw error;
+          }
+        },
+
+
+        // 第六步
+        // 根据practiceId 获取到practiceId对应的topicId
+        async getPracticeIflysseTopicId() {
+          const row = G.Storage.get('row');
+          // console.log('row', row);
+
+
+          try {
+            const res = await G.get('/v1/dataset', {
+              id: '1901463014960402432',
+              // sp_course_id: sp_course_id,
+              // sp_students_id: sp_students_id,
+              // sp_practice_id: row.id,
+              sp_practice_id: row.id
+            });
+            // 确保 res 存在且是数组
+            if (res && Array.isArray(res)) {
+              // 提取 questionIds
+              const questionIds = res.map(item => item.iflysse_topic_id).join(',');
+              G.Storage.set('questionIds', questionIds)
+
+
+              // 存储当前行数据
+              this.selectedRow = row;
+              // 打开发布弹窗
+              this.publishDialogVisible = true;
+            } else {
+              console.error('返回数据格式异常:', res);
+              return null;
+            }
+          } catch (error) {
+            this.$message.error('获取博思id失败');
+            console.error('获取博思id失败', error);
+            throw error;
+          }
+        },
+
+        // 第七步
+        // 确认发布方法
+        async confirmPublish() {
+          // 表单验证
+          if (!this.publishForm.submitTime) {
+            this.$message.warning("请选择截止时间");
+            return;
+          }
+          const row = G.Storage.get('row')
+          const questionIds = G.Storage.get('questionIds')
+          // 构造参数
+          const param1 = {
+            homeworkType: 1,
+            homeworkStyle: 2,
+            imsCourseId: this.iflysseCourseId,
+            questionOrder: "1",
+            optionOrder: "1",
+            params: {},
+            questionSource: "1",
+            homeworkScope: "1",
+            homeworkName: row ? row.name : "",
+            submitTime: this.publishForm.submitTime,
+            questionIds: questionIds, // 使用获取到的 questionIds
+          };
+
+          try {
+            console.log("构造的发布参数:", param1);
+
+            // 这里可以调用 API 发布作业
+            await this.sendExamPaper(param1);
+
+            this.$message.success("作业发布成功");
+            this.publishDialogVisible = false;
+            G.Storage.remove('quesitonIds');
+            G.Storage.remove('row');
+            // this.handleCancel();
+          } catch (error) {
+            console.error("发布失败:", error);
+            this.$message.error("作业发布失败");
+          }
+        },
+
+
+        // 第八步
+        // 发布作业 API
+        async sendExamPaper(param1) {
+          const token = G.Storage.get('bearer_token')
+          const cleanedToken = token.replace(/^Bearer\s+/, ''); // 去掉 "Bearer " 前缀
+          try {
+            const response = await fetch('http://ims.rencaiya.vip/api/ims/homework/insertHomework', {
+              method: 'POST',
+              headers: {
+                'Authorization': `${token}`, // 直接使用存储的 token
+                'Cookie': `token=${cleanedToken}`, // 直接使用存储的 token
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify(param1) // 将参数转换为 JSON 字符串
+            });
+
+            if (!response.ok) {
+              throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            const data = await response.json(); // 解析响应数据
+            console.log('完整 API 响应:', data);
+            if (data.code === 200) {
+              G.Storage.remove('quesitonIds');
+              this.$message.success("作业发布成功");
+            }
+
+          } catch (error) {
+            console.error('发送数据失败:', error);
+            throw error;
+          }
+        },
+        async getBearerToken(userInfo) {
+          try {
+            const res = await G.get('/api/model/sp_teacher', { id: userInfo.userId });
+
+            if (res) { // 检查res是否存在
+              console.log('res', res);
+              if (res.bearer_token !== null && res.bearer_token !== '') { // 修正此处
+                // 清理Bearer前缀（如果有）
+                const cleanedToken = res.bearer_token.replace(/^Bearer\s+/, '');
+                G.Storage.set('bearer_token', cleanedToken);
+                console.log('博思token获取成功', cleanedToken);
+              } else {
+                G.Storage.set('bearer_token', '');
+                console.log('博思token为空，请登录博思获取token');
+              }
+            } else {
+              this.$message.error('获取token失败');
+            }
+          } catch (error) {
+            console.error('获取token失败:', error);
+            throw error;
+          }
+        },
+        async getYuketangCourseId() {
+          const courseId = sessionStorage.getItem('courseId')
+          const res = await G.get('/api/model/sp_yuketang_course_info', { sp_course_id: courseId })
+          console.log('res', res);
+
+          // 检查响应是否为数组且包含元素
+          if (Array.isArray(res) && res.length > 0) {
+            // 从第一个元素中获取所需字段
+            this.yktCourseId = res[0].course_id;
+            console.log('course_id', this.yktCourseId);
+          } else {
+            // this.$message.error('获取课程ID失败：未找到关联记录');
+          }
+        },
+        //___________________________刘航定义_______________________________________________
+        getResult(practiceId) {
+          console.log("practiceId", practiceId);
+          this.$message({
+            type: 'success',
+            message: '正在生成报告请耐心等待'
+          });
+          // 构造请求
+          let JAVAURL = G.Storage.get('JAVAURL')
+          fetch(JAVAURL + '/sp-course/createWordPractice', {
+            method: 'POST', // 使用 POST 请求
+            headers: {
+              'Content-Type': 'application/json', // 指定发送 JSON 格式
+            },
+            body: practiceId, // 将对象转为 JSON 字符串
+          })
+            .then(response => {
+              if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+              }
+              return response.blob(); // 获取文件数据
+            })
+            .then(blob => {
+              // 创建 Blob 对象的 URL
+              const url = window.URL.createObjectURL(blob);
+              // 创建一个 <a> 元素用于下载
+              const a = document.createElement('a');
+              a.href = url;
+              // 设置文件名（可以根据后端返回的文件名动态设置）
+              a.download = '作业总结.docx'; // 自定义文件名
+              document.body.appendChild(a);
+              // 触发下载
+              a.click();
+              // 移除临时的 <a> 元素
+              document.body.removeChild(a);
+              // 释放 Blob URL
+              window.URL.revokeObjectURL(url);
+              console.log('文件下载成功');
+            })
+            .catch(error => {
+              console.error('发送失败:', error);
+            });
+        },
+        //___________________________刘航定义_______________________________________________
+
+
+
+      },
+      mounted() {
+        // 获取存储值并确保非null/undefined时才显示按钮
+        console.log('course', JSON.parse(sessionStorage.getItem('course')));
+
+        const iflysseVal = JSON.parse(sessionStorage.getItem('course')).iflysse_course_id;
+        console.log('iflysseVal', iflysseVal);
+
+        this.iflysseCourseId = iflysseVal && iflysseVal !== 'null' ? JSON.parse(iflysseVal) : null;
+        console.log('iflysseCourseId', this.iflysseCourseId);
+
+        const userInfo = G.Storage.get('userInfo');
+        this.getYuketangCourseId();
+        this.getBearerToken(userInfo);
+        this.getList();
+        // this.getBearerToken();
+      }
+    });
+  })(Y)
+</script>
+<style scoped>
+  .dialog-container {
+    display: flex;
+    gap: 20px;
+  }
+
+  .selection-pane {
+    flex: 3;
+  }
+
+  .selected-pane {
+    flex: 2;
+    border-left: 1px solid #ebeef5;
+    padding-left: 20px;
+  }
+
+  .selected-list {
+    max-height: 500px;
+    overflow-y: auto;
+  }
+
+  .selected-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+  }
+
+  .selected-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+  }
+
+  .header-title {
+    display: flex;
+    align-items: baseline;
+  }
+
+  .selected-count {
+    color: #909399;
+    font-size: 13px;
+  }
+
+  .text-ellipsis {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .empty-tip {
+    color: #999;
+    text-align: center;
+    padding: 20px;
+  }
+
+  /* 确保表格容器自适应 */
+  .el-dialog__body {
+    padding: 20px;
+  }
+
+  /* 表格列内容溢出处理 */
+  .text-ellipsis {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 分页样式调整 */
+  .pagination-wrapper {
+    margin-top: 15px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .dialog-footer {
+    text-align: right;
+  }
+
+  /* 作业名称列样式优化 */
+  .assignment-name {
+    display: inline-block;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: keep-all;
+  }
+
+  /* 表格容器样式优化 */
+  .el-table {
+    table-layout: fixed;
+  }
+
+  /* 确保表格行高度一致 */
+  .el-table .el-table__row {
+    height: 50px;
+  }
+
+  /* 表格单元格内容垂直居中 */
+  .el-table .el-table__cell {
+    vertical-align: middle;
+  }
+
+  /* 自定义搜索表单样式，覆盖组件继承的样式 */
+  .practice-search-form {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 16px 16px;
+    padding: 8px 0;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* 搜索表单输入框容器 */
+  .search-inputs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 200px;
+  }
+
+  /* 搜索表单输入框 */
+  .search-input {
+    flex: 1;
+    max-width: 300px;
+  }
+
+  /* 搜索表单按钮容器 */
+  .search-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .practice-page {
+    height: calc(100vh - 60px);
+    padding: 0 0 16px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: auto;
+  }
+
+  .table-wrapper {
+    flex: 1;
+    min-height: 0;
+    margin: 0 16px;
+    overflow: auto;
+  }
+
+  .pagination-wrapper {
+    margin: 0 16px 8px;
+  }
+
+  .op-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+</style>

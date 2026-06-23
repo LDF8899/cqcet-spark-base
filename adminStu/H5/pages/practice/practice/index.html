@@ -1,0 +1,3045 @@
+<template>
+  <!-- Monaco Editor CSS - 使用更稳定的版本和CDN -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/monaco-editor@0.34.1/min/vs/editor/editor.main.css" onerror="this.onerror=null;this.href='https://unpkg.com/monaco-editor@0.34.1/min/vs/editor/editor.main.css';">
+  <!-- Monaco Editor Loader Script -->
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.34.1/min/vs/loader.js" onerror="document.head.appendChild(Object.assign(document.createElement('script'),{src:'https://unpkg.com/monaco-editor@0.34.1/min/vs/loader.js'}))"></script>
+
+  <master activenum="3" :title="dynamicTitle">
+    <div class="exam-page">
+      <div class="exam-content">
+        <!-- 校验状态 -->
+        <div v-if="isValidating" class="validating-container">
+          <div class="loading-spinner"></div>
+          <p>正在验证权限，请稍候...</p>
+        </div>
+        
+        <div v-else-if="!isLoading" class="exam-header">
+          <h1 class="exam-title">{{ data.practice.name || '错题再练' }}</h1>
+          <div class="exam-info">
+            <span>创建时间：{{ practice.createTimeString || new Date().toLocaleString() }}</span>
+            <span>作业类型：{{ getPracticeType(practice.type) }}</span>
+            <span>备注：{{ practice.remark || '无' }}</span>
+            <span>题目数量：{{ totalQuestions }} 题</span>
+            <span>满分：{{ totalScore }} 分</span>
+          </div>
+        </div>
+
+        <div v-if="!isValidating && questions && questions.length > 0" class="question-list">
+          <div v-for="(question, index) in questions" :key="index" class="question-item"
+               :id="'question-' + index"
+               :class="{ 'active-question': currentQuestion === index }">
+            <div class="question-type">
+              <span>{{ getTypeLabel(question.type) }}</span>
+              第{{ index + 1 }}题 {{ question.grade }}分
+            </div>
+
+            <p class="question-text">{{ question.question }}</p>
+
+            <!-- 只有当options存在且有长度时才显示选项 -->
+            <div v-if="question.options && question.options.length > 0"
+                 v-for="(option, oIndex) in question.options"
+                 :key="oIndex"
+                 :class="[ 
+                  'option-item', 
+                  { 
+                    selected: isOptionSelected(question, option), 
+                    correct: showCorrect && option === question.answer 
+                  } 
+                ]"
+                 @click="selectOption(option, question)">
+              <span class="option-text">{{ option }}</span>
+              <span v-if="isOptionSelected(question, option)" class="checkmark">✓</span>
+            </div>
+
+            <div v-if="question.type == 4" class="fill-input">
+              <input type="text" :value="getAnswer(index)" @input="setAnswer(index, $event.target.value)" @keydown.enter="handleEnterKey(question)"
+                     :placeholder="getPlaceholder(question)" />
+            </div>
+
+            <div v-if="question.type == 5" class="essay-input">
+              <el-input
+                      type="textarea"
+                      :autosize="{ minRows: 3, maxRows: 6 }"
+                      :value="getAnswer(index)"
+                      @input="setAnswer(index, $event)"
+                      :placeholder="getPlaceholder(question)"
+                      @keydown.native.enter.shift.exact.prevent="handleEnterKey(question)"
+                      class="custom-textarea"
+              ></el-input>
+            </div>
+
+            <div v-if="question.type == 6" class="programming-input">
+              <div class="editor-header">
+                <div class="language-section">
+                  <span class="language-label" :id="'language-label-' + index">{{ getProgrammingLanguage(question) }}</span>
+                  <!-- 暂时隐藏语言选择器 -->
+                  <!-- <select @change="switchLanguage(index, $event.target.value)" class="language-selector">
+                    <option value="javascript">JavaScript</option>
+                    <option value="python">Python</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C++</option>
+                    <option value="csharp">C#</option>
+                    <option value="html">HTML</option>
+                    <option value="markdown">Markdown</option>
+                  </select> -->
+                </div>
+                <div class="editor-controls">
+                  <button @click="resetCode(index)" class="reset-btn" title="重置为默认模板">重置</button>
+                  <button @click="formatCode(index)" class="format-btn">格式化</button>
+                  <button @click="toggleFullscreen(index)" class="fullscreen-btn" :title="isFullscreen[index] ? '退出全屏' : '全屏编辑'">
+                    <i v-if="!isFullscreen[index]" class="el-icon-full-screen"></i>
+                    <i v-else class="el-icon-close"></i>
+                  </button>
+                </div>
+              </div>
+              <div :id="'monaco-editor-' + index" class="monaco-editor-container">
+                <div class="loading-text">正在加载代码编辑器...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 添加加载状态提示 -->
+        <div v-else-if="!isValidating && isLoading" class="loading-container">
+          <div class="loading-spinner"></div>
+          <p>正在加载题目，请稍候...</p>
+        </div>
+
+        <!-- 添加空状态提示 -->
+        <div v-else-if="!isValidating && !isLoading" class="empty-state">
+          <p>未找到题目数据。请确认练习ID是否正确。</p>
+          <button @click="reload" class="reload-button">重新加载</button>
+        </div>
+      </div>
+
+      <div v-if="!isValidating" class="right-sidebar">
+        <div class="sidebar-box">
+          <div class="progress-section">
+            <span class="progress-text">答题卡 ({{ completedCount }}/{{ totalQuestions }})</span>
+          </div>
+
+          <div class="question-nav">
+            <div v-for="(q, index) in questions" :key="index"
+                 :class="['question-dot', currentQuestion === index ? 'active' : '', isQuestionAnswered(q) ? 'completed' : '']"
+                 @click="scrollToQuestion(index)">
+              {{ index + 1 }}
+            </div>
+          </div>
+          <div class="progress-button" @click="handleSubmit">
+            提交
+          </div>
+          <el-dialog title="确认提交" :visible.sync="showConfirmDialog" width="30%" :before-close="cancelSubmit"
+                     :modal="false">
+            <span>您确定要提交答案吗？提交后无法修改。</span>
+            <span slot="footer" class="dialog-footer">
+              <button class="cancel-btn" @click="cancelSubmit">取消</button>
+              <button class="confirm-btn" @click="confirmSubmit">确认提交</button>
+            </span>
+          </el-dialog>
+        </div>
+      </div>
+    </div>
+  </master>
+</template>
+
+
+
+<script type="text/javascript">
+  (function (G) {
+    var _this = null;
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master",
+        "modal": "/components/Modal/Modal"
+      },
+      "navigationBarTitleText": "答题页面",
+      "enablePullDownRefresh": true
+    }, {
+      data: {
+        showConfirmDialog: false,
+        dynamicTitle: "错题再练",
+        currentQuestion: 0,
+        questions: [],
+        userAnswers: {},
+        totalQuestions: 0,
+        totalScore: 0,
+        practice: {},
+        practiceId: "",
+        isConfirming: false,
+        isOnline: navigator.onLine,
+        showCorrect: false,
+        lastSaveTime: null,
+        data: { practice: { name: "错题再练" } },
+        isLoading: true,
+        debugData: null,
+        isManualScroll: false, // 添加手动滚动标志
+        isValidating: true, // 新增校验状态
+
+        // Monaco Editor 相关数据
+        monacoInstance: null,
+        editors: {}, // 存储每个编辑器的实例
+        editorLanguages: {}, // 存储每个编辑器的当前语言
+        editorInitialized: false,
+        currentTheme: 'vs-dark',
+
+        // 全屏状态管理
+        isFullscreen: {}, // 存储每个编辑器的全屏状态
+        fullscreenEditor: null, // 当前全屏的编辑器索引
+      },
+      methods: {
+        // 获取用户信息
+        getUserInfo() {
+          let user = {};
+          let userInfo = {};
+          
+          try {
+            user = JSON.parse(G.Storage.get('user') || '{}');
+          } catch (e) {
+            console.warn('用户信息解析失败:', e);
+            user = {};
+          }
+          
+          try {
+            userInfo = JSON.parse(sessionStorage.getItem('user') || '{}');
+          } catch (e) {
+            console.warn('会话用户信息解析失败:', e);
+            userInfo = {};
+          }
+          
+          const studentId = (userInfo && userInfo.stu) 
+            ? userInfo.stu.student_id 
+            : (user.stu ? user.stu.student_id : null);
+          
+          return {
+            user,
+            userInfo,
+            studentId
+          };
+        },
+
+        // 校验作业课程关联性
+        async validatePracticeCourse(practiceId) {
+          try {
+            const result = await G.get('/api/model/sp_practice', { id: practiceId });
+            
+            // 处理不同的API响应格式
+            let practice;
+            if (Array.isArray(result)) {
+              // 如果返回的是数组
+              if (result.length === 0) {
+                return {
+                  valid: false,
+                  message: '作业不存在',
+                  code: 'PRACTICE_NOT_EXISTS'
+                };
+              }
+              practice = result[0];
+            } else if (result && typeof result === 'object') {
+              // 如果返回的是对象
+              practice = result;
+            } else {
+              // 如果返回的是null或其他无效数据
+              return {
+                valid: false,
+                message: '作业不存在',
+                code: 'PRACTICE_NOT_EXISTS'
+              };
+            }
+            
+            if (!practice || !practice.id) {
+              return {
+                valid: false,
+                message: '作业数据无效',
+                code: 'PRACTICE_DATA_INVALID'
+              };
+            }
+            
+            let currentCourse;
+            try {
+              currentCourse = JSON.parse(sessionStorage.getItem('course') || '{}');
+            } catch (e) {
+              return {
+                valid: false,
+                message: '课程信息格式错误',
+                code: 'COURSE_INFO_INVALID'
+              };
+            }
+            
+            // 判断使用哪个课程ID进行比较
+            const courseIdToCompare = currentCourse.sp_course_id || currentCourse.id;
+            
+            if (!currentCourse || (!currentCourse.id && !currentCourse.sp_course_id)) {
+              return {
+                valid: false,
+                message: '无法获取当前课程信息',
+                code: 'COURSE_INFO_MISSING'
+              };
+            }
+            
+            if (practice.sp_course_id !== courseIdToCompare) {
+              return {
+                valid: false,
+                message: '该作业不属于当前课程',
+                code: 'PRACTICE_COURSE_MISMATCH'
+              };
+            }
+            
+            // 如果是自主练习(type=6)，需要额外校验是否属于当前学生
+            if (practice.type === '6' || practice.type === 6) {
+              console.log('检测到自主练习，需要校验学生身份');
+              
+              // 获取当前学生信息
+              let currentStudentNo;
+              try {
+                const userStr = G.Storage.get('user') || sessionStorage.getItem('user');
+                const user = JSON.parse(userStr);
+                // 作业的create_by存储的是学号，所以这里要用学号来比较
+                currentStudentNo = user?.stu?.student_id || user?.sp_student_no || user?.studentNo || user?.username || user?.account;
+                console.log('当前学生学号:', currentStudentNo);
+                console.log('完整用户信息:', user);
+              } catch (e) {
+                console.error('获取学生信息失败:', e);
+                return {
+                  valid: false,
+                  message: '无法获取学生信息',
+                  code: 'STUDENT_INFO_MISSING'
+                };
+              }
+              
+              if (!currentStudentNo) {
+                return {
+                  valid: false,
+                  message: '学生学号信息缺失',
+                  code: 'STUDENT_NO_MISSING'
+                };
+              }
+              
+              // 校验作业创建者是否为当前学生
+              const practiceCreator = practice.create_by;
+              console.log('作业创建者校验:', {
+                practiceCreator: practiceCreator,
+                currentStudentNo: currentStudentNo,
+                isMatch: practiceCreator === currentStudentNo
+              });
+              
+              if (practiceCreator !== currentStudentNo) {
+                console.warn('自主练习不属于当前学生!', {
+                  practiceCreator: practiceCreator,
+                  currentStudentNo: currentStudentNo
+                });
+                return {
+                  valid: false,
+                  message: '该自主练习不属于当前学生',
+                  code: 'PRACTICE_STUDENT_MISMATCH'
+                };
+              }
+              
+              console.log('自主练习学生身份校验通过');
+            }
+            
+            return {
+              valid: true,
+              practice: practice
+            };
+          } catch (error) {
+            console.error('校验作业课程关联性失败:', error);
+            return {
+              valid: false,
+              message: '校验失败，请稍后重试',
+              code: 'VALIDATION_ERROR'
+            };
+          }
+        },
+
+        // 校验作业完成状态
+        async validatePracticeStatus(practiceId, studentId) {
+          try {
+            // 检查是否已完成（sp_practice_record表中是否有记录）
+            const recordResult = await G.get('/api/model/sp_practice_record', {
+              sp_practice_id: practiceId,
+              sp_students_id: studentId
+            });
+            
+            if (recordResult && recordResult.length > 0) {
+              return {
+                valid: false,
+                status: 'completed',
+                message: '您已经完成了这个作业',
+                code: 'PRACTICE_COMPLETED'
+              };
+            }
+            
+            // 检查是否在批改中（sp_practice_grade表有记录但record表无记录）
+            const gradeResult = await G.get('/api/model/sp_practice_grade', {
+              sp_practice_id: practiceId,
+              sp_students_id: studentId
+            });
+            
+            if (gradeResult && gradeResult.length > 0) {
+              return {
+                valid: false,
+                status: 'grading',
+                message: '您的作业正在批改中，请等待批改完成',
+                code: 'PRACTICE_GRADING'
+              };
+            }
+            
+            return {
+              valid: true,
+              status: 'available'
+            };
+          } catch (error) {
+            console.error('校验作业状态失败:', error);
+            return {
+              valid: false,
+              message: '校验失败，请稍后重试',
+              code: 'VALIDATION_ERROR'
+            };
+          }
+        },
+
+        // 综合校验方法
+        async validatePracticeAccess(practiceId) {
+          const { studentId } = this.getUserInfo();
+          
+          if (!studentId) {
+            return {
+              valid: false,
+              message: '无法获取学生信息，请重新登录',
+              code: 'NO_STUDENT_INFO'
+            };
+          }
+          
+          // 校验作业课程关联性
+          const courseValidation = await this.validatePracticeCourse(practiceId);
+          if (!courseValidation.valid) {
+            return courseValidation;
+          }
+          
+          // 校验作业完成状态
+          const statusValidation = await this.validatePracticeStatus(practiceId, studentId);
+          if (!statusValidation.valid) {
+            return statusValidation;
+          }
+          
+          return {
+            valid: true,
+            practice: courseValidation.practice
+          };
+        },
+
+        // 校验并加载练习
+        async validateAndLoadPractice() {
+          try {
+            const validation = await this.validatePracticeAccess(this.practiceId);
+            if (!validation.valid) {
+              this.$message.error(validation.message);
+              this.isLoading = false;
+              this.isValidating = false;
+              
+              // 延迟跳转，让用户看到错误信息
+              setTimeout(() => {
+                G.$go('/pages/indexWork/index', false, true);
+              }, 2000);
+              return;
+            }
+            
+            // 校验通过，加载题目
+            this.isValidating = false;
+            this.getList(this.practiceId);
+          } catch (error) {
+            console.error('校验失败:', error);
+            this.$message.error('页面加载失败，请重试');
+            this.isLoading = false;
+            this.isValidating = false;
+            
+            setTimeout(() => {
+              G.$go('/pages/indexWork/index', false, true);
+            }, 2000);
+          }
+        },
+
+        reload() {
+          this.isLoading = true;
+          this.getList(this.practiceId);
+        },
+
+        // 调试数据用
+        debugLog(item, label) {
+          console.log(`[DEBUG ${label}]:`, item);
+          return item;
+        },
+
+        setupScrollListener() {
+          const container = document.querySelector('.exam-content');
+          const questions = Array.from(document.querySelectorAll('.question-item'));
+
+          if (!container || questions.length === 0) {
+            console.log('container1:', container);
+            console.log('questions1:', questions);
+            console.error('Container or questions not found');
+            return;
+          }
+
+          let isScrolling = false;
+
+          const handleScroll = () => {
+            if (isScrolling) return;
+            isScrolling = true;
+
+            requestAnimationFrame(() => {
+              const containerRect = container.getBoundingClientRect();
+              const containerCenterY = containerRect.top + containerRect.height / 2;
+
+              let closestQuestion = null;
+              let minDistance = Infinity;
+
+              questions.forEach((question, index) => {
+                const rect = question.getBoundingClientRect();
+                const questionCenterY = rect.top + rect.height / 2;
+                const distance = Math.abs(questionCenterY - containerCenterY);
+
+                if (index === 0 && rect.top >= containerRect.top && rect.top <= containerRect.top + 100) {
+                  closestQuestion = 0;
+                  return;
+                }
+
+                if (index === questions.length - 1 && rect.bottom <= containerRect.bottom && rect.bottom >= containerRect.bottom - 100) {
+                  closestQuestion = questions.length - 1;
+                  return;
+                }
+
+                if (distance < minDistance) {
+                  minDistance = distance;
+                  closestQuestion = index;
+                }
+              });
+
+              if (closestQuestion !== null && closestQuestion !== this.currentQuestion) {
+                this.currentQuestion = closestQuestion;
+              }
+
+              isScrolling = false;
+            });
+          };
+
+          container.addEventListener('scroll', handleScroll);
+          this.$once('hook:beforeDestroy', () => {
+            container.removeEventListener('scroll', handleScroll);
+          });
+        },
+
+        getPlaceholder(question) {
+          switch (parseInt(question.type)) {
+            case 4:
+              return "请输入填空答案，多个答案用分号分隔";
+            case 5:
+              return "请输入详细回答（不少于50字）";
+            case 6:
+              return "请输入您的代码实现...";
+            default:
+              return "请输入答案";
+          }
+        },
+
+        // Monaco Editor 相关方法
+        getProgrammingLanguage(question) {
+          // 优先从 options_lev 字段读取编程语言
+          if (question.options_lev) {
+            console.log(`getProgrammingLanguage: options_lev = "${question.options_lev}"`);
+            const language = question.options_lev.toString().toLowerCase();
+
+            // 检查是否包含多种语言（用/分隔）
+            if (language.includes('/')) {
+              const languages = language.split('/').map(lang => lang.trim());
+
+              // 映射语言名称
+              const languageMap = {
+                'css': 'CSS',
+                'html': 'HTML',
+                'javascript': 'JavaScript',
+                'js': 'JavaScript',
+                'python': 'Python',
+                'py': 'Python',
+                'java': 'Java',
+                'cpp': 'C++',
+                'c++': 'C++',
+                'csharp': 'C#',
+                'c#': 'C#',
+                'markdown': 'Markdown'
+              };
+
+              // 将多个语言组合成显示名称
+              const displayLanguages = languages.map(lang => languageMap[lang] || lang);
+
+              // 特殊处理常见的多语言组合
+              if (languages.includes('html') && languages.includes('css') && languages.includes('javascript')) {
+                return 'HTML+CSS+JS';
+              } else if (languages.includes('html') && languages.includes('css')) {
+                return 'HTML+CSS';
+              } else {
+                return displayLanguages.join('+');
+              }
+            } else {
+              // 单个语言的情况
+              const languageMap = {
+                'css': 'CSS',
+                'html': 'HTML',
+                'javascript': 'JavaScript',
+                'js': 'JavaScript',
+                'python': 'Python',
+                'py': 'Python',
+                'java': 'Java',
+                'cpp': 'C++',
+                'c++': 'C++',
+                'csharp': 'C#',
+                'c#': 'C#',
+                'markdown': 'Markdown',
+                // 多语言组合
+                'html+css': 'HTML+CSS',
+                'html+css+js': 'HTML+CSS+JS',
+                'html+css+javascript': 'HTML+CSS+JS',
+                'web': 'HTML+CSS+JS',
+                'frontend': 'HTML+CSS+JS'
+              };
+
+              if (languageMap[language]) {
+                console.log(`getProgrammingLanguage: 找到匹配的语言映射 "${language}" -> "${languageMap[language]}"`);
+                return languageMap[language];
+              }
+
+              // 如果没有找到匹配的语言，返回原始语言（首字母大写）
+              const fallbackLanguage = language.charAt(0).toUpperCase() + language.slice(1);
+              console.log(`getProgrammingLanguage: 未找到匹配，使用默认值 "${language}" -> "${fallbackLanguage}"`);
+              return fallbackLanguage;
+            }
+          }
+
+          // 如果 options_lev 没有指定语言，则从题目内容判断
+          const questionText = question.question || '';
+          if (questionText.toLowerCase().includes('html') && questionText.toLowerCase().includes('css')) {
+            return 'HTML+CSS';
+          } else if (questionText.toLowerCase().includes('html') && questionText.toLowerCase().includes('css') && (questionText.toLowerCase().includes('javascript') || questionText.toLowerCase().includes('js'))) {
+            return 'HTML+CSS+JS';
+          } else if (questionText.toLowerCase().includes('python') || questionText.toLowerCase().includes('py')) {
+            return 'Python';
+          } else if (questionText.toLowerCase().includes('javascript') || questionText.toLowerCase().includes('js')) {
+            return 'JavaScript';
+          } else if (questionText.toLowerCase().includes('java')) {
+            return 'Java';
+          } else if (questionText.toLowerCase().includes('c++') || questionText.toLowerCase().includes('cpp')) {
+            return 'C++';
+          } else if (questionText.toLowerCase().includes('c#')) {
+            return 'C#';
+          } else if (questionText.toLowerCase().includes('css')) {
+            return 'CSS';
+          } else if (questionText.toLowerCase().includes('html')) {
+            return 'HTML';
+          } else {
+            return 'JavaScript'; // 默认使用JavaScript
+          }
+        },
+
+        // 检查是否为多语言组合题
+        isMultiLanguageQuestion(question) {
+          const language = this.getProgrammingLanguage(question);
+          // 只有当语言包含+号或者是特定的多语言组合时才认为是多语言题
+          return language.includes('+');
+        },
+
+        // 获取多语言组合的默认代码
+        getMultiLanguageDefaultCode(language) {
+          const templates = {
+            'HTML+CSS': 'HTML+CSS组合题模板 - 请在此处编写您的HTML和CSS代码',
+            'HTML+CSS+JS': 'HTML+CSS+JavaScript组合题模板 - 请在此处编写您的HTML、CSS和JavaScript代码'
+          };
+
+          return templates[language] || templates['HTML+CSS+JS'];
+        },
+
+        // 预检查Monaco Editor资源可用性
+        preCheckMonacoResources() {
+          console.log('预检查Monaco Editor资源可用性...');
+          
+          // 检查loader.js是否已加载
+          const checkLoader = () => {
+            if (typeof require !== 'undefined' && require.config) {
+              console.log('Monaco Editor loader 预检查通过');
+              return;
+            }
+            
+            // 如果loader没有加载，尝试手动加载
+            console.warn('Monaco Editor loader 未加载，尝试手动加载...');
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/monaco-editor@0.34.1/min/vs/loader.js';
+            script.onload = () => {
+              console.log('Monaco Editor loader 手动加载成功');
+            };
+            script.onerror = () => {
+              console.error('Monaco Editor loader 手动加载失败');
+              // 尝试备用CDN
+              const backupScript = document.createElement('script');
+              backupScript.src = 'https://unpkg.com/monaco-editor@0.34.1/min/vs/loader.js';
+              backupScript.onload = () => {
+                console.log('Monaco Editor loader 备用CDN加载成功');
+              };
+              backupScript.onerror = () => {
+                console.error('Monaco Editor loader 所有CDN都加载失败');
+              };
+              document.head.appendChild(backupScript);
+            };
+            document.head.appendChild(script);
+          };
+          
+          // 延迟检查，确保页面资源加载完成
+          setTimeout(checkLoader, 1000);
+        },
+
+        // 等待 Monaco Editor 加载 - 优化版本
+        async waitForMonaco() {
+          return new Promise((resolve, reject) => {
+            // 设置总超时时间为30秒
+            const totalTimeout = setTimeout(() => {
+              console.error('Monaco Editor 总加载超时（30秒），使用降级方案');
+              this.handleMonacoLoadFailure();
+              reject(new Error('Monaco Editor 加载总超时'));
+            }, 30000);
+
+            let attempts = 0;
+            const maxAttempts = 50; // 减少检查次数，每次间隔200ms，总共10秒检查时间
+            
+            console.log('开始加载 Monaco Editor...');
+
+            const checkMonaco = () => {
+              attempts++;
+              console.log(`尝试 ${attempts}/${maxAttempts}: 检查 Monaco Editor...`);
+
+              // 检查是否已经有全局的 monaco 对象（优先检查）
+              if (typeof window.monaco !== 'undefined') {
+                console.log('发现全局 Monaco Editor 对象');
+                clearTimeout(totalTimeout);
+                this.monacoInstance = window.monaco;
+                this.editorInitialized = true;
+                resolve();
+                return;
+              }
+
+              // 检查全局的 require 函数（Monaco Loader）
+              if (typeof require !== 'undefined' && require.config) {
+                console.log('Monaco Editor loader 已加载，配置路径...');
+                clearTimeout(totalTimeout);
+
+                try {
+                  // 尝试多个CDN源 - 使用更稳定的版本，优先使用jsDelivr
+                  const cdnSources = [
+                    'https://cdn.jsdelivr.net/npm/monaco-editor@0.34.1/min/vs',
+                    'https://unpkg.com/monaco-editor@0.34.1/min/vs',
+                    'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.34.1/min/vs'
+                  ];
+                  
+                  let currentCdnIndex = 0;
+                  
+                  const tryLoadWithCdn = (cdnUrl) => {
+                    console.log(`尝试从 CDN 加载 Monaco Editor: ${cdnUrl}`);
+                    
+                    // 为每个CDN设置独立超时
+                    const cdnTimeout = setTimeout(() => {
+                      console.error(`CDN ${cdnUrl} 加载超时`);
+                      currentCdnIndex++;
+                      if (currentCdnIndex < cdnSources.length) {
+                        console.log(`尝试备用 CDN (${currentCdnIndex + 1}/${cdnSources.length})`);
+                        tryLoadWithCdn(cdnSources[currentCdnIndex]);
+                      } else {
+                        console.error('所有 CDN 源都加载失败');
+                        reject(new Error('Monaco Editor 加载失败: 所有CDN源都不可用'));
+                      }
+                    }, 10000); // 每个CDN最多等待10秒
+                    
+                    try {
+                      // 清除之前的配置
+                      if (require.s && require.s.contexts) {
+                        Object.keys(require.s.contexts).forEach(key => {
+                          if (key !== '_') {
+                            delete require.s.contexts[key];
+                          }
+                        });
+                      }
+
+                      // 配置 Monaco Editor 路径
+                      require.config({
+                        paths: {
+                          vs: cdnUrl
+                        },
+                        // 添加超时配置
+                        waitSeconds: 8,
+                        // 添加错误处理
+                        onError: function(err) {
+                          console.error('RequireJS 加载错误:', err);
+                          clearTimeout(cdnTimeout);
+                          currentCdnIndex++;
+                          if (currentCdnIndex < cdnSources.length) {
+                            console.log(`尝试备用 CDN (${currentCdnIndex + 1}/${cdnSources.length})`);
+                            setTimeout(() => tryLoadWithCdn(cdnSources[currentCdnIndex]), 500);
+                          } else {
+                            console.error('所有 CDN 源都加载失败');
+                            reject(new Error('Monaco Editor 加载失败: 所有CDN源都不可用'));
+                          }
+                        }
+                      });
+
+                      // 加载 Monaco Editor
+                      require(['vs/editor/editor.main'], (monaco) => {
+                        console.log('Monaco Editor 加载成功');
+                        clearTimeout(cdnTimeout);
+                        this.monacoInstance = monaco;
+                        this.editorInitialized = true;
+                        resolve();
+                      }, (error) => {
+                        console.error(`从 ${cdnUrl} 加载 Monaco Editor 失败:`, error);
+                        clearTimeout(cdnTimeout);
+                        
+                        // 尝试下一个CDN
+                        currentCdnIndex++;
+                        if (currentCdnIndex < cdnSources.length) {
+                          console.log(`尝试备用 CDN (${currentCdnIndex + 1}/${cdnSources.length})`);
+                          setTimeout(() => tryLoadWithCdn(cdnSources[currentCdnIndex]), 500);
+                        } else {
+                          console.error('所有 CDN 源都加载失败');
+                          reject(new Error('Monaco Editor 加载失败: 所有CDN源都不可用'));
+                        }
+                      });
+                    } catch (configError) {
+                      console.error('Monaco Editor 配置失败:', configError);
+                      clearTimeout(cdnTimeout);
+                      reject(configError);
+                    }
+                  };
+                  
+                  // 开始尝试第一个CDN
+                  tryLoadWithCdn(cdnSources[currentCdnIndex]);
+                  return;
+                } catch (configError) {
+                  console.error('Monaco Editor 配置失败:', configError);
+                  reject(configError);
+                }
+              }
+
+              if (attempts >= maxAttempts) {
+                console.error('Monaco Editor 加载超时，将使用降级方案');
+                clearTimeout(totalTimeout);
+                this.handleMonacoLoadFailure();
+                reject(new Error('Monaco Editor 加载超时'));
+                return;
+              }
+
+              setTimeout(checkMonaco, 200); // 增加检查间隔到200ms
+            };
+
+            checkMonaco();
+          });
+        },
+
+        // 处理 Monaco Editor 加载失败的降级方案
+        handleMonacoLoadFailure() {
+          console.log('Monaco Editor 加载失败，使用普通文本框作为降级方案');
+          // 将所有编程题的编辑器容器替换为普通文本框
+          this.$nextTick(() => {
+            this.questions.forEach((question, index) => {
+              if (parseInt(question.type) === 6) {
+                const containerId = `monaco-editor-${index}`;
+                const container = document.getElementById(containerId);
+                if (container) {
+                  const language = this.getProgrammingLanguage(question);
+                  const defaultCode = this.getDefaultCode(language);
+                  
+                  container.innerHTML = `
+                    <div class="fallback-editor-header" style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #f1f3f4; border: 1px solid #ddd; border-bottom: none; border-radius: 4px 4px 0 0; font-size: 13px; color: #666;">
+                      <span>代码编辑器 (${language})</span>
+                      <span style="font-size: 12px; opacity: 0.8;">Monaco Editor 加载失败，使用基础编辑器</span>
+                    </div>
+                    <textarea 
+                      class="fallback-code-editor" 
+                      placeholder="请输入您的${language}代码..."
+                      style="border-radius: 0 0 4px 4px; border-top: none;"
+                    >${this.getAnswer(index) || defaultCode}</textarea>
+                  `;
+                  
+                  // 绑定事件
+                  const textarea = container.querySelector('textarea');
+                  if (textarea) {
+                    textarea.addEventListener('input', (e) => {
+                      this.setAnswer(index, e.target.value);
+                    });
+                    
+                    // 支持Tab键缩进
+                    textarea.addEventListener('keydown', (e) => {
+                      if (e.key === 'Tab') {
+                        e.preventDefault();
+                        const start = textarea.selectionStart;
+                        const end = textarea.selectionEnd;
+                        
+                        // 插入两个空格作为缩进
+                        textarea.value = textarea.value.substring(0, start) + '  ' + textarea.value.substring(end);
+                        textarea.selectionStart = textarea.selectionEnd = start + 2;
+                        
+                        // 触发input事件以保存更改
+                        textarea.dispatchEvent(new Event('input'));
+                      }
+                    });
+                  }
+                }
+              }
+            });
+          });
+        },
+
+        // 初始化编程题编辑器
+        async initProgrammingEditor(index) {
+          try {
+            if (!this.editorInitialized) {
+              await this.waitForMonaco();
+            }
+
+            const containerId = `monaco-editor-${index}`;
+            const container = document.getElementById(containerId);
+
+            if (!container) {
+              console.error(`找不到容器: ${containerId}`);
+              return;
+            }
+
+            // 清除加载提示
+            container.innerHTML = '';
+
+            const question = this.questions[index];
+            const language = this.getProgrammingLanguage(question);
+            const isMultiLanguage = this.isMultiLanguageQuestion(question);
+
+            // 对于多语言组合题，使用HTML语言模式；对于单个语言，使用对应的语言模式
+            const editorLanguage = isMultiLanguage ? 'html' : language.toLowerCase();
+
+            console.log(`编辑器语言设置: 原始语言="${language}", 编辑器语言="${editorLanguage}"`);
+
+            // 获取默认代码模板
+            const defaultCode = this.getDefaultCode(language);
+            console.log(`获取默认代码模板: 语言="${language}", 模板长度=${defaultCode.length}`);
+            console.log(`默认代码模板内容:`, defaultCode);
+
+            // 创建编辑器
+            const editor = this.monacoInstance.editor.create(container, {
+              value: this.getAnswer(index) || defaultCode,
+              language: editorLanguage,
+              theme: this.currentTheme,
+              automaticLayout: true,
+              minimap: { enabled: false },
+              scrollBeyondLastLine: false,
+              fontSize: 14,
+              lineNumbers: 'on',
+              roundedSelection: false,
+              scrollbar: {
+                vertical: 'visible',
+                horizontal: 'visible'
+              },
+              folding: true,
+              wordWrap: 'on'
+            });
+
+            // 监听内容变化
+            editor.onDidChangeModelContent(() => {
+              const value = editor.getValue();
+              this.setAnswer(index, value);
+            });
+
+            // 存储编辑器实例和当前语言
+            this.editors[index] = editor;
+            this.editorLanguages[index] = language;
+
+            // 更新语言标签显示
+            this.updateLanguageLabel(index, language);
+
+            console.log(`编程题编辑器 ${index} 初始化完成，语言: ${language}${isMultiLanguage ? ' (多语言组合)' : ''}，编辑器语言模式: ${editorLanguage}`);
+
+            // 如果是CSS语言，特别提示
+            if (language === 'CSS') {
+              console.log('CSS编程题初始化完成，请检查编辑器内容是否正确显示CSS代码');
+            }
+          } catch (error) {
+            console.error(`初始化编程题编辑器失败:`, error);
+          }
+        },
+
+        // 切换编程语言
+        switchLanguage(index, newLanguage) {
+          try {
+            const editor = this.editors[index];
+            if (!editor) {
+              console.error(`找不到编辑器实例: ${index}`);
+              return;
+            }
+
+            const oldLanguage = this.editorLanguages[index];
+            if (oldLanguage === newLanguage) {
+              return; // 语言相同，无需切换
+            }
+
+            // 获取当前代码
+            const currentCode = editor.getValue();
+
+            // 检查当前代码是否是默认模板
+            const oldTemplate = this.getDefaultCode(oldLanguage);
+            const newTemplate = this.getDefaultCode(newLanguage);
+
+            // 更精确的模板比较 - 去除所有空白字符后比较
+            const normalizeCode = (code) => code.replace(/\s+/g, '').trim();
+            const isDefaultTemplate = normalizeCode(currentCode) === normalizeCode(oldTemplate);
+
+            let newCode = currentCode;
+            if (isDefaultTemplate) {
+              newCode = newTemplate;
+              console.log(`检测到默认模板，切换到新语言模板: ${oldLanguage} -> ${newLanguage}`);
+              // 显示提示信息
+              this.$message.success(`已切换到 ${this.getLanguageDisplayName(newLanguage)} 的默认模板`);
+            } else {
+              console.log(`保留用户代码，仅切换语言: ${oldLanguage} -> ${newLanguage}`);
+              // 显示提示信息
+              this.$message.info(`已切换到 ${this.getLanguageDisplayName(newLanguage)}，保留您的代码`);
+            }
+
+            // 更新编辑器语言和内容
+            editor.getModel().setValue(newCode);
+            this.monacoInstance.editor.setModelLanguage(editor.getModel(), newLanguage);
+
+            // 更新存储的语言
+            this.editorLanguages[index] = newLanguage;
+
+            // 更新语言标签显示
+            this.updateLanguageLabel(index, newLanguage);
+
+            // 更新选择器值
+            this.$nextTick(() => {
+              const selector = document.querySelector(`#monaco-editor-${index}`).parentElement.querySelector('.language-selector');
+              if (selector) {
+                selector.value = newLanguage;
+              }
+            });
+
+            // 保存答案
+            this.setAnswer(index, newCode);
+
+            console.log(`编程题 ${index} 语言切换完成: ${oldLanguage} -> ${newLanguage}`);
+          } catch (error) {
+            console.error(`切换语言失败:`, error);
+          }
+        },
+
+        // 获取语言显示名称
+        getLanguageDisplayName(language) {
+          const languageNames = {
+            javascript: 'JavaScript',
+            python: 'Python',
+            java: 'Java',
+            cpp: 'C++',
+            csharp: 'C#',
+            css: 'CSS',
+            html: 'HTML',
+            markdown: 'Markdown',
+            'HTML+CSS': 'HTML+CSS',
+            'HTML+CSS+JS': 'HTML+CSS+JS'
+          };
+          return languageNames[language] || language;
+        },
+
+        // 重置代码为默认模板
+        resetCode(index) {
+          try {
+            const editor = this.editors[index];
+            if (!editor) {
+              console.error(`找不到编辑器实例: ${index}`);
+              return;
+            }
+
+            const currentLanguage = this.editorLanguages[index];
+            const defaultCode = this.getDefaultCode(currentLanguage);
+
+            // 更新编辑器内容
+            editor.getModel().setValue(defaultCode);
+
+            // 保存重置后的代码
+            this.setAnswer(index, defaultCode);
+
+            console.log(`编程题 ${index} 代码已重置为默认模板`);
+            this.$message.success(`已重置为 ${this.getLanguageDisplayName(currentLanguage)} 默认模板`);
+          } catch (error) {
+            console.error(`重置代码失败:`, error);
+          }
+        },
+
+        // 更新语言标签显示
+        updateLanguageLabel(index, language) {
+          const labelElement = document.querySelector(`#language-label-${index}`);
+          if (labelElement) {
+            const languageNames = {
+              javascript: 'JavaScript',
+              python: 'Python',
+              java: 'Java',
+              cpp: 'C++',
+              csharp: 'C#',
+              css: 'CSS',
+              html: 'HTML',
+              markdown: 'Markdown',
+              'HTML+CSS': 'HTML+CSS',
+              'HTML+CSS+JS': 'HTML+CSS+JS'
+            };
+            labelElement.textContent = languageNames[language] || language;
+          }
+        },
+
+        // 格式化代码
+        formatCode(index) {
+          try {
+            const editor = this.editors[index];
+            if (!editor) {
+              console.error(`找不到编辑器实例: ${index}`);
+              return;
+            }
+
+            // 获取当前代码
+            const currentCode = editor.getValue();
+
+            // 简单的代码格式化（可以根据需要扩展）
+            const formattedCode = this.formatCodeByLanguage(currentCode, this.editorLanguages[index]);
+
+            // 更新编辑器内容
+            editor.getModel().setValue(formattedCode);
+
+            // 保存格式化后的代码
+            this.setAnswer(index, formattedCode);
+
+            console.log(`编程题 ${index} 代码格式化完成`);
+          } catch (error) {
+            console.error(`代码格式化失败:`, error);
+          }
+        },
+
+        // 根据语言格式化代码
+        formatCodeByLanguage(code, language) {
+          // 这里可以实现更复杂的格式化逻辑
+          // 目前只是简单的缩进处理
+          const lines = code.split('\n');
+          let indentLevel = 0;
+          const formattedLines = [];
+
+          for (let line of lines) {
+            const trimmedLine = line.trim();
+            if (trimmedLine === '') {
+              formattedLines.push('');
+              continue;
+            }
+
+            // 减少缩进的情况
+            if (trimmedLine.includes('}') || trimmedLine.includes('return') || trimmedLine.includes('break') || trimmedLine.includes('continue')) {
+              indentLevel = Math.max(0, indentLevel - 1);
+            }
+
+            // 添加缩进
+            const indent = '    '.repeat(indentLevel);
+            formattedLines.push(indent + trimmedLine);
+
+            // 增加缩进的情况
+            if (trimmedLine.includes('{') || trimmedLine.includes('if') || trimmedLine.includes('for') || trimmedLine.includes('while') || trimmedLine.includes('def') || trimmedLine.includes('class')) {
+              indentLevel++;
+            }
+          }
+
+          return formattedLines.join('\n');
+        },
+
+        // 切换全屏模式
+        toggleFullscreen(index) {
+          try {
+            // 检查当前实际的全屏状态
+            const editor = this.editors[index];
+            const container = editor ? editor.getContainerDomNode() : null;
+            const isActuallyFullscreen = container && document.fullscreenElement === container;
+
+            // 同步状态
+            if (isActuallyFullscreen !== this.isFullscreen[index]) {
+              this.isFullscreen[index] = isActuallyFullscreen;
+            }
+
+            if (this.isFullscreen[index]) {
+              // 退出全屏
+              this.exitFullscreen(index);
+            } else {
+              // 进入全屏
+              this.enterFullscreen(index);
+            }
+          } catch (error) {
+            console.error('切换全屏模式失败:', error);
+            this.$message.error('全屏模式切换失败');
+          }
+        },
+
+        // 进入全屏模式
+        enterFullscreen(index) {
+          const editor = this.editors[index];
+          if (!editor) {
+            this.$message.error('找不到编辑器实例');
+            return;
+          }
+
+          // 检查是否已经在全屏状态
+          if (this.isFullscreen[index]) {
+            console.log('编辑器已经在全屏状态');
+            return;
+          }
+
+          // 使用Monaco编辑器的内置全屏功能
+          try {
+            // 获取编辑器容器
+            const container = editor.getContainerDomNode();
+            if (container && container.requestFullscreen) {
+              container.requestFullscreen().then(() => {
+                this.isFullscreen[index] = true;
+                this.$message.success('已进入全屏模式');
+
+                // 重新布局编辑器以适应全屏
+                this.$nextTick(() => {
+                  editor.layout();
+                });
+              }).catch(err => {
+                console.error('进入全屏失败:', err);
+                this.$message.error('进入全屏失败');
+                // 确保状态被重置
+                this.isFullscreen[index] = false;
+              });
+            } else {
+              // 备用方案：使用Monaco编辑器的全屏API
+              if (typeof editor.enterFullscreen === 'function') {
+                editor.enterFullscreen();
+                this.isFullscreen[index] = true;
+                this.$message.success('已进入全屏模式');
+              } else {
+                this.$message.error('当前浏览器不支持全屏功能');
+              }
+            }
+          } catch (error) {
+            console.error('进入全屏失败:', error);
+            this.$message.error('进入全屏失败');
+            // 确保状态被重置
+            this.isFullscreen[index] = false;
+          }
+        },
+
+        // 检查选项是否被选中
+        isOptionSelected(question, option) {
+          const answer = this.userAnswers[question.topicId];
+          if (!answer) return false;
+
+          const questionType = parseInt(question.type);
+
+          if (questionType === 1 || questionType === 2) { // 单选题或判断题
+            return answer === option;
+          } else if (questionType === 3) { // 多选题
+            return Array.isArray(answer) && answer.includes(option);
+          }
+          return false;
+        },
+
+        // 设置全屏状态监听器
+        setupFullscreenListener() {
+          const handleFullscreenChange = () => {
+            // 检查是否有任何编辑器处于全屏状态
+            const hasFullscreenEditor = document.fullscreenElement !== null;
+
+            if (!hasFullscreenEditor) {
+              // 如果没有全屏元素，重置所有编辑器的全屏状态
+              Object.keys(this.isFullscreen).forEach(index => {
+                if (this.isFullscreen[index]) {
+                  console.log(`重置编辑器 ${index} 的全屏状态`);
+                  this.isFullscreen[index] = false;
+                }
+              });
+            }
+          };
+
+          // 监听全屏状态变化
+          document.addEventListener('fullscreenchange', handleFullscreenChange);
+          document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+          document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+          document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+
+          // 在组件销毁时移除监听器
+          this.$once('hook:beforeDestroy', () => {
+            document.removeEventListener('fullscreenchange', handleFullscreenChange);
+            document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+            document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
+            document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
+          });
+        },
+
+        // 获取默认代码模板
+        getDefaultCode(language) {
+          // 检查是否为多语言组合题
+          if (language.includes('+')) {
+            return this.getMultiLanguageDefaultCode(language);
+          }
+
+          // 将语言转换为小写以匹配模板键
+          const languageKey = language.toLowerCase();
+          console.log(`getDefaultCode: 原始语言="${language}", 转换后="${languageKey}"`);
+
+          const templates = {
+            javascript: `// 请在此处编写您的JavaScript代码
+function solution() {
+    // 您的代码实现
+    return "Hello World";
+}
+
+// 测试代码
+console.log(solution());`,
+            python: `# 请在此处编写您的Python代码
+def solution():
+    # 您的代码实现
+    return "Hello World"
+
+# 测试代码
+print(solution())`,
+            java: `// 请在此处编写您的Java代码
+public class Solution {
+    public static String solution() {
+        // 您的代码实现
+        return "Hello World";
+    }
+
+    public static void main(String[] args) {
+        System.out.println(solution());
+    }
+}`,
+            cpp: `// 请在此处编写您的C++代码
+#include <iostream>
+#include <string>
+
+std::string solution() {
+    // 您的代码实现
+    return "Hello World";
+}
+
+int main() {
+    std::cout << solution() << std::endl;
+    return 0;
+}`,
+            csharp: `// 请在此处编写您的C#代码
+using System;
+
+public class Solution {
+    public static string Solution() {
+        // 您的代码实现
+        return "Hello World";
+    }
+
+    public static void Main(string[] args) {
+        Console.WriteLine(Solution());
+    }
+}`,
+            css: `/* 请在此处编写您的CSS代码 */
+body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 20px;
+    background-color: #f5f5f5;
+}
+
+.container {
+    max-width: 800px;
+    margin: 0 auto;
+    background-color: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+h1 {
+    color: #333;
+    text-align: center;
+}
+
+p {
+    line-height: 1.6;
+    color: #666;
+}
+
+/* 请在此处添加您的CSS样式... */`,
+            html: `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        p {
+            line-height: 1.6;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>欢迎使用HTML</h1>
+        <p>这是一个HTML页面模板。您可以在这里编写HTML代码。</p>
+        <p>请在此处添加您的内容...</p>
+    </div>
+</body>
+</html>`,
+            markdown: `# Markdown 文档
+
+## 欢迎使用 Markdown
+
+这是一个 Markdown 文档模板。您可以在这里编写 Markdown 格式的内容。
+
+### 基本语法示例
+
+**粗体文本** 和 *斜体文本*
+
+#### 列表
+- 无序列表项 1
+- 无序列表项 2
+- 无序列表项 3
+
+#### 编号列表
+1. 第一项
+2. 第二项
+3. 第三项
+
+#### 代码块
+\`\`\`javascript
+function hello() {
+    console.log("Hello, World!");
+}
+\`\`\`
+
+#### 链接和图片
+[链接文本](https://example.com)
+
+![图片描述](https://via.placeholder.com/300x200)
+
+#### 表格
+| 列1 | 列2 | 列3 |
+|-----|-----|-----|
+| 内容1 | 内容2 | 内容3 |
+| 内容4 | 内容5 | 内容6 |
+
+---
+*请在此处编写您的 Markdown 内容...*`
+          };
+
+          // 使用转换后的语言键查找模板
+          const template = templates[languageKey];
+          console.log(`getDefaultCode: 查找模板 "${languageKey}", 找到: ${template ? '是' : '否'}`);
+
+          if (template) {
+            return template;
+          } else {
+            console.warn(`未找到语言 "${language}" 的模板，使用默认 JavaScript 模板`);
+            return templates.javascript;
+          }
+        },
+
+
+
+        // 格式化代码
+        formatCode(index) {
+          const editor = this.editors[index];
+          if (!editor) {
+            console.error('编辑器未初始化');
+            return;
+          }
+
+          try {
+            editor.getAction('editor.action.formatDocument').run();
+            console.log('代码格式化完成');
+          } catch (error) {
+            console.error('代码格式化失败:', error);
+          }
+        },
+
+        // 初始化所有编程题编辑器
+        async initProgrammingEditors() {
+          try {
+            console.log('开始初始化编程题编辑器...');
+
+            // 首先检查是否有编程题
+            const programmingQuestions = this.questions.filter(q => parseInt(q.type) === 6);
+            
+            if (programmingQuestions.length === 0) {
+              console.log('没有编程题，跳过Monaco Editor初始化');
+              return;
+            }
+
+            console.log(`发现 ${programmingQuestions.length} 道编程题，开始初始化Monaco Editor...`);
+
+            // 检查网络状态
+            if (!navigator.onLine) {
+              console.warn('网络连接不可用，使用降级方案');
+              this.handleMonacoLoadFailure();
+              this.$message.warning('网络连接不可用，已切换到普通文本输入框');
+              return;
+            }
+
+            // 等待Monaco Editor加载
+            if (!this.editorInitialized) {
+              try {
+                // 设置加载提示
+                this.$message.info('正在加载代码编辑器，请稍候...');
+                await this.waitForMonaco();
+                this.$message.success('代码编辑器加载成功');
+              } catch (loadError) {
+                console.error('Monaco Editor加载失败，使用降级方案:', loadError);
+                this.handleMonacoLoadFailure();
+                this.$message.warning('代码编辑器加载失败，已切换到普通文本输入框');
+                return;
+              }
+            }
+
+            // 遍历所有编程题
+            for (let i = 0; i < this.questions.length; i++) {
+              const question = this.questions[i];
+              if (parseInt(question.type) === 6) {
+                console.log(`初始化编程题编辑器 ${i}:`, question);
+                try {
+                  await this.initProgrammingEditor(i);
+                } catch (editorError) {
+                  console.error(`编程题编辑器 ${i} 初始化失败:`, editorError);
+                  // 单个编辑器初始化失败时的降级处理
+                  this.initFallbackEditor(i);
+                }
+
+                // 添加延迟，避免同时初始化多个编辑器导致性能问题
+                await new Promise(resolve => setTimeout(resolve, 100));
+              }
+            }
+
+            console.log('所有编程题编辑器初始化完成');
+          } catch (error) {
+            console.error('初始化编程题编辑器失败:', error);
+            // 如果Monaco Editor加载失败，显示友好的错误提示并使用降级方案
+            this.handleMonacoLoadFailure();
+            this.$message.warning('代码编辑器加载失败，已切换到普通文本输入框');
+          }
+        },
+
+        // 初始化单个编程题的降级编辑器
+        initFallbackEditor(index) {
+          const containerId = `monaco-editor-${index}`;
+          const container = document.getElementById(containerId);
+          if (container) {
+            const question = this.questions[index];
+            const language = this.getProgrammingLanguage(question);
+            const defaultCode = this.getDefaultCode(language);
+            
+            container.innerHTML = `
+              <div class="fallback-editor-header" style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #f1f3f4; border: 1px solid #ddd; border-bottom: none; border-radius: 4px 4px 0 0; font-size: 13px; color: #666;">
+                <span>代码编辑器 (${language})</span>
+                <span style="font-size: 12px; opacity: 0.8;">使用基础编辑器</span>
+              </div>
+              <textarea 
+                class="fallback-code-editor" 
+                placeholder="请输入您的${language}代码..."
+                style="border-radius: 0 0 4px 4px; border-top: none;"
+              >${this.getAnswer(index) || defaultCode}</textarea>
+            `;
+            
+            // 绑定事件
+            const textarea = container.querySelector('textarea');
+            if (textarea) {
+              textarea.addEventListener('input', (e) => {
+                this.setAnswer(index, e.target.value);
+              });
+              
+              // 支持Tab键缩进
+              textarea.addEventListener('keydown', (e) => {
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  const start = textarea.selectionStart;
+                  const end = textarea.selectionEnd;
+                  
+                  // 插入两个空格作为缩进
+                  textarea.value = textarea.value.substring(0, start) + '  ' + textarea.value.substring(end);
+                  textarea.selectionStart = textarea.selectionEnd = start + 2;
+                  
+                  // 触发input事件以保存更改
+                  textarea.dispatchEvent(new Event('input'));
+                }
+              });
+            }
+          }
+        },
+
+        async getList(practiceId) {
+          try {
+            console.log('开始加载题目，practiceId:', practiceId);
+            this.isLoading = true;
+
+            // 获取练习基本信息
+            const practiceInfo = await G.get('/api/model/sp_practice', { id: practiceId });
+            console.log('获取到练习信息:', practiceInfo);
+
+            // 获取题目列表
+            let topicListDetail1 = await G.get(`/api/practices/${practiceId}/topics`);
+            console.log('获取到题目数据:', topicListDetail1);
+            this.debugData = topicListDetail1;
+
+            // 确保题目数据是数组
+            if (!Array.isArray(topicListDetail1)) {
+              console.error('题目数据不是数组:', topicListDetail1);
+              if (topicListDetail1 && topicListDetail1.data && Array.isArray(topicListDetail1.data)) {
+                topicListDetail1 = topicListDetail1.data;
+              } else {
+                throw new Error('题目数据格式不正确');
+              }
+            }
+
+            // 设置练习信息
+            this.data.practice = practiceInfo || { name: "错题再练" };
+            this.practice = practiceInfo || {};
+
+            // 设置标题
+            this.setPracticeTitle(practiceInfo && practiceInfo.type ? practiceInfo.type : 4);
+
+            // 设置题目总数和总分
+            this.totalQuestions = topicListDetail1.length;
+
+            // 计算总分 - 优先使用grade字段，如果没有则根据题型计算默认分数
+            this.totalScore = topicListDetail1.reduce((sum, q) => {
+              let score = Number(q.grade) || 0;
+
+              // 如果grade字段为空或0，根据题型计算默认分数
+              if (score === 0) {
+                const type = parseInt(q.type) || 1;
+                switch (type) {
+                  case 1: score = 2; break;  // 单选题 2分
+                  case 2: score = 3; break;  // 判断题 3分
+                  case 3: score = 3; break;  // 多选题 3分
+                  case 4: score = 5; break;  // 填空题 5分
+                  case 5: score = 10; break; // 简答题 10分
+                  case 6: score = 15; break; // 编程题 15分
+                  default: score = 2; break;
+                }
+              }
+
+              return sum + score;
+            }, 0);
+
+            // 处理题目数据
+            let processedQuestions = topicListDetail1.map((item, index) => {
+              console.log(`处理第${index+1}题:`, item);
+              console.log(`第${index+1}题的 options_lev:`, item.options_lev);
+
+              // 确保类型是数字
+              const typeNumber = parseInt(item.type) || 1;
+
+              // 处理选项，确保选项是数组
+              let options = [];
+
+              // 编程题（type=6）不显示选项，options_lev 字段用于存储编程语言
+              if (typeNumber !== 6) {
+                try {
+                  if (item.options_lev) {
+                    if (Array.isArray(item.options_lev)) {
+                      options = item.options_lev;
+                    } else if (typeof item.options_lev === 'string') {
+                      // 尝试多种可能的解析方式
+                      try {
+                        options = JSON.parse(item.options_lev.replace(/'/g, '"'));
+                      } catch (e) {
+                        try {
+                          // 尝试解析其他可能的格式，如单引号数组字符串
+                          const cleanedString = item.options_lev
+                                  .replace(/^\[|\]$/g, '')
+                                  .split(',')
+                                  .map(s => s.trim().replace(/^['"]|['"]$/g, ''));
+                          options = cleanedString;
+                        } catch (e2) {
+                          console.error('选项解析失败:', e2);
+                          options = [];
+                        }
+                      }
+                    }
+                  }
+                } catch (e) {
+                  console.error('解析选项出错:', e, item.options_lev);
+                }
+
+                // 确保选项是数组
+                if (!Array.isArray(options)) {
+                  options = [];
+                }
+              }
+
+              // 计算题目分数 - 优先使用grade字段，如果没有则根据题型计算默认分数
+              let questionGrade = Number(item.grade) || 0;
+              if (questionGrade === 0) {
+                switch (typeNumber) {
+                  case 1: questionGrade = 2; break;  // 单选题 2分
+                  case 2: questionGrade = 3; break;  // 判断题 3分
+                  case 3: questionGrade = 3; break;  // 多选题 3分
+                  case 4: questionGrade = 5; break;  // 填空题 5分
+                  case 5: questionGrade = 10; break; // 简答题 10分
+                  case 6: questionGrade = 15; break; // 编程题 15分
+                  default: questionGrade = 2; break;
+                }
+              }
+
+              return {
+                question: item.question || `题目 ${index + 1}`,
+                type: typeNumber,
+                options: options,
+                options_lev: item.options_lev, // 保留原始的 options_lev 字段
+                topicId: (item.id || item.topicId || `temp_${index}`).toString(),
+                grade: questionGrade,
+                answer: item.answer || '',
+                stu_answer: null,
+                originalIndex: index // 保留原始索引用于调试
+              };
+            });
+
+            // 按题型排序：单选题(1) -> 判断题(2) -> 多选题(3) -> 填空题(4) -> 简答题(5) -> 编程题(6)
+            this.questions = processedQuestions.sort((a, b) => {
+              // 首先按题型排序
+              if (a.type !== b.type) {
+                return a.type - b.type;
+              }
+              // 如果题型相同，保持原始顺序
+              return a.originalIndex - b.originalIndex;
+            });
+
+            console.log('排序后的题目数据:', this.questions.map((q, index) =>
+                    `${index + 1}. 题型${q.type}(${this.getTypeLabel(q.type)}) - ${q.question.substring(0, 30)}...`
+            ));
+
+            console.log('处理后的题目数据:', this.questions);
+
+            // 初始化用户答案容器
+            this.initUserAnswers();
+
+            // 尝试加载本地存储的答案
+            this.loadFromLocal();
+
+            // 数据加载完成后，设置滚动监听
+            this.$nextTick(() => {
+              this.setupScrollListener();
+
+              // 初始化编程题编辑器
+              this.initProgrammingEditors();
+            });
+          } catch (error) {
+            console.error('获取题目列表失败:', error);
+            G.$message.error('题目加载失败，请刷新重试: ' + error.message);
+          } finally {
+            this.isLoading = false;
+          }
+        },
+
+        getTypeLabel(type) {
+          const typeNumber = typeof type === 'string' ? parseInt(type) : type;
+          const typeMap = {
+            1: "单选题",
+            2: "判断题",
+            3: "多选题",
+            4: "填空题",
+            5: "简答题",
+            6: "编程题"
+          };
+          return typeMap[typeNumber] || "未知题型";
+        },
+
+        selectOption(optionValue, question) {
+          console.log('选择选项:', optionValue, '题目:', question);
+
+          // 更新questions数组中的答案
+          for (let i = 0; i < this.questions.length; i++) {
+            if (this.questions[i].topicId === question.topicId) {
+              const questionType = parseInt(this.questions[i].type);
+
+              if (questionType === 3) {  // 多选题
+                let currentAnswers = this.questions[i].stu_answer || [];
+                if (!Array.isArray(currentAnswers)) {
+                  currentAnswers = [];
+                }
+
+                if (currentAnswers.includes(optionValue)) {
+                  this.questions[i].stu_answer = currentAnswers.filter(answer => answer !== optionValue);
+                } else {
+                  this.questions[i].stu_answer = [...currentAnswers, optionValue];
+                }
+              } else {
+                // 单选题或判断题
+                this.questions[i].stu_answer = optionValue;
+              }
+              break;
+            }
+          }
+
+          // 同步更新userAnswers对象
+          const topicId = question.topicId;
+          const current = this.userAnswers[topicId];
+          const questionType = parseInt(question.type);
+
+          switch (questionType) {
+            case 1:
+            case 2:
+              // 单选和判断题，直接设置答案
+              this.userAnswers[topicId] = current === optionValue ? null : optionValue;
+              break;
+            case 3:
+              // 多选题，添加或删除答案
+              const newAnswers = Array.isArray(current) ? [...current] : [];
+              const index = newAnswers.indexOf(optionValue);
+              if (index > -1) {
+                newAnswers.splice(index, 1);
+              } else {
+                newAnswers.push(optionValue);
+              }
+              this.userAnswers[topicId] = newAnswers.sort();
+              break;
+          }
+
+          // 保存答案到本地存储
+          this.saveToLocal();
+        },
+
+        saveToLocal() {
+          const saveData = {
+            answers: this.userAnswers,
+            timestamp: Date.now(),
+            version: '1.2'
+          };
+          try {
+            localStorage.setItem(`practice_${this.practiceId}`, JSON.stringify(saveData));
+            this.lastSaveTime = new Date().toLocaleTimeString();
+            console.log('保存答案到本地存储成功');
+          } catch (e) {
+            console.error('保存本地数据失败:', e);
+          }
+        },
+
+        loadFromLocal() {
+          try {
+            const cachedData = localStorage.getItem(`practice_${this.practiceId}`);
+            if (cachedData) {
+              const { answers, timestamp, version } = JSON.parse(cachedData);
+
+              // 检查数据是否有效且未过期
+              if (Date.now() - timestamp < 86400000 && version === '1.2') {
+                this.questions.forEach(q => {
+                  if (answers.hasOwnProperty(q.topicId)) {
+                    this.$set(this.userAnswers, q.topicId, answers[q.topicId]);
+
+                    // 同步到questions数组
+                    const questionIndex = this.questions.findIndex(item => item.topicId === q.topicId);
+                    if (questionIndex !== -1) {
+                      this.questions[questionIndex].stu_answer = answers[q.topicId];
+                    }
+                  }
+                });
+                console.log('已恢复本地答题记录');
+
+
+              }
+            }
+          } catch (e) {
+            console.error('加载本地缓存失败:', e);
+          }
+        },
+
+        handleEnterKey(question) {
+          const nextIndex = this.questions.findIndex(q => q.topicId === question.topicId) + 1;
+          if (nextIndex < this.questions.length) {
+            this.scrollToQuestion(nextIndex);
+          }
+        },
+
+        scrollToQuestion(index) {
+          if (index >= 0 && index < this.questions.length) {
+            // 设置手动滚动标志
+            this.isManualScroll = true;
+            this.currentQuestion = index;
+
+            const questionElement = document.querySelectorAll('.question-item')[index];
+            const container = document.querySelector('.exam-content');
+
+            if (questionElement && container) {
+              // 计算精确滚动位置
+              const containerHeight = container.clientHeight;
+              const questionRect = questionElement.getBoundingClientRect();
+              const containerRect = container.getBoundingClientRect();
+
+              // 计算目标滚动位置，使题目位于容器中央
+              const targetScrollTop = questionRect.top - containerRect.top + container.scrollTop - (containerHeight / 2) + (questionRect.height / 2);
+
+              container.scrollTo({
+                top: targetScrollTop,
+                behavior: 'smooth'
+              });
+
+              // 300ms后重置手动滚动标志
+              setTimeout(() => {
+                this.isManualScroll = false;
+              }, 300);
+            }
+          }
+        },
+
+        async handleSubmit() {
+          // 检查是否所有题目都已回答
+          if (!this.isAllCompleted) {
+            this.$message.warning('请完成所有题目后再提交！');
+            return;
+          }
+          this.showConfirmDialog = true;
+        },
+
+        // 提交处理
+        async confirmSubmit() {
+          try {
+            // 提交前再次校验防止重复提交
+            const { studentId } = this.getUserInfo();
+            if (!studentId) {
+              this.$message.error('无法获取学生信息，请重新登录');
+              return;
+            }
+            
+            const statusValidation = await this.validatePracticeStatus(this.practiceId, studentId);
+            if (!statusValidation.valid) {
+              this.$message.error('提交失败：' + statusValidation.message);
+              this.showConfirmDialog = false;
+              
+              // 如果是已完成或批改中，跳转回首页
+              setTimeout(() => {
+                G.$go('/pages/indexWork/index', false, true);
+              }, 2000);
+              return;
+            }
+
+            // 获取学生ID（保持原有逻辑）
+            var user = JSON.parse(G.Storage.get('user') || '{}');
+            var userInfo = JSON.parse(sessionStorage.getItem('user') || '{}');
+            var studentId2 = (userInfo && userInfo.stu) ? userInfo.stu.student_id : (user.stu ? user.stu.student_id : null);
+
+            if (!studentId2) {
+              this.$message.error('无法获取学生信息，请重新登录');
+              return;
+            }
+
+            // 构造提交数据
+            let qtparamList = this.questions.map(qt => {
+              return {
+                stu_answer: qt.stu_answer,
+                grade: qt.grade,
+                sp_topic_id: qt.topicId,
+                sp_practice_id: this.practice.id,
+                sp_students_id: studentId2,
+                res: '-1',
+                type: qt.type,
+              }
+            });
+
+            console.log('提交数据:', qtparamList);
+
+            // 提交的答案
+            const res = await G.post('{PYTHONURL}/v1/commitPractice', {
+              data: qtparamList,
+              user: JSON.parse(sessionStorage.getItem('user')).userId,
+              courseId: JSON.parse(sessionStorage.getItem('course')).id,
+            });
+
+            if (!res.errorMsg) {
+              this.$message({
+                message: '提交成功',
+                type: 'success'
+              });
+
+              // 通知父窗口练习完成
+              this.notifyPracticeComplete();
+
+              // 清除本地缓存
+              localStorage.removeItem(`practice_${this.practiceId}`);
+
+              // 延迟跳转，让用户看到成功消息
+              setTimeout(() => {
+                G.$go('/pages/indexWork/index', false, true);
+              }, 1500);
+            } else {
+              this.$message({
+                message: '提交失败: ' + (res.errorMsg || '未知错误'),
+                type: 'error'
+              });
+            }
+          } catch (error) {
+            console.error('提交错误:', error);
+            this.$message.error('提交失败，请检查网络连接后重试');
+          } finally {
+            this.showConfirmDialog = false;
+          }
+        },
+        // 通知父窗口练习完成
+        notifyPracticeComplete() {
+          try {
+            // 检查是否在iframe中
+            if (window.parent && window.parent !== window) {
+              const message = {
+                type: 'practiceComplete',
+                data: {
+                  practiceId: this.practiceId,
+                  practiceName: this.practice?.name || '练习',
+                  practiceType: this.practice?.create_by === this.getStudentId() ? 'selfPractice' : 'homework',
+                  chapterId: this.practice?.sp_chapter_id,
+                  chapterTitle: this.practice?.chapter_title || this.practice?.chapter_name,
+                  completedAt: Date.now()
+                }
+              };
+              window.parent.postMessage(message, '*');
+              console.log('已通知父窗口练习完成:', message);
+            }
+          } catch (e) {
+            console.error('通知父窗口失败:', e);
+          }
+        },
+        // 获取学生ID的辅助方法
+        getStudentId() {
+          try {
+            const userInfo = JSON.parse(sessionStorage.getItem('user') || '{}');
+            return userInfo?.stu?.student_id;
+          } catch (e) {
+            return null;
+          }
+        },
+        cancelSubmit() {
+          this.$message.info('已取消提交');
+          this.showConfirmDialog = false;
+        },
+
+        getPracticeType(type) {
+          const typeMap = {
+            0: "课后练习",
+            1: "单元测试",
+            2: "期中测试",
+            3: "期末测试",
+            4: "错题再练",
+            6: "自主练习",
+          };
+          return typeMap[type] || "专项练习";
+        },
+
+        isQuestionAnswered(question) {
+          if (!question || !question.topicId) return false;
+
+          const answer = this.userAnswers[question.topicId];
+          const questionType = parseInt(question.type);
+
+          if ([1, 2].includes(questionType)) return answer !== null && answer !== undefined;
+          if (questionType === 3) return Array.isArray(answer) && answer.length > 0;
+          if ([4, 5, 6].includes(questionType)) return answer && answer.trim() !== "";
+
+          return false;
+        },
+
+        setPracticeTitle(type) {
+          const typeMap = {
+            0: "课后练习",
+            1: "单元测试",
+            2: "期中测试",
+            3: "期末测试",
+            4: "错题再练",
+            6: "自主练习"
+          };
+          this.dynamicTitle = typeMap[type] || "专项练习";
+        },
+
+        initUserAnswers() {
+          this.questions.forEach(q => {
+            const qType = parseInt(q.type);
+            const initialValue =
+                    qType === 3 ? [] :        // 多选题初始化为数组
+                            [4, 5, 6].includes(qType) ? "" : null; // 填空/简答/编程题初始化为空字符串
+
+            this.$set(this.userAnswers, q.topicId, initialValue);
+          });
+
+
+        },
+
+
+
+        getAnswer(index) {
+          if (!this.questions[index]) return '';
+          return this.questions[index].stu_answer || '';
+        },
+
+        setAnswer(index, value) {
+          if (!this.questions[index]) return;
+
+          this.questions[index].stu_answer = value;
+          this.userAnswers[this.questions[index].topicId] = value;
+          this.$set(this.userAnswers, this.questions[index].topicId, value);
+
+
+
+          this.saveToLocal();
+        },
+
+        // 退出全屏
+        exitFullscreen(index) {
+          const editor = this.editors[index];
+          if (!editor) {
+            this.$message.error('找不到编辑器实例');
+            return;
+          }
+
+          try {
+            // 使用Monaco编辑器的内置全屏功能
+            const container = editor.getContainerDomNode();
+            if (container && document.fullscreenElement === container) {
+              document.exitFullscreen().then(() => {
+                this.isFullscreen[index] = false;
+                this.$message.success('已退出全屏模式');
+
+                // 重新布局编辑器
+                this.$nextTick(() => {
+                  editor.layout();
+                });
+              }).catch(err => {
+                console.error('退出全屏失败:', err);
+                this.$message.error('退出全屏失败');
+              });
+            } else {
+              // 备用方案：使用Monaco编辑器的全屏API
+              if (typeof editor.exitFullscreen === 'function') {
+                editor.exitFullscreen();
+                this.isFullscreen[index] = false;
+                this.$message.success('已退出全屏模式');
+              } else {
+                // 如果都不支持，直接重置状态
+                this.isFullscreen[index] = false;
+                this.$message.success('已退出全屏模式');
+              }
+            }
+          } catch (error) {
+            console.error('退出全屏失败:', error);
+            this.$message.error('退出全屏失败');
+            // 确保状态被重置
+            this.isFullscreen[index] = false;
+          }
+        }
+      },
+      computed: {
+        completedCount() {
+          return this.questions.filter(q => this.isQuestionAnswered(q)).length;
+        },
+        isAllCompleted() {
+          return this.completedCount > 0 && this.questions.every(q => this.isQuestionAnswered(q));
+        },
+        cachedProgress() {
+          return this.questions.filter(q => {
+            const ans = this.userAnswers[q.topicId];
+            return ans !== null && ans !== undefined &&
+                    (Array.isArray(ans) ? ans.length > 0 : String(ans).trim() !== '');
+          }).length;
+        }
+      },
+
+      mounted() {
+        // 预检查Monaco Editor资源可用性
+        this.preCheckMonacoResources();
+        
+        // 解析URL获取练习ID
+        const hash = window.location.hash;
+        const urlParams = new URLSearchParams(hash.split("?")[1]);
+        const practiceId = urlParams.get('practiceId');
+
+        if (practiceId) {
+          this.practiceId = practiceId;
+          console.log('正在加载练习ID:', this.practiceId);
+          
+          // 进行校验
+          this.validateAndLoadPractice();
+        } else {
+          console.error('缺少practiceId参数');
+          this.$message.error('无法获取练习信息，请返回重试');
+          this.isLoading = false;
+          this.isValidating = false;
+          
+          // 跳转回首页
+          setTimeout(() => {
+            G.$go('/pages/indexWork/index', false, true);
+          }, 2000);
+        }
+
+        // 暴露Vue实例到全局，供全屏模式使用
+        window.vueInstance = this;
+
+        // 监听全屏状态变化
+        this.setupFullscreenListener();
+      },
+      beforeDestroy() {
+        // 清理事件监听器已在 setupScrollListener 中处理
+        // 这里不需要额外的清理工作
+      }
+    });
+  })(Y);
+</script>
+
+<style scoped>
+  .exam-page {
+    display: flex;
+    width: calc(100% - 50px);
+    margin-left: 60px;
+    height: 100vh;
+    background-color: #f9f9f9;
+  }
+
+  .exam-content {
+    flex: 1;
+    padding: 20px;
+    height: calc(100vh - 60px);
+    overflow-y: auto;
+    max-width: 1200px;
+  }
+
+  .exam-header {
+    margin-bottom: 24px;
+    padding: 20px;
+    background: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+
+  .exam-title {
+    font-size: 24px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: #333;
+  }
+
+  .exam-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    color: #666;
+    font-size: 14px;
+  }
+
+  .question-list {
+    display: flex;
+    flex-direction: column;
+    gap: 25px;
+  }
+
+  .question-item {
+    background-color: white;
+    border-radius: 8px;
+    padding: 24px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    transition: all 0.3s ease;
+  }
+
+  .active-question {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    border-left: 4px solid #4080ff;
+  }
+
+  .question-type {
+    display: flex;
+    align-items: center;
+    margin-bottom: 16px;
+    color: #666;
+    font-size: 14px;
+  }
+
+  .question-type span {
+    background-color: #e6f4ff;
+    color: #4080ff;
+    padding: 4px 8px;
+    border-radius: 4px;
+    margin-right: 8px;
+    font-weight: 500;
+  }
+
+  .question-text {
+    font-size: 16px;
+    line-height: 1.6;
+    color: #333;
+    margin-bottom: 20px;
+  }
+
+  .option-item {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .option-item:hover {
+    background-color: #f8f9fa;
+    transform: translateX(5px);
+  }
+
+  .option-item.selected {
+    background-color: #e3f2fd;
+    border-color: #2196F3;
+  }
+
+  .option-item.correct {
+    background-color: #e8f5e9;
+    border-color: #4CAF50;
+  }
+
+  .option-text {
+    flex: 1;
+  }
+
+  .checkmark {
+    color: #2196F3;
+    font-weight: bold;
+    margin-left: 10px;
+  }
+
+  .right-sidebar {
+    width: 280px;
+    padding: 20px 15px;
+    background-color: #f5f5f5;
+    border-left: 1px solid #eaeaea;
+    height: 100vh;
+  }
+
+  .sidebar-box {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.05);
+    padding: 20px;
+    width: 250px;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 40px);
+  }
+
+  .progress-text {
+    font-size: 16px;
+    font-weight: 500;
+    color: #333;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .progress-button {
+    background-color: #4080ff;
+    color: white;
+    font-weight: 500;
+    padding: 12px 16px;
+    border-radius: 4px;
+    text-align: center;
+    cursor: pointer;
+    margin-top: 20px;
+    transition: background-color 0.2s ease;
+  }
+
+  .progress-button:hover {
+    background-color: #3060dd;
+  }
+
+  .question-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    /* max-height: 300px */
+    overflow-y: auto;
+    padding: 10px 0;
+  }
+
+  .question-dot {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    border: 2px solid #eee;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .question-dot.active {
+    background: #2196F3;
+    color: white;
+    border-color: #2196F3;
+  }
+
+  .question-dot.completed {
+    background: #BBDEFB;
+    border-color: #90CAF9;
+  }
+
+  /* 响应式调整 */
+  @media screen and (max-width: 1400px) {
+    .exam-content {
+      padding: 15px;
+    }
+
+    .question-item {
+      padding: 20px;
+    }
+  }
+
+  @media screen and (max-width: 1200px) {
+    .right-sidebar {
+      width: 300px;
+    }
+  }
+
+  @media screen and (max-width: 1000px) {
+    .right-sidebar {
+      width: 280px;
+      padding: 15px 10px;
+    }
+  }
+
+  /* 填空和简答题输入框样式 */
+  .fill-input {
+    margin-top: 15px;
+    margin-bottom: 10px;
+  }
+
+  .fill-input input {
+    width: 100%;
+    padding: 10px 15px;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    font-size: 14px;
+    transition: all 0.3s;
+  }
+
+  .fill-input input:focus {
+    border-color: #4080ff;
+    box-shadow: 0 0 0 2px rgba(64, 128, 255, 0.1);
+    outline: none;
+  }
+
+  .essay-input {
+    margin-top: 15px;
+    margin-bottom: 10px;
+  }
+
+  .custom-textarea {
+    width: 100%;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .custom-textarea :deep(textarea) {
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    padding: 10px 15px;
+    transition: all 0.3s;
+  }
+
+  .custom-textarea :deep(textarea:focus) {
+    border-color: #4080ff;
+    box-shadow: 0 0 0 2px rgba(64, 128, 255, 0.1);
+    outline: none;
+  }
+
+  .programming-input {
+    margin-top: 15px;
+    margin-bottom: 10px;
+  }
+
+  .programming-textarea :deep(textarea) {
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 13px;
+    line-height: 1.4;
+    background-color: #f8f9fa;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    padding: 12px 15px;
+    transition: all 0.3s;
+  }
+
+  .programming-textarea :deep(textarea:focus) {
+    border-color: #4080ff;
+    box-shadow: 0 0 0 2px rgba(64, 128, 255, 0.1);
+    outline: none;
+    background-color: #ffffff;
+  }
+
+  /* Monaco Editor 相关样式 */
+  .programming-input {
+    margin-top: 15px;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .editor-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #e0e0e0;
+    font-size: 14px;
+  }
+
+  .language-section {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .language-label {
+    font-weight: 600;
+    color: #333;
+    padding: 4px 8px;
+    background: #e3f2fd;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+
+  .language-selector {
+    padding: 4px 8px;
+    border: 1px solid #d0d7de;
+    border-radius: 4px;
+    background: #ffffff;
+    font-size: 12px;
+    color: #333;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .language-selector:hover {
+    border-color: #4080ff;
+  }
+
+  .language-selector:focus {
+    outline: none;
+    border-color: #4080ff;
+    box-shadow: 0 0 0 2px rgba(64, 128, 255, 0.1);
+  }
+
+  .editor-controls {
+    display: flex;
+    gap: 8px;
+  }
+
+  .format-btn, .reset-btn {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .format-btn::before, .reset-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+  }
+
+  .format-btn:hover::before, .reset-btn:hover::before {
+    left: 100%;
+  }
+
+  .reset-btn {
+    background: linear-gradient(135deg, #ff6b6b, #ff8e53);
+    color: white;
+  }
+
+  .reset-btn:hover {
+    background: linear-gradient(135deg, #ff5252, #ff7043);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(255, 107, 107, 0.3);
+  }
+
+  .format-btn {
+    background: linear-gradient(135deg, #4facfe, #00f2fe);
+    color: white;
+  }
+
+  .format-btn:hover {
+    background: linear-gradient(135deg, #43a047, #66bb6a);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(79, 172, 254, 0.3);
+  }
+
+  .monaco-editor-container {
+    height: 400px;
+    position: relative;
+  }
+
+  .loading-text {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #666;
+    font-size: 14px;
+  }
+
+
+
+  /* 加载状态样式 */
+  .loading-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 50px 0;
+    height: 400px;
+  }
+
+  .loading-spinner {
+    width: 50px;
+    height: 50px;
+    border: 5px solid #f3f3f3;
+    border-top: 5px solid #4080ff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+  }
+
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  /* 空状态样式 */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 50px 0;
+    height: 400px;
+    text-align: center;
+  }
+
+  .empty-state p {
+    font-size: 16px;
+    color: #666;
+    margin-bottom: 20px;
+  }
+
+  .reload-button {
+    background-color: #4080ff;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background-color 0.2s;
+  }
+
+  .reload-button:hover {
+    background-color: #3060dd;
+  }
+
+  /*
+    .el-button--primary {
+      background: #fff! important;
+      color: #333 !important;
+      border: 0px;
+    } */
+  .dialog-footer {
+    display: flex;
+    justify-content: flex-end; /* 按钮右对齐 */
+    /* padding: 16px; */
+    /* border-top: 1px solid #e5e7eb; 顶部边框 */
+  }
+
+  .dialog-footer button {
+    margin-left: 8px; /* 按钮间距 */
+    padding: 8px 16px;
+    /* border-radius: 4px; */
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease; /* 动画过渡 */
+  }
+
+  /* 取消按钮样式 */
+  .dialog-footer .el-button.cancelSubmit {
+    color: #333;
+    /* border: 1px solid #d1d5db; 灰色边框 */
+    background-color: #fff;
+  }
+
+  /* 确认按钮样式（主色风格） */
+  .dialog-footer .el-button.confirmSubmit {
+    color: #fff;
+    border: none;
+    background-color: #409eff; /* 主色蓝色 */
+  }
+
+  /* 鼠标悬停效果 */
+  .dialog-footer button:hover {
+    opacity: 0.9;
+  }
+
+  /* 确认按钮悬停 */
+  .dialog-footer .el-button.confirmSubmit:hover {
+    background-color: #66b1ff; /* 浅色蓝色 */
+  }
+
+  /* 添加这些CSS样式 */
+  .dialog-footer .cancel-btn {
+    color: #333;
+    background-color: #fff;
+    border: 1px solid #dcdfe6;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .dialog-footer .confirm-btn {
+    color: #fff;
+    background-color: #409eff !important; /* 确保蓝色 */
+    border: none;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  /* 全屏模式样式 */
+  .fullscreen-mode {
+    overflow: hidden;
+  }
+
+  .fullscreen-editor-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: #1e1e1e;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fullscreen-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 20px;
+    background-color: #2d2d30;
+    border-bottom: 1px solid #3e3e42;
+    color: #cccccc;
+  }
+
+  .fullscreen-title {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .exit-fullscreen-btn {
+    background: none;
+    border: none;
+    color: #cccccc;
+    font-size: 18px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+  }
+
+  .exit-fullscreen-btn:hover {
+    background-color: #3e3e42;
+    color: #ffffff;
+  }
+
+  .fullscreen-controls {
+    display: flex;
+    gap: 8px;
+  }
+
+  .fullscreen-controls .reset-btn,
+  .fullscreen-controls .format-btn {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 4px rgba(102, 126, 234, 0.2);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .fullscreen-controls .reset-btn::before,
+  .fullscreen-controls .format-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+  }
+
+  .fullscreen-controls .reset-btn:hover::before,
+  .fullscreen-controls .format-btn:hover::before {
+    left: 100%;
+  }
+
+  .fullscreen-controls .reset-btn:hover,
+  .fullscreen-controls .format-btn:hover {
+    background: linear-gradient(135deg, #5a6fd8, #6a4c93);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+  }
+
+  .fullscreen-question-content {
+    flex: 0 0 auto;
+    padding: 20px;
+    background-color: #252526;
+    border-bottom: 1px solid #3e3e42;
+    color: #cccccc;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .fullscreen-question-content .question-text {
+    color: #cccccc;
+    margin-bottom: 12px;
+  }
+
+  .fullscreen-question-content .question-type {
+    color: #cccccc;
+  }
+
+  .fullscreen-question-content .question-type span {
+    background-color: #0e639c;
+    color: #ffffff;
+  }
+
+  .fullscreen-editor-area {
+    flex: 1;
+    position: relative;
+  }
+
+  .fullscreen-editor-area .monaco-editor-container {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 全屏按钮样式 */
+  .fullscreen-btn {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.3s ease;
+    margin-left: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 4px rgba(102, 126, 234, 0.2);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .fullscreen-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+  }
+
+  .fullscreen-btn:hover::before {
+    left: 100%;
+  }
+
+  .fullscreen-btn:hover {
+    background: linear-gradient(135deg, #5a6fd8, #6a4c93);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+  }
+
+  /* 编辑器控制按钮组样式 */
+  .editor-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* .editor-controls .reset-btn,
+  .editor-controls .format-btn {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 4px rgba(102, 126, 234, 0.2);
+    position: relative;
+    overflow: hidden;
+  } */
+
+  .editor-controls .reset-btn::before,
+  .editor-controls .format-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+  }
+
+  .editor-controls .reset-btn:hover::before,
+  .editor-controls .format-btn:hover::before {
+    left: 100%;
+  }
+
+  /* .editor-controls .reset-btn:hover,
+  .editor-controls .format-btn:hover {
+    background: linear-gradient(135deg, #5a6fd8, #6a4c93);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
+  } */
+
+  /* 校验状态样式 */
+  .validating-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 50px 0;
+    height: 400px;
+  }
+
+  .validating-container .loading-spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #4080ff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+  }
+
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  /* 降级代码编辑器样式 */
+  .fallback-code-editor {
+    width: 100% !important;
+    height: 400px !important;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace !important;
+    font-size: 14px !important;
+    line-height: 1.4 !important;
+    padding: 12px !important;
+    border: 1px solid #ddd !important;
+    border-radius: 4px !important;
+    resize: vertical !important;
+    background-color: #f8f9fa !important;
+    color: #333 !important;
+    tab-size: 2 !important;
+    -moz-tab-size: 2 !important;
+    white-space: pre !important;
+    overflow-wrap: normal !important;
+    overflow-x: auto !important;
+    transition: all 0.3s ease !important;
+  }
+
+  .fallback-code-editor:focus {
+    border-color: #4080ff !important;
+    box-shadow: 0 0 0 2px rgba(64, 128, 255, 0.1) !important;
+    outline: none !important;
+    background-color: #ffffff !important;
+  }
+
+  .fallback-code-editor:hover {
+    border-color: #999 !important;
+  }
+
+  /* 深色主题的降级编辑器 */
+  @media (prefers-color-scheme: dark) {
+    .fallback-code-editor {
+      background-color: #1e1e1e !important;
+      color: #d4d4d4 !important;
+      border-color: #3e3e42 !important;
+    }
+
+    .fallback-code-editor:focus {
+      background-color: #252526 !important;
+      border-color: #007acc !important;
+      box-shadow: 0 0 0 2px rgba(0, 122, 204, 0.1) !important;
+    }
+
+    .fallback-code-editor:hover {
+      border-color: #555 !important;
+    }
+  }
+</style>
+</style>

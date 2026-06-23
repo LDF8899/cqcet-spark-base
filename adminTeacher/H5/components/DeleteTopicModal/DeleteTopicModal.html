@@ -1,0 +1,112 @@
+<div class="components_DeleteTopicModal_DeleteTopicModal">
+  <div class="delete-topic-modal-overlay" v-if="visible" @click="handleCancel">
+    <div class="delete-topic-modal" @click.stop>
+      <div class="delete-topic-modal-header">
+        <h3 class="delete-topic-modal-title">删除题目确认</h3>
+        <button class="delete-topic-modal-close" @click="handleCancel">×</button>
+      </div>
+
+      <div class="delete-topic-modal-body">
+        <!-- 关联信息展示 -->
+        <div class="associations-info" v-if="hasAssociations">
+          <div class="info-summary">
+            <p class="summary-text">{{ summaryText }}</p>
+          </div>
+
+          <!-- 作业列表 -->
+          <div class="practices-list">
+            <h4>关联作业列表：</h4>
+            <div class="practice-item" v-for="practice in associations.practices" :key="practice.id">
+              <div class="practice-info">
+                <span class="practice-name">{{ practice.name || '未命名作业' }}</span>
+                <span class="practice-count">({{ practice.studentCount || 0 }}名学生已完成)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="no-associations" v-else>
+          <p>该题目没有关联任何作业，可以安全删除。</p>
+        </div>
+
+        <!-- 删除选项 -->
+        <div class="delete-options">
+          <h4>请选择要删除的内容：</h4>
+
+          <div class="option-item">
+            <label class="option-checkbox">
+              <input type="checkbox" v-model="deleteOptions.deleteGrades" :disabled="submitting">
+              <span class="checkmark"></span>
+              删除所有相关学生答题记录 ({{ associations.totalGradeCount || 0 }}条)
+            </label>
+            <p class="option-desc">包括学生答题成绩和答题记录明细</p>
+          </div>
+
+          <div class="option-item">
+            <label class="option-checkbox">
+              <input type="checkbox" v-model="deleteOptions.deletePracticeTopics" :disabled="submitting">
+              <span class="checkmark"></span>
+              删除所有作业-题目关联 ({{ associations.totalPracticeTopicCount || 0 }}个)
+            </label>
+            <p class="option-desc">解除该题目与相关作业的关联关系</p>
+          </div>
+
+          <div class="option-item">
+            <label class="option-checkbox">
+              <input type="checkbox" v-model="deleteOptions.deletePractices" :disabled="submitting">
+              <span class="checkmark"></span>
+              删除受影响的作业 ({{ associations.practices ? associations.practices.length : 0 }}个)
+            </label>
+            <p class="option-desc">⚠️ 谨慎选择：这将删除所有关联该题目的作业</p>
+          </div>
+
+          <div class="option-item">
+            <label class="option-checkbox">
+              <input type="checkbox" v-model="deleteOptions.deleteTopic" :disabled="true || submitting">
+              <span class="checkmark"></span>
+              删除该题目
+            </label>
+            <p class="option-desc">删除题目本体记录</p>
+          </div>
+        </div>
+
+        <!-- 自主练习进度警告 -->
+        <div v-if="associations.hasSelfStudyProgressWarning" class="self-study-warning">
+          <div class="warning-icon">🚨</div>
+          <div class="warning-text">
+            <p><strong>⚠️ 自主练习进度警告：</strong></p>
+            <p>该题目包含学生的已完成的自主练习数据。自主练习是课程的重要组成部分，类似闯关系统，每个章节包含三级进度。</p>
+            <p><strong>删除后果：</strong></p>
+            <ul>
+              <li>学生已完成的自主练习进度将被重置</li>
+              <li>学生需要重新完成相应的闯关内容</li>
+              <li>可能影响学生的学习进度和成就记录</li>
+            </ul>
+            <p><strong>建议：</strong>在删除前确认没有更好的替代方案，或通知相关学生重新完成进度。</p>
+          </div>
+        </div>
+
+        <!-- 警告信息 -->
+        <div class="warning-info">
+          <div class="warning-icon">⚠️</div>
+          <div class="warning-text">
+            <p><strong>重要提醒：</strong></p>
+            <ul>
+              <li>删除操作不可恢复，请谨慎选择</li>
+              <li>删除作业将影响所有关联该作业的学生成绩</li>
+              <li>建议在删除前备份相关数据</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="delete-topic-modal-footer">
+        <button class="btn-cancel" @click="handleCancel" :disabled="submitting">取消</button>
+        <button class="btn-confirm" @click="handleConfirm" :disabled="submitting">
+          <span v-if="submitting">删除中...</span>
+          <span v-else>确认删除</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

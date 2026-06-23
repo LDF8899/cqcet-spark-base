@@ -1,0 +1,139 @@
+<template>
+  <master :title="title" active-path="/pages/project/list">
+    <listpage ref="listpage"></listpage>
+  </master>
+</template>
+<script type="text/javascript">
+(function (G) {
+var _this = null;
+G.vue({
+  "usingComponents": {///引入组件
+    "master": "/components/Master/Master",///母版组件
+    "listpage": "/components/List/Page/Page",///通用列表组件
+    "modal":"/components/Modal/Modal"
+  },
+  "navigationBarTitleText": "评分标准",
+  "enablePullDownRefresh": true
+},G.modelList({///配置listpage组件
+  	modelName:'project_score',///entity名称
+    title:'评分标准',
+    listPage(list,query){///query为前一个页面传过来的参数
+      list.getUrl = {
+        url:'/api/model/project_score',
+        data:{
+          projectId:query.id
+        }
+      }
+      list.searchKey = 'name'
+      delete list.models.projectId
+      list.canBack = true
+      list.btns = [
+        {
+          name:'设置示例评分',
+          action:()=>{ 
+            _this.setDefault()
+          }
+        }
+      ]
+      
+    },
+    modeleditquery(edit,event,query){///编辑页面 edit对象，event事件，query前一个页面传过来的参数
+      function getPrompt(typeValue,models){
+        for(let i = 0; i < models.type.attr.actions.length; i++){
+          let item = models.type.attr.actions[i]
+          if (typeValue == item.value){
+            return item
+          }
+        }
+      }
+      edit.values.sp_course_id = JSON.parse(sessionStorage.getItem('course')).id
+      edit.values.projectId = query.id
+      edit.models.projectId = undefined
+      let action = getPrompt(edit.values.type || 'image/impl',edit.models)
+      edit.values.prompt = edit.values.prompt || action.prompt
+      edit.values.name = edit.values.name || action.name 
+      edit.submit = async function(data){///校验打分比例总和不超过100%
+        const projectId = data.projectId || edit.values.projectId || query.id
+        const currentId = data.id || edit.values.id
+        const currentRatio = data.ratio !== undefined ? Number(data.ratio) : Number(edit.values.ratio)
+        let totalRatio = isNaN(currentRatio) ? 0 : currentRatio
+        if(projectId){
+          const scoreList = await G.get('/api/model/project_score',{ projectId })
+          if(Array.isArray(scoreList)){
+            scoreList.forEach(item=>{
+              if(item.id && item.id === currentId) return
+              const ratio = Number(item.ratio)
+              if(!isNaN(ratio)) totalRatio += ratio
+            })
+          }
+        }
+        if(totalRatio > 100){
+          const othersTotal = totalRatio - (isNaN(currentRatio) ? 0 : currentRatio)
+          const remaining = Math.max(0, 100 - othersTotal)
+          G.alertx('打分比例总和不能大于100%，剩余可用比例：' + remaining + '%')
+          return false
+        }
+        return data
+      },
+      edit.change = function (event) {
+        let detail = event.detail
+        let formitems = detail.formitems,id = detail.id
+        if (id == 'type'){
+          let typeValue = detail.value.type
+          let action = getPrompt(detail.value.type,edit.models)
+          detail.value.prompt = action.prompt
+          detail.value.name = action.name
+        }
+      }
+    }
+  },{
+    data:{
+      projectId:''
+    },
+    methods: {
+      async setDefault(){
+        let data = [
+          {
+            // name:'前端代码',
+            type:'front/code',
+            ratio:30
+          },
+          {
+            // name:'后端代码',
+            type:'back/code',
+            ratio:30
+          },
+          {
+            // name:'演示录屏',
+            type:'video/impl',
+            ratio:40
+          }
+        ]
+        let project_score_model = await G.get('/model/project_score')
+        let actions = {}
+        for(let i = 0; i < project_score_model.type.attr.actions.length; i++){
+          let action = project_score_model.type.attr.actions[i]
+          actions[action.value] = action
+        }
+        for(let i = 0; i < data.length; i++) {
+          data[i].prompt = actions[data[i].type].prompt
+          data[i].name = actions[data[i].type].name
+        }
+        await G.delete('/api/model/project_score',{ projectId:this.projectId,real:1 })
+        for(let i = 0; i < data.length; i++) await G.post('/api/model/project_score',{
+          ...data[i],
+          projectId:this.projectId
+        })
+        this.refresh()
+      }
+    },
+    async mounted(query){
+      _this = this
+      this.projectId = query.id
+    }
+  }))
+})(Y)
+</script>
+<style scoped>
+  
+</style>

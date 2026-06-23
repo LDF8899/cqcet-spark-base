@@ -1,0 +1,66 @@
+<div class="components_Master_Master">
+  <div class="width24"></div>
+  <div class="master_left" v-if="!isEmbedded && !hideMaster">
+    <div class="height24"></div>
+    <div class="masterleft1">
+      <div class="masterleft1_0">
+        <div class="masterleft1_01" :title="courseName">{{courseName}}</div>
+
+        <div class="masterleft1_1_3">
+          <el-button type="text" @click="logout">
+            <img class="masterleft1_1_1_img" src="images/quit.png" mode="widthFix" alt="退出登录">
+          </el-button>
+        </div>
+      </div>
+      <div class="masterleft1_1">
+        <div class="matserleft_userLogo">
+          <img class="masterleft1_1_1_img" src="images/userLogo.png" mode="widthFix" alt="">
+        </div>
+        <div class="matserleft_userName">
+          <span>{{userName}}</span>
+        </div>
+      </div>
+
+      <div class="masterleft1_3">
+        <div :class="activenum==index?'activeback1':'masterleft1_31'" v-for="(item, index) in pages" :key="index"
+          @click="changePage(index)" tabindex="0" role="menuitem">
+          <div class="masterleft1_311">
+            <img class="masterleft1_311_img" :src="activenum==index?item.img:item.img1" mode="widthFix" alt="">
+          </div>
+          <div class="masterleft1_312">{{ item.text }}</div>
+        </div>
+      </div>
+      <div class="masterleft1_4" @click="switchCourse">
+        <div class="masterleft1_41">切换课程</div>
+        <div class="masterleft1_42">
+          <img class="masterleft1_42_img" mode="widthFix" src="images/switch.png" alt="">
+        </div>
+      </div>
+    </div>
+
+    <div class="height24"></div>
+
+  </div>
+  <div :class="['connnt', (isEmbedded || hideMaster) ? 'connntFull' : '']">
+    <slot></slot>
+  </div>
+
+  <!-- AI组件 - 只在白名单页面显示 -->
+  <AiDialog
+    v-if="shouldShowAI"
+    ref="aiDialog"
+    :visible="aiVisible"
+    :initial-question="aiInitialQuestion"
+    @update:visible="aiVisible = $event">
+  </AiDialog>
+
+  <!-- 悬浮AI按钮 - 只在白名单页面显示 -->
+  <div
+    v-if="!isEmbedded && !hideAIFlag && shouldShowAI"
+    class="float-ai-btn"
+    @click="showAI()"
+    style="position: fixed; bottom: 30px; right: 30px; width: 60px; height: 60px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; color: white; font-weight: bold; z-index: 9999; box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4); transition: all 0.3s ease; border: 2px solid rgba(255, 255, 255, 0.2);">
+    <div style="font-size: 20px; margin-bottom: 2px;">🤖</div>
+    <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.5px;">AI</div>
+  </div>
+</div>

@@ -1,0 +1,788 @@
+<template>
+  <div class="backgroundx">
+    <div class="main-title">
+      <div class="tille-content">
+        智能创建课程
+      </div>
+    </div>
+    <div class="step-indicator">
+      <div :class="['step', currentStep === 1 ? 'active' : '']">
+        <div class="step-number">1</div>
+        <div class="step-text">基本信息</div>
+      </div>
+      <div class="step-line"></div>
+      <div :class="['step', currentStep === 2 ? 'active' : '']">
+        <div class="step-number">2</div>
+        <div class="step-text">完成创建</div>
+      </div>
+    </div>
+
+    <div class="form-box">
+      <!-- 第一步：基本信息 -->
+      <el-form v-show="currentStep === 1" :model="courseForm" :rules="rules" ref="courseForm" label-width="100px"
+        class="course-form" label-position="top">
+        <el-form-item label="课程名称" prop="name">
+          <el-input v-model="courseForm.name" placeholder="请输入课程名称" style="width: 100%;"></el-input>
+        </el-form-item>
+        <el-form-item label="课程介绍" prop="remark">
+          <el-input v-model="courseForm.remark" type="textarea" :rows="3" placeholder="请输入课程介绍"
+            style="width: 100%;"></el-input>
+        </el-form-item>
+        <el-form-item label="专业" prop="major">
+          <el-select v-model="courseForm.major" placeholder="请选择专业" style="width: 100%;">
+            <el-option v-for="item in majors" :key="item.unitId" :label="item.name" :value="item.unitId"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="学期" prop="year">
+          <el-select v-model="courseForm.year" placeholder="请选择学年" style="width: 100%;">
+            <el-option label="2024-2025学年第一学期" value="2024-2025-01"></el-option>
+            <el-option label="2024-2025学年第二学期" value="2024-2025-02"></el-option>
+            <el-option label="2025-2026学年第一学期" value="2025-2026-01"></el-option>
+            <el-option label="2025-2026学年第二学期" value="2025-2026-02"></el-option>
+            <el-option label="2026-2027学年第一学期" value="2026-2027-01"></el-option>
+            <el-option label="2026-2027学年第二学期" value="2026-2027-02"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="适合年级" prop="for_grade">
+          <el-select v-model="courseForm.for_grade" placeholder="请选择适合年级" style="width: 100%;">
+            <el-option label="大一" value="1"></el-option>
+            <el-option label="大二" value="2"></el-option>
+            <el-option label="大三" value="3"></el-option>
+            <el-option label="大四" value="4"></el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="项目类型" prop="pro_type">
+          <el-input v-model="courseForm.pro_type" placeholder="请输入项目类型，如：web开发、移动应用、数据分析等" style="width: 100%;"></el-input>
+        </el-form-item>
+
+        <div class="button-line"></div>
+        <div class="form-footer">
+          <el-button @click="cancel" class="cancel-btn">取消</el-button>
+          <el-button type="primary" @click="nextStep" :loading="submitting">完成创建</el-button>
+        </div>
+      </el-form>
+
+      <!-- 第二步：完成创建 -->
+      <div v-show="currentStep === 2" class="course-form success-page">
+        <div class="outer">
+          <div class="success-icon">
+            <i class="el-icon-check"></i>
+          </div>
+        </div>
+        <div class="success-title">课程创建成功！</div>
+        <el-button type="primary" @click="goToDatalist" class="enter-course-btn">返回课程选择</el-button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script type="text/javascript">
+  (function (G) {
+    G.vue({
+      "usingComponents": {
+        "master": "/components/Master/Master",
+        "VisNetWork": "/components/VisNetWork/VisNetWork"
+      },
+      "enablePullDownRefresh": true,
+      "navigationBarTitleText": "新增课程",
+      "hideSidebarAndHeader": true
+    }, {
+      data() {
+        return {
+          currentStep: 1,
+          courseForm: {
+            name: '',
+            remark: '',
+            major: '',
+            year: '',
+          },
+          majors: [],
+          unitId: '',
+          submitting: false,
+          rules: {
+            name: [
+              { required: true, message: '请输入课程名称', trigger: 'blur' },
+              { min: 2, max: 40, message: '课程名称长度应在2-40个字符之间', trigger: 'blur' }
+            ],
+            remark: [
+              { max: 500, message: '课程介绍不能超过500个字符', trigger: 'blur' }
+            ],
+            year: [
+              { required: true, message: '请选择学年', trigger: 'change' }
+            ],
+            major: [
+              { required: true, message: '请选择专业', trigger: 'change' }
+            ]
+          }
+        };
+      },
+      methods: {
+        getmajors() {
+          console.log("11111")
+          const sp_teacher_id = G.Storage.get('userInfo').userId;
+          G.get('/api/model/unit', {
+            parentUnitId: JSON.parse(sessionStorage.getItem('user')).unitId,
+            unitId: 'all'
+          }).then(res => {
+            // 兼容后端返回格式
+            if (!res.errorMsg) {
+              try {
+                this.majors = res
+                console.log("majors:", this.majors)
+              } catch (e) {
+                this.majors = {};
+              }
+            } else {
+              this.majors = {};
+            }
+          });
+        },
+        // 完成创建
+        async nextStep() {
+          this.$refs.courseForm.validate(async (valid) => {
+            if (valid) {
+              try {
+                this.submitting = true;
+                // 保存课程数据到数据库
+                this.unitId = this.courseForm.major;
+                console.log(G.Storage.get('userInfo'))
+                const courseData = {
+                  for_grade: this.courseForm.for_grade,
+                  pro_type: this.courseForm.pro_type,
+                  name: this.courseForm.name,
+                  remark: this.courseForm.remark || '',
+                  unitId: this.courseForm.major || '',
+                  sp_teacher_id: G.Storage.get('userInfo').userId,
+                  introduce: this.courseForm.year || '',
+                  status: 1  // 直接设置为正常状态
+                };
+                console.log('courseData:', courseData);
+
+                let existsTeacher = await G.get('/api/model/sp_course', {
+                  name: this.courseForm.name,
+                  sp_teacher_id: G.Storage.get('userInfo').userId,
+                })
+                if (existsTeacher.length > 0) {
+                  this.$message.error('课程已存在');
+                  return
+                }
+
+                const response = await G.post('/api/model/sp_course', courseData);
+                if (response && !response.errorMsg) {
+                  // 创建课程成功后，插入默认的自主练习配置
+                  try {
+                    const courseId = response.id;
+                    const defaultConfigs = {
+                      L1: {
+                        unlock_threshold: 80,
+                        type_1_count: 10,
+                        type_2_count: 10,
+                        type_3_count: 2,
+                        type_4_count: 1,
+                        type_5_count: 1,
+                        type_1_score: 2,
+                        type_2_score: 3,
+                        type_3_score: 3,
+                        type_4_score: 5,
+                        type_5_score: 10
+                      },
+                      L2: {
+                        unlock_threshold: 80,
+                        type_1_count: 8,
+                        type_2_count: 8,
+                        type_3_count: 2,
+                        type_4_count: 1,
+                        type_5_count: 1,
+                        type_1_score: 2,
+                        type_2_score: 3,
+                        type_3_score: 3,
+                        type_4_score: 5,
+                        type_5_score: 10
+                      },
+                      L3: {
+                        unlock_threshold: 80,
+                        type_1_count: 6,
+                        type_2_count: 6,
+                        type_3_count: 1,
+                        type_4_count: 1,
+                        type_5_count: 1,
+                        type_1_score: 2,
+                        type_2_score: 3,
+                        type_3_score: 3,
+                        type_4_score: 5,
+                        type_5_score: 10
+                      }
+                    };
+
+                    const configResponse = await G.post(`/api/course/${courseId}/practice_config`, {
+                      configs: defaultConfigs
+                    });
+
+                    if (!configResponse || configResponse.status !== 'success') {
+                      console.warn('创建默认自主练习配置失败，但课程创建成功:', configResponse);
+                    }
+                  } catch (configError) {
+                    console.warn('创建默认自主练习配置时出错，但课程创建成功:', configError);
+                  }
+
+                  // 将课程信息存储到sessionStorage
+                  sessionStorage.setItem('course_id', response.id)
+                  this.currentStep = 2;
+                  sessionStorage.setItem('currentStep', '2');
+                  this.$message.success('课程创建成功！');
+                } else {
+                  throw new Error(response && response.errorMsg ? response.errorMsg : '保存课程信息失败');
+                }
+              } catch (error) {
+                console.error('保存课程信息失败:', error);
+                this.$message ? this.$message.error(error.message || '保存课程信息失败，请稍后重试') :
+                  alert(error.message || '保存课程信息失败，请稍后重试');
+              } finally {
+                this.submitting = false;
+              }
+            } else {
+              this.$message ? this.$message.warning('请完善基本信息') : alert('请完善基本信息');
+            }
+          });
+        },
+
+        // 取消
+        cancel() {
+          if (this.$confirm) {
+            this.$confirm('确定要取消创建吗？已填写的内容将不会保存', '提示', {
+              confirmButtonText: '确定',
+              cancelButtonText: '取消',
+              type: 'warning'
+            }).then(() => {
+              G.$go('/pages/courseSelection/list', 'redirectTo');
+            }).catch(() => { });
+          } else {
+            if (confirm('确定要取消创建吗？已填写的内容将不会保存')) {
+              G.$go('/pages/courseSelection/list', 'redirectTo');
+            }
+          }
+        },
+
+        goToDatalist() {
+          const courseId = sessionStorage.getItem("course_id");
+          if (courseId) {
+            sessionStorage.removeItem('currentStep');
+            sessionStorage.removeItem('course_id');
+            G.$go('/pages/courseSelection/list', 'redirectTo')
+          } else {
+            this.$message.error('课程信息不存在，请重新开始');
+          }
+        },
+      },
+      mounted() {
+        this.getmajors();
+      },
+    });
+  })(Y);
+</script>
+
+<style scoped>
+  .form-box {
+    width: 50%;
+    max-width: 972px;
+    background-color: #fff;
+    padding: 30px;
+    border-radius: 10px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+    margin: 60px auto;
+    /* 上下边距为20px，左右边距为auto，实现水平居中 */
+  }
+
+  .form-box h1 {
+    font-size: 32px;
+    font-weight: bold;
+    color: #222;
+    text-align: center;
+    margin-bottom: 40px;
+    letter-spacing: 2px;
+  }
+
+  .form-box h2 {
+    margin: 0 0 30px;
+    font-size: 24px;
+    color: #303133;
+    text-align: center;
+    font-weight: 600;
+    position: relative;
+  }
+
+  .form-box h2::after {
+    content: '';
+    position: absolute;
+    bottom: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 50px;
+    height: 3px;
+    background-color: #409EFF;
+  }
+
+  /* 步骤指示器样式 */
+  .step-indicator {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 30px 0;
+    color: #909399;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    position: relative;
+  }
+
+
+
+  .step-number {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background-color: #E4E7ED;
+    color: #909399;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    font-size: 18px;
+  }
+
+  .step.active .step-number {
+    background-color: #409EFF;
+    color: #fff;
+  }
+
+  .step-text {
+    color: #909399;
+    font-size: 16px;
+    margin-left: 8px;
+  }
+
+  .step.active .step-text {
+    color: #409EFF;
+  }
+
+  .step-line {
+    width: 120px;
+    height: 2px;
+    background-color: #E4E7ED;
+    margin: 0 18px;
+    /* 垂直居中对齐 */
+    align-self: center;
+  }
+
+  .course-form .el-form-item {
+    margin-bottom: 22px;
+  }
+
+  .button-line {
+    width: 100%;
+    height: 1px;
+    background-color: #E4E7ED;
+    margin-bottom: 20px;
+  }
+
+  .form-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 20px;
+    padding: 0;
+    font-size: 20px;
+    gap: 5px;
+  }
+
+  .form-footer .cancel-btn {
+    background: #fff;
+    color: #409EFF;
+    border: 1px solid #409EFF;
+    box-shadow: none;
+    transition: 0.2s;
+  }
+
+  .form-footer .cancel-btn:hover {
+    background: #ecf5ff;
+    color: #409EFF;
+    border-color: #409EFF;
+  }
+
+  .form-footer .el-icon-refresh {
+    border-radius: 1px;
+    color: black;
+  }
+
+  .form-footer .el-button[type="primary"] {
+    background: #409EFF;
+    color: #fff;
+    border: none;
+    box-shadow: none;
+    transition: 0.2s;
+  }
+
+  .form-footer .el-button[type="primary"]:hover {
+    background: #66b1ff;
+    color: #fff;
+  }
+
+  .upload-component {
+    width: 100%;
+  }
+
+  .el-upload__tip {
+    font-size: 12px;
+    color: #909399;
+    margin-top: 7px;
+  }
+
+  /* 分析中样式 */
+  .analyzing-container {
+    display: flex;
+    height: 60%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 0;
+  }
+
+  .loading-spinner {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 3px solid #f3f3f3;
+    border-top: 3px solid #409EFF;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+  }
+
+  @keyframes spin {
+    0% {
+      transform: rotate(0deg);
+    }
+
+    100% {
+      transform: rotate(360deg);
+    }
+  }
+
+  .analyzing-text {
+    font-size: 16px;
+    color: #606266;
+    text-align: center;
+  }
+
+  /* 结果展示样式 */
+  .result-section {
+    margin-bottom: 30px;
+    border: 1px solid #EBEEF5;
+    border-radius: 8px;
+    padding: 15px;
+    background-color: #FAFAFA;
+  }
+
+  .result-section h3 {
+    margin-top: 0;
+    margin-bottom: 15px;
+    font-size: 18px;
+    color: #303133;
+    border-bottom: 1px solid #EBEEF5;
+    padding-bottom: 10px;
+  }
+
+  .el-dropdown-link {
+    cursor: pointer;
+    color: #409eff;
+  }
+
+  .course-form .el-form-item__label {
+    margin-bottom: 5px !important;
+    /* 原本是 8px 或 12px，改小一点 */
+    padding-bottom: 0 !important;
+    line-height: 1.2;
+    font-size: 15px;
+  }
+
+  .el-form-item.is-required .el-form-item__label::before {
+    content: '' !important;
+    /* 移除默认左侧红星 */
+    margin-right: 0 !important;
+  }
+
+  .el-form-item.is-required .el-form-item__label::after {
+    content: '*' !important;
+    /* 在右侧添加红星 */
+    color: #ff4d4f;
+    margin-left: 4px;
+    font-size: 14px;
+    vertical-align: middle;
+  }
+
+  .backgroundx {
+    background: #F9FAFB;
+    min-height: 100vh;
+  }
+
+  .tille-content {
+    font-size: 32px;
+    font-weight: bold;
+    color: #222;
+    text-align: center;
+    padding: 30px
+  }
+
+  .main-title {
+    margin-top: 0px;
+    margin-bottom: 10px;
+    background-color: #F9FAFB;
+  }
+
+  /* 响应式调整 */
+  @media screen and (max-width: 768px) {
+    .form-box {
+      padding: 20px 15px;
+      margin: 10px;
+    }
+
+    .form-footer .el-button {
+      min-width: 100px;
+      padding: 10px 15px;
+    }
+
+    .step-line {
+      width: 50px;
+    }
+  }
+
+  .upload-title-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    /* 控制标题和描述之间的间距 */
+    width: 100%;
+    /* 确保标题和描述占据整行宽度 */
+    margin-bottom: 6px;
+    /* 与上传组件之间的间距 */
+  }
+
+  .upload-title-title {
+    font-size: 24px;
+    font-weight: 600;
+    color: #222;
+    white-space: nowrap;
+    margin: 0;
+  }
+
+  .upload-title-desc {
+    font-size: 20px;
+    color: #909399;
+    margin: 0;
+  }
+
+  .upload-step-form .upload-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    margin-bottom: 24px;
+  }
+
+  .upload-card {
+    background: #fff;
+    border: 2px dashed #E2E8F0;
+    border-radius: 16px;
+    padding: 24px;
+    box-sizing: border-box;
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* 水平居中对齐 */
+  }
+
+
+  .upload-card-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    /* 控制标题和描述之间的间距 */
+    width: 100%;
+    /* 确保标题和描述占据整行宽度 */
+    margin-bottom: 2px;
+    /* 与上传组件之间的间距 */
+  }
+
+  .upload-card-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #222;
+    white-space: nowrap;
+    margin: 0;
+  }
+
+  .upload-card-desc {
+    font-size: 14px;
+    color: #909399;
+    margin: 0;
+  }
+
+  .upload-component.no-border .el-upload-dragger {
+    border: none !important;
+    background: #fff;
+    box-shadow: none;
+    padding: 3px;
+    height: 100%;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 确保上传组件水平居中 */
+  .upload-component {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+  }
+
+
+  .upload-icon {
+    font-size: 40px;
+    color: #c0c4cc;
+    margin-bottom: 12px;
+    display: block;
+    text-align: center;
+  }
+
+  .upload-component {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .el-upload__text {
+    margin-bottom: 8px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .el-upload__text .el-button {
+    display: block;
+    margin: 0 auto;
+    padding: 12px 32px;
+    font-size: 14px;
+    border-radius: 6px;
+    color: #3B82F6;
+  }
+
+
+  .custom-upload-file {
+    display: flex;
+    align-items: center;
+    background: #fafbfc;
+    border-radius: 10px;
+    padding: 16px 24px;
+    margin-bottom: 8px;
+    font-size: 16px;
+    color: #222;
+    gap: 10px;
+  }
+
+  .custom-file-icon {
+    font-size: 28px;
+    margin-right: 8px;
+  }
+
+  .custom-file-icon.pdf {
+    color: #e74c3c;
+  }
+
+  .custom-file-icon.word {
+    color: #409EFF;
+  }
+
+  .custom-file-name {
+    font-weight: 500;
+    margin-right: 12px;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .custom-file-status.success {
+    color: #13ce66;
+    font-size: 15px;
+    margin-right: 6px;
+  }
+
+  .custom-file-success {
+    color: #13ce66;
+    font-size: 20px;
+  }
+
+  .custom-file-status.uploading {
+    color: #409EFF;
+  }
+
+  .custom-file-loading {
+    font-size: 20px;
+    color: #409EFF;
+    margin-left: 6px;
+  }
+
+  /* 成功页面样式 */
+  .success-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 0;
+    text-align: center;
+  }
+
+  .success-icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background-color: #13CE66;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24px;
+  }
+
+  .success-icon .el-icon-check {
+    font-size: 40px;
+    color: #fff;
+  }
+
+  .outer {
+    align-items: center;
+    justify-content: center;
+    display: flex;
+  }
+
+  .success-title {
+    font-size: 24px;
+    font-weight: 600;
+    color: #1F2937;
+    margin-bottom: 40px;
+  }
+
+  .enter-course-btn {
+    min-width: 180px;
+    height: 40px;
+    font-size: 16px;
+    border-radius: 20px;
+  }
+</style>

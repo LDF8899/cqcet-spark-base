@@ -1,0 +1,35 @@
+<div class="components_ChapterMaster_ChapterMaster">
+  <div class="header-bar">
+    <div class="header-top">
+      <div class="left-top">
+        <div class="header-title">{{ dynamicTitle }}</div>
+      </div>
+      <div class="right-top">
+        <div class="header-progress">
+          <div class="progress-title">
+            <div class="progress-left">学习进度:</div>
+            <div class="progress-right">{{ totalChapterProgress }}%</div>
+          </div>
+          <div class="header-progress-bar">
+            <div :style="{ width: totalChapterProgress + '%' }"></div>
+          </div>
+        </div>
+
+
+      </div>
+    </div>
+
+    <div class="tab-menu">
+      <el-menu mode="horizontal" default-active="1-4-1" class="el-menu-horizontal" @open="handleOpen"
+        @close="handleClose">
+        <div class="xhdiv" v-for="(item, index) in pages" :key="index">
+          <el-menu-item :index="index" @click="toPage(index)" :class="{'is-active': index === activenum}">
+            <span>{{item.text}}</span>
+          </el-menu-item>
+        </div>
+      </el-menu>
+    </div>
+  </div>
+
+  <slot></slot>
+</div>

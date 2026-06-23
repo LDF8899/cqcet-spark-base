@@ -1,0 +1,122 @@
+<div class="components_SelfPracticeModal_SelfPracticeModal">
+  <div v-if="visible" class="sp-modal-root">
+    <div class="sp-modal-mask" @click="handleClose"></div>
+    <div class="sp-modal-panel">
+      <div class="sp-modal-header">
+        <div>
+          <h3>自主练习列表</h3>
+          <p class="sp-modal-summary" v-if="summary">
+            共 {{ summary.total || 0 }} 项 · 已完成 {{ summary.completed || 0 }} 项 · 待完成 {{ summary.pending || 0 }} 项
+          </p>
+        </div>
+        <button class="sp-modal-close" @click="handleClose">×</button>
+      </div>
+
+      <div class="sp-modal-body">
+        <!-- <div class="sp-toolbar">
+          <div class="sp-filter">
+            <label>难度：</label>
+            <el-select size="small" v-model="localDifficulty" placeholder="全部难度" @change="onDifficultyChange">
+              <el-option label="全部" value=""></el-option>
+              <el-option label="简单" value="easy"></el-option>
+              <el-option label="中等" value="medium"></el-option>
+              <el-option label="困难" value="hard"></el-option>
+            </el-select>
+          </div>
+          <div class="sp-filter">
+            <label>每页数量：</label>
+            <el-select size="small" v-model="localPageSize" @change="onPageSizeChange">
+              <el-option v-for="size in pageSizeOptions" :key="size" :label="size + ' 条/页'" :value="size"></el-option>
+            </el-select>
+          </div>
+        </div> -->
+
+        <div class="sp-table-wrapper">
+          <table class="sp-table">
+            <thead>
+              <tr>
+                <th>练习名称</th>
+                <th>
+                  <button class="sp-th-sort" @click="toggleSort('difficulty')">
+                    难度
+                    <span class="caret-wrapper" :class="{ active: sortField === 'difficulty' }">
+                      <i class="sort-caret ascending" :class="{ active: sortField === 'difficulty' && sortOrder === 'asc' }"></i>
+                      <i class="sort-caret descending" :class="{ active: sortField === 'difficulty' && sortOrder === 'desc' }"></i>
+                    </span>
+                  </button>
+                </th>
+                <th>
+                  <button class="sp-th-sort" @click="toggleSort('createTime')">
+                    创建时间
+                    <span class="caret-wrapper" :class="{ active: sortField === 'createTime' }">
+                      <i class="sort-caret ascending" :class="{ active: sortField === 'createTime' && sortOrder === 'asc' }"></i>
+                      <i class="sort-caret descending" :class="{ active: sortField === 'createTime' && sortOrder === 'desc' }"></i>
+                    </span>
+                  </button>
+                </th>
+                <th>
+                  <button class="sp-th-sort" @click="toggleSort('score')">
+                    得分
+                    <span class="caret-wrapper" :class="{ active: sortField === 'score' }">
+                      <i class="sort-caret ascending" :class="{ active: sortField === 'score' && sortOrder === 'asc' }"></i>
+                      <i class="sort-caret descending" :class="{ active: sortField === 'score' && sortOrder === 'desc' }"></i>
+                    </span>
+                  </button>
+                </th>
+                <th>状态</th>
+                <th style="width: 90px;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!loading && (!list || list.length === 0)">
+                <td colspan="6">
+                  <div class="sp-empty">暂无练习数据</div>
+                </td>
+              </tr>
+              <tr v-for="item in list" :key="item.id">
+                <td class="sp-name-cell">
+                  <div class="sp-name">{{ item.name || '未命名练习' }}</div>
+                  <div class="sp-meta" v-if="item.stageLabel">阶段：{{ item.stageLabel }}</div>
+                </td>
+                <td>
+                  <span class="sp-difficulty" :class="item.difficulty || 'unknown'">
+                    {{ formatDifficulty(item.difficulty) }}
+                  </span>
+                </td>
+                <td>{{ formatDate(item.createTime) }}</td>
+                <td>{{ formatScore(item.score) }}</td>
+                <td>
+              <span class="sp-status" :class="getStatusClass(item)">
+                    {{ getStatusText(item) }}
+                  </span>
+                </td>
+                <td>
+                  <button v-if="item.completed" class="sp-action primary" @click="handleView(item)">查看</button>
+                  <button v-else class="sp-action" @click="handleStart(item)">开始</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div v-if="loading" class="sp-loading">
+            <i class="el-icon-loading"></i> 加载中...
+          </div>
+        </div>
+
+        <div class="sp-pagination">
+          <div class="sp-pagination-info">
+            第 {{ currentPage }} / {{ totalPages }} 页， 共 {{ total }} 项
+          </div>
+          <div class="sp-pagination-actions">
+            <button class="sp-page-btn" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)">
+              上一页
+            </button>
+            <button class="sp-page-btn" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)">
+              下一页
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
